@@ -20,7 +20,7 @@ import {
 } from "../engine/board";
 import { RELAY_CAP, resolveRound } from "../engine/combat";
 import { ARCHETYPES, KNIGHTING_BONUS, SYNERGIES, SYNERGY_MIN, UNITS, canAbsorb, isMastered, levelOf, mergesInto, synergyOf } from "../engine/units";
-import type { Archetype, AttackEvent, BattleEvent, Board, RoundResult, Side, Tick, Unit } from "../engine/types";
+import type { Archetype, AttackEvent, BattleEvent, Board, RoundResult, Side, Unit } from "../engine/types";
 import {
   AUGMENT_EVERY,
   augmentOfferCount,
@@ -123,26 +123,26 @@ import { awardMatch, unlockedUnits, unlockedUpgrades, type XpAward } from "../on
 import { challengeRound, grownUnit, type Challenge } from "../game/challenge";
 import { ECON, affordable, cardPrice, earnRound, earnings, econOf, incomeCost, sellValue, type Econ } from "../game/economy";
 import { SidePanels } from "./SidePanels";
+import {
+  ABILITY_HOLD_MS,
+  ABILITY_MS,
+  BIG_HIT,
+  ENDURE_AUGMENTS,
+  ENDURE_DELAY_MS,
+  EXTRA_GAP_MS,
+  EXTRA_STEP_MS,
+  HIT_STOP_MS,
+  OVERFLOW_TRAVEL_MS,
+  RESULT_MS,
+  REVEAL_MS,
+  ampText,
+  applyEvent,
+  buildFrames,
+  fallText,
+  statText,
+  type Frame,
+} from "./game/frames";
 
-// Battle playback pacing. Each tick is three beats: wind-up (lunge toward the
-// clash), clash (impact, damage, hold), settle (survivors step forward).
-const REVEAL_MS = 650;
-/** Wind-up ends at this fraction of the attack pose — where the lunge connects. */
-const CLASH_AT = 0.55;
-const WINDUP_MS = POSE_MS.attack * CLASH_AT;
-const HOLD_MS = 520;
-const HOLD_KILL_MS = 720;
-const SETTLE_MS = 520;
-/** Extra freeze on a big blow (ms, before speed scaling). */
-const HIT_STOP_MS = 70;
-const BIG_HIT = 7;
-/**
- * An ability beat: playback pauses on death buffs and Charge so the beam,
- * the name and the numbers can be read before the battle moves on.
- */
-const ABILITY_MS = 1100;
-/** One supporting unit's start-of-round buff (each gets its own beat). */
-const OPENING_BEAT_MS = 800;
 /**
  * The board growing into a battle and shrinking back out (the FLIP on
  * `.app__stage`). Matches render.ts's BATTLE_VIEW_MS and App.css's
@@ -150,25 +150,9 @@ const OPENING_BEAT_MS = 800;
  * 460 felt rushed (user, 2026-10-23).
  */
 const BOARD_ZOOM_MS = 700;
-/** A Beacon chain's multiplier for labels: "1.5", "2", "3". */
-const ampText = (amp: number) => String(Math.round(amp * 100) / 100);
-/** After the main blows, before the first side hit (Overflow, Thorns…) plays. */
-const EXTRA_GAP_MS = 450;
-/** Overflow's shockwave travel: its damage lands on the second target on arrival. */
-const OVERFLOW_TRAVEL_MS = 620;
-/** Between consecutive side hits. */
-const EXTRA_STEP_MS = 380;
-/** Extra hold on a clash with an in-swing ability (dodge, Overflow, Riposte). */
-const ABILITY_HOLD_MS = 650;
 /** Board redraw intervals: while anything moves, and while only the idle bob does. */
 const FRAME_MS_MOVING = 1000 / 60;
 const FRAME_MS_STILL = 1000 / 30;
-/** Endure's rebirth plays this long after the blow, once its damage number is up. */
-const ENDURE_DELAY_MS = 280;
-/** Upgrades that grant `endure`, in the order a label names them when several are held. */
-const ENDURE_AUGMENTS = ["phoenix", "vanguards-vow", "undying"];
-/** Pause on the round-result banner before the next round deals. */
-const RESULT_MS = 1500;
 /** How long the units-upgraded card stays up: reading time, so not scaled by battle speed. */
 const GROWTH_MS = 2400;
 /** More for each further unit that grew, up to `GROWTH_MAX_MS`. */
@@ -246,116 +230,7 @@ type Grab =
 
 type UnitGrab = Extract<Grab, { kind: "unit" }>;
 
-interface Frame {
-  kind: "windup" | "clash" | "settle" | "ability";
-  /** Board to show during the beat (pre-blow for windup/clash, snapshot for settle). */
-  board: Board;
-  events: BattleEvent[];
-  duration: number;
-}
 
-/**
- * The board after some of a tick's events, before the dead are removed: hits
- * take health off, heals and death buffs add it. Mirrors what combat.ts did,
- * so each beat can show its own changes instead of waiting for the tick's
- * end snapshot — damage lands before any ability fires.
- */
-function applyEvents(board: Board, events: BattleEvent[]): Board {
-  const next = cloneBoard(board);
-  for (const ev of events) applyEvent(next, ev);
-  return next;
-}
-
-/** Apply one event's stat change to `board` in place. */
-function applyEvent(board: Board, ev: BattleEvent): void {
-  const id = ev.type === "attack" ? ev.target : ev.type === "heal" || ev.type === "buff" ? ev.unit : null;
-  const cell = id ? findUnitCell(board, id) : null;
-  const u = cell ? board.slots[cell.side][cell.lane][cell.spot] : null;
-  if (!u) return;
-  if (ev.type === "attack") {
-    u.hp -= ev.damage;
-    if (ev.shieldLeft !== undefined) u.shieldLeft = ev.shieldLeft;
-  }
-  else if (ev.type === "heal") u.hp += ev.amount;
-  else if (ev.type === "buff") {
-    u.atk += ev.atk;
-    u.maxHp += ev.hp;
-    u.hp += ev.hp;
-    // A fresh traits object: cloneBoard shares it with the board it copied.
-    if (ev.shield) u.traits = { ...u.traits, shield: (u.traits?.shield ?? 0) + ev.shield };
-  }
-}
-
-/** A fallen unit in the battle log; in Kawaii mode nobody falls, they hop away. */
-const fallText = <T,>(name: T) => (isKawaii() ? ["💖 ", name, " hops away happily"] : ["☠ ", name, " falls"]);
-
-/** A stat change as playback labels it: "+2⚔ +3♥", "+4🔰", or "−4♥" for a loss. */
-const statText = (atk: number, hp: number, shield = 0) =>
-  [
-    atk ? `${atk > 0 ? "+" : "−"}${Math.abs(atk)}⚔` : "",
-    hp ? `${hp > 0 ? "+" : "−"}${Math.abs(hp)}♥` : "",
-    shield ? `+${shield}🔰` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
-function buildFrames(committed: Board, ticks: Tick[], opening: BattleEvent[] = []): Frame[] {
-  const frames: Frame[] = [];
-  let prev = committed;
-  // Start-of-round support (Rally, Lifebond, Barrier) plays before anyone
-  // moves, one supporting unit at a time, so each gift is seen landing rather
-  // than all at once. A unit's own events (an Acolyte's −N♥ and the front's
-  // +N♥, a mastered Warden's two shields) share its beat.
-  const bySource: BattleEvent[][] = [];
-  for (const ev of opening) {
-    const src = ev.type === "buff" ? ev.source : null;
-    const last = bySource[bySource.length - 1];
-    const lastSrc = last?.[0]?.type === "buff" ? last[0].source : null;
-    if (last && src && src === lastSrc) last.push(ev);
-    else bySource.push([ev]);
-  }
-  for (const events of bySource) {
-    frames.push({ kind: "ability", board: prev, events, duration: OPENING_BEAT_MS });
-    prev = applyEvents(prev, events);
-  }
-  for (const tick of ticks) {
-    // Charge gets its own beat before any lunge — ahead of a first strike too,
-    // since a Striker's first swing can be both.
-    const charges = tick.events.filter((e) => e.type === "attack" && (e.opening ?? 0) > 0);
-    if (charges.length > 0) frames.push({ kind: "ability", board: prev, events: charges, duration: ABILITY_MS * 0.7 });
-    // First strikes get their own quick beat ahead of the main clash. Deaths
-    // they cause belong to that beat, so the clash doesn't replay them.
-    const strikes = tick.events.filter((e): e is AttackEvent => e.type === "attack" && e.tag === "first-strike");
-    let events = tick.events;
-    if (strikes.length > 0) {
-      const struck = new Set(strikes.map((s) => s.target));
-      const strikeEvents = tick.events.filter(
-        (e) => strikes.includes(e as AttackEvent) || (e.type === "death" && struck.has(e.unit)),
-      );
-      events = tick.events.filter((e) => !strikeEvents.includes(e));
-      frames.push({ kind: "windup", board: prev, events: strikeEvents, duration: WINDUP_MS * 0.7 });
-      frames.push({ kind: "clash", board: prev, events: strikeEvents, duration: HOLD_MS * 0.6 });
-      prev = applyEvents(prev, strikeEvents);
-    }
-    // Death buffs get their own beat after the blows, so they aren't lost in the clash.
-    const buffs = events.filter((e) => e.type === "buff");
-    events = events.filter((e) => e.type !== "buff");
-    const killed = events.some((e) => e.type === "death");
-    frames.push({ kind: "windup", board: prev, events, duration: WINDUP_MS });
-    frames.push({
-      kind: "clash",
-      board: prev,
-      events,
-      duration: killed ? HOLD_KILL_MS : HOLD_MS,
-    });
-    // The ability beat opens on the board with this tick's hits already taken.
-    const struck = applyEvents(prev, events);
-    if (buffs.length > 0) frames.push({ kind: "ability", board: struck, events: buffs, duration: ABILITY_MS });
-    frames.push({ kind: "settle", board: tick.snapshot, events: [], duration: SETTLE_MS });
-    prev = tick.snapshot;
-  }
-  return frames;
-}
 
 export interface GameProps {
   /**
