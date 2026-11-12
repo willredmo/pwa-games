@@ -166,6 +166,14 @@ const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: "Easy", normal: "No
 const DRAG_THRESHOLD_PX = 4;
 /** Lines kept in the battle feed (the oldest fade out as new ones arrive). */
 const FEED_MAX = 4;
+/**
+ * Whether the battle feed has anywhere to show. Since the battle view (1.7.2)
+ * the row it sits in collapses during a battle, and the result screen covers
+ * it after, so each line was a re-render of the whole match screen that nobody
+ * saw: 19 of a 42-render battle. The setting and the feed code stay for when
+ * it gets a place again.
+ */
+const FEED_SHOWN = false;
 /** A piece of a feed line: plain text, or a unit name coloured by its side. */
 type FeedPart = string | { text: string; side: Side };
 interface FeedItem {
@@ -491,7 +499,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const logRef = useRef(battleLog);
   logRef.current = battleLog;
   const pushFeed = (tone: FeedItem["tone"], parts: FeedItem["parts"]) => {
-    if (!logRef.current) return;
+    if (!FEED_SHOWN || !logRef.current) return;
     // Kawaii mode: the log goes uwu, unit names included.
     const said = isKawaii()
       ? parts.map((p) => (typeof p === "string" ? uwuWords(p) : { ...p, text: uwuWords(p.text) }))
