@@ -124,6 +124,7 @@ import { challengeRound, grownUnit, type Challenge } from "../game/challenge";
 import { ECON, affordable, cardPrice, earnRound, earnings, econOf, incomeCost, sellValue, type Econ } from "../game/economy";
 import { SidePanels } from "./SidePanels";
 import { overlayOpen } from "./overlayOpen";
+import { useTimeouts } from "./game/useTimeouts";
 import {
   ABILITY_HOLD_MS,
   ABILITY_MS,
@@ -592,6 +593,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
 
   const growthTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(growthTimer.current), []);
+  /** One-off delays (a sound after a blow, a staggered burst), cleared if the match is left. */
+  const timeout = useTimeouts();
   /** Each permanent gain flashes on its unit. */
   const flashGrowth = (b: Board, list: Growth[]) => {
     for (const g of list) {
@@ -627,7 +630,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     const now = performance.now();
     sideUnits(b, PLAYER).forEach((u, i) => {
       const cell = findUnitCell(b, u.id);
-      if (cell) window.setTimeout(() => fxAt(b, cell, "death"), i * 55);
+      if (cell) timeout(() => fxAt(b, cell, "death"), i * 55);
     });
     fxRef.current.add({ kind: "explosion", x: (first.x + last.x) / 2, y: (first.y + last.y) / 2, size: first.size, side: PLAYER }, now);
     sfx("explode");
@@ -2059,7 +2062,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       // speed: they happen once, at the very end.
       const boom = result.matchWinner === ENEMY;
       const blast = result.matchWinner === PLAYER;
-      if (blast) window.setTimeout(() => setBarBlast(true), BAR_BLAST_DELAY_MS);
+      if (blast) timeout(() => setBarBlast(true), BAR_BLAST_DELAY_MS);
       if (boom) later(EXPLOSION_DELAY_MS, () => explodeRow(committed));
       // Let the result banner land before the next round deals.
       timer = window.setTimeout(() => {
@@ -2074,9 +2077,17 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           const respawned = cloneBoard(committedRef.current ?? result.board);
           respawned.hp = { ...result.board.hp };
           startRound(respawned, round + 1);
-          // The next round doesn't wait on them: they flash, and ⬆ Gains lists them.
+          // The next round doesn't wait on them: they flash, and ⬆ Gains lists
+          // them. Once the board has shrunk back from the battle view: effects
+          // are placed in canvas pixels, and placed now they landed where the
+          // units stood in the bigger battle layout (far off on a phone).
           setGains(grew);
-          flashGrowth(respawned, grew);
+          if (grew.length > 0) {
+            timeout(() => {
+              const live = viewRef.current?.board;
+              if (live) flashGrowth(live, grew);
+            }, prefersReducedMotion() ? 100 : BOARD_ZOOM_MS);
+          }
         }
       }, scaled(RESULT_MS) + (boom ? scaled(EXPLOSION_DELAY_MS) + EXPLOSION_MS : 0) + (blast ? BAR_BLAST_DELAY_MS + HP_BAR_BLAST_MS : 0));
     };
@@ -2221,7 +2232,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         if (u) pushFeed("death", fallText(nameOf(u)));
       }
       // Just after the impact, so the fall reads as its consequence.
-      if (dying.size > 0) window.setTimeout(() => sfx("death"), 90);
+      if (dying.size > 0) timeout(() => sfx("death"), 90);
       for (const ev of attacks) {
         // Evasion: the target sidesteps — afterimages and "DODGE!", no slash,
         // number or flinch for a miss.
