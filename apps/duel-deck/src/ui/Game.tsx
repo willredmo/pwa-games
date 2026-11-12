@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   capacityOf,
   cloneBoard,
@@ -19,7 +19,7 @@ import {
   writeLane,
 } from "../engine/board";
 import { resolveRound } from "../engine/combat";
-import { ARCHETYPES, KNIGHTING_BONUS, SYNERGIES, SYNERGY_MIN, UNITS, canAbsorb, isMastered, levelOf, mergesInto, synergyOf } from "../engine/units";
+import { ARCHETYPES, KNIGHTING_BONUS, SYNERGIES, UNITS, canAbsorb, isMastered, levelOf, mergesInto, synergyOf } from "../engine/units";
 import type { Archetype, Board, RoundResult, Unit } from "../engine/types";
 import {
   AUGMENT_EVERY,
@@ -71,7 +71,7 @@ import { growthSince, permanentStats, settleRound, type Growth } from "../game/r
 const auraIcon = (id: string) =>
   getAugment(id)?.icon ??
   (id === "herald" ? "📯" : id === "warden" ? "🔰" : id === "acolyte" ? "💞" : id === "drill" ? "🎯" : id.startsWith("syn-") ? (SYNERGIES[id.slice(4) as Archetype]?.icon ?? "✦") : "✦");
-import { cellCenter, draw, pixelToCell, unitCenter, type Cell, type TargetKind } from "../board/render";
+import { cellCenter, pixelToCell, unitCenter, type Cell, type TargetKind } from "../board/render";
 import { POSE_MS, prefersReducedMotion, type Pose, type PoseState } from "../board/anim";
 import { FxLayer, type FxKind } from "../board/fx";
 import { setBattleView } from "../board/render";
@@ -99,23 +99,7 @@ import { MatchLog, rowLog, type PickLog } from "../game/telemetry";
 import { SPEEDS, clearMatch, saveMatch, type Look, type SavedMatch, type Speed } from "../game/save";
 import { sfx } from "../game/sound";
 import { setMusic } from "../game/music";
-import {
-  askRematch,
-  matchOf,
-  otherPlayer,
-  packCommit,
-  startRematch,
-  sendCommit,
-  setWriteErrorHandler,
-  stayPresent,
-  unpackCommit,
-  watchMatch,
-  watchRematch,
-  watchRoom,
-  type Commit,
-  type Player,
-  type Session,
-} from "../online/room";
+import { askRematch, matchOf, packCommit, sendCommit, unpackCommit, type Commit, type Session } from "../online/room";
 import { UpdatePrompt } from "./UpdatePrompt";
 import { displayName, isKawaii, kawaiiName, uwu, uwuWords } from "../game/kawaii";
 import { MenuPanel } from "./MenuPanel";
@@ -123,21 +107,14 @@ import { awardMatch, unlockedUnits, unlockedUpgrades, type XpAward } from "../on
 import { challengeRound, grownUnit, type Challenge } from "../game/challenge";
 import { ECON, affordable, cardPrice, earnRound, earnings, econOf, incomeCost, sellValue, type Econ } from "../game/economy";
 import { SidePanels } from "./SidePanels";
-import { overlayOpen } from "./overlayOpen";
+import { BOARD_ZOOM_MS, useBoardLoop, useBoardZoom, type BoardView } from "./game/boardView";
+import { useOnlineRoom } from "./game/useOnlineRoom";
+import { LongShort } from "./game/LongShort";
+import { SynergyMeter, synergyGoalOf } from "./game/SynergyMeter";
 import { useTimeouts } from "./game/useTimeouts";
 import { RESULT_MS, buildFrames, statText, type Frame } from "./game/frames";
 import { playBattle, type FeedPart, type FeedTone, type FxExtra, type PlaybackStage, type PlaybackTimers } from "./game/playback";
 
-/**
- * The board growing into a battle and shrinking back out (the FLIP on
- * `.app__stage`). Matches render.ts's BATTLE_VIEW_MS and App.css's
- * `controls-in`, so the board, its units and the controls move together.
- * 460 felt rushed (user, 2026-10-23).
- */
-const BOARD_ZOOM_MS = 700;
-/** Board redraw intervals: while anything moves, and while only the idle bob does. */
-const FRAME_MS_MOVING = 1000 / 60;
-const FRAME_MS_STILL = 1000 / 30;
 /** How long the units-upgraded card stays up: reading time, so not scaled by battle speed. */
 const GROWTH_MS = 2400;
 /** More for each further unit that grew, up to `GROWTH_MAX_MS`. */
@@ -528,7 +505,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const posesRef = useRef<Record<string, PoseState>>({});
   const fxRef = useRef<FxLayer>(null as unknown as FxLayer);
   if (!fxRef.current) fxRef.current = new FxLayer();
-  const viewRef = useRef<Parameters<typeof draw>[1] | null>(null);
+  const viewRef = useRef<BoardView | null>(null);
 
   const showBanner = useCallback((message: string, tone: BannerTone, sub: string | null = null) => {
     setBanner((b) => ({ message: uwuWords(message), tone, nonce: b.nonce + 1, sub: sub && uwuWords(sub) }));
@@ -829,29 +806,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     return null;
   })();
 
-  /**
-   * Progress toward a full-row synergy, for the meter on the pick label: the
-   * class the row is closest to (the one most of it shares; ties go to the
-   * front unit's), each slot as a pip, and what's left to do.
-   */
-  const synergyGoal = ((): SynergyGoal | null => {
-    const units = sideUnits(board, PLAYER);
-    const cap = capacityOf(board, PLAYER);
-    if (!rules.synergies || cap < SYNERGY_MIN || units.length === 0) return null;
-    const done = synergyOf(units, cap);
-    const counts = new Map<Archetype, number>();
-    for (const u of units) counts.set(UNITS[u.key].archetype, (counts.get(UNITS[u.key].archetype) ?? 0) + 1);
-    const front = UNITS[units[0].key].archetype;
-    const cls = done ?? [...counts].sort((a, b) => b[1] - a[1] || (a[0] === front ? -1 : b[0] === front ? 1 : 0))[0][0];
-    const have = counts.get(cls) ?? 0;
-    if (!done && have < 2) return null;
-    const target = Math.max(SYNERGY_MIN, units.length);
-    const pips = Array.from({ length: target }, (_, i): SynergyPip => {
-      const u = units[i];
-      return !u ? "empty" : UNITS[u.key].archetype === cls ? "match" : "other";
-    });
-    return { cls, done: !!done, have, cap: target, swap: units.length - have, pips };
-  })();
+  const synergyGoal = rules.synergies ? synergyGoalOf(board) : null;
 
   /**
    * The unit on your row an offer card would upgrade: the highest-level one it
@@ -871,51 +826,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const squireToGo = (u: Unit): number | null =>
     u.key === "squire" ? knightAt(u.side === PLAYER ? playerAug.current : enemyAug.current) - u.merges : null;
 
-  // Battle view transition (FLIP): when the board's box changes as a battle
-  // starts or ends, animate it from where it was to where it is now, scaled
-  // uniformly from its top centre so units don't stretch. The rows around it
-  // and (on wide screens) the grid change instantly; only the board moves.
-  // Web Animations rather than CSS transitions, so it doesn't depend on which
-  // properties a layout happens to change. Reduced motion: a short fade.
-  // iOS Safari: `getAnimations` arrived in 14 and `animate` in 13.4, so both
-  // are feature-checked (an older iPhone just snaps), and the transform origin
-  // goes on the element, not in the keyframes.
+  // The board grows into a battle and shrinks back out (a FLIP on the stage).
   const stageRef = useRef<HTMLDivElement>(null);
-  const stageRect = useRef<DOMRect | null>(null);
-  const battleView = phase === "battle";
-  useLayoutEffect(() => {
-    const el = stageRef.current;
-    if (!el) return;
-    // A board animation still running (a very short round) would skew the
-    // measurement with its transform: drop it and measure the real box.
-    for (const a of el.getAnimations?.() ?? []) a.cancel();
-    const last = el.getBoundingClientRect();
-    const first = stageRect.current;
-    stageRect.current = last;
-    if (!first || last.height <= 0 || (first.height === last.height && first.width === last.width && first.left === last.left && first.top === last.top)) return;
-    if (typeof el.animate !== "function") return;
-    if (prefersReducedMotion()) {
-      el.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
-      return;
-    }
-    const s = first.height / last.height;
-    const dx = first.left + first.width / 2 - (last.left + last.width / 2);
-    const dy = first.top - last.top;
-    el.style.transformOrigin = "50% 0";
-    el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${s})` }, { transform: "none" }], {
-      duration: BOARD_ZOOM_MS,
-      easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
-    });
-  }, [battleView]);
-  // Keep the "before" box current between battles (window resizes, rotation),
-  // and re-render so a docked info card (`dockFor`, read while rendering)
-  // moves with the layout instead of staying where the old one put it.
+  useBoardZoom(stageRef, phase === "battle");
+  // Re-render on resize, so a docked info card (`dockFor`, read while
+  // rendering) moves with the layout instead of staying where the old one put it.
   const [, setViewportTick] = useState(0);
   useEffect(() => {
-    const onResize = () => {
-      if (stageRef.current) stageRect.current = stageRef.current.getBoundingClientRect();
-      setViewportTick((n) => n + 1);
-    };
+    const onResize = () => setViewportTick((n) => n + 1);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
@@ -943,38 +861,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     battle: phase === "battle",
   };
 
-  // Render loop (also covers resizes, since draw sizes the canvas). Capped:
-  // ProMotion iPhones run rAF at 120 Hz, and drawing the whole board that
-  // often while only the idle bob moves ran the battery down (feedback
-  // 2026-10-30). 60 fps while anything moves, 30 while the board is still.
-  // Under an overlay (☰, the result screen, any panel) the board is dimmed
-  // and blurred: a still board isn't drawn at all, and a moving one (a battle
-  // behind the menu) at 30, since every frame also redoes the overlay's blur.
-  useEffect(() => {
-    let raf = 0;
-    let last = -Infinity;
-    const anyPoseRunning = (now: number) => {
-      const poses = posesRef.current;
-      for (const id in poses) if (now < poses[id].start + poses[id].duration) return true;
-      return false;
-    };
-    const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
-      const canvas = canvasRef.current;
-      const view = viewRef.current;
-      if (!canvas || !view) return;
-      const moving =
-        view.battle || !!view.draggingId || !!view.dropCell || anyPoseRunning(now) || fxRef.current.busy(now);
-      const covered = overlayOpen();
-      if (covered && !moving) return;
-      // A little under the interval, so a 60 Hz screen doesn't skip every other frame.
-      if (now - last < (moving && !covered ? FRAME_MS_MOVING : FRAME_MS_STILL) - 4) return;
-      last = now;
-      draw(canvas, { ...view, time: performance.now(), poses: posesRef.current, fx: fxRef.current });
-    };
-    raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, []);
+  useBoardLoop(canvasRef, viewRef, posesRef, fxRef);
 
   // Click-selected unit holds the `selected` pose for as long as it is selected.
   const selectedUnitId = selected?.kind === "unit" ? selected.unitId : null;
@@ -1084,10 +971,6 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const oppIds = useRef(new Map<string, string>());
   const roundRef = useRef(round);
   roundRef.current = round;
-  /** The opponent's connection, for the waiting screen. */
-  const [oppPresent, setOppPresent] = useState(true);
-  /** Set when the opponent leaves for good — the match can't continue. */
-  const [oppLeft, setOppLeft] = useState(false);
 
   /**
    * The last round played, for "Replay last fight". resolveRound is pure, so
@@ -1186,81 +1069,12 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
 
   // --- Online: the room ----------------------------------------------------
 
-  const resolveRef = useRef(resolveOnline);
-  resolveRef.current = resolveOnline;
-
-  useEffect(() => (online ? stayPresent(online) : undefined), [online]);
-
-  // A write that the server refuses means the room is gone (host closed it, or
-  // it was cleaned up). Nothing can be committed after that, so say so rather
-  // than leaving the player waiting on an opponent who can never arrive.
-  useEffect(() => {
-    if (!online) return;
-    setWriteErrorHandler(() => setOppLeft(true));
-    return () => setWriteErrorHandler(null);
-  }, [online]);
-
-  /**
-   * Watch the room for the opponent's commit. Subscribed once per session, so
-   * everything inside reads refs: re-subscribing each round would drop and
-   * re-add the listener at exactly the moment the commit is due.
-   *
-   * A commit only counts for the round both sides are on. Each side overwrites
-   * its own slot every round, so a stale commit is simply one whose `round`
-   * hasn't caught up — no clearing between rounds, and nothing to race.
-   */
-  useEffect(() => {
-    if (!online) return;
-    const them = otherPlayer(online.me);
-    const offCommits = watchRoom<Partial<Record<Player, Commit>>>(online, "commits", (c) => {
-      const theirs = c?.[them];
-      const mine = pendingCommit.current;
-      if (!theirs || !mine || theirs.round !== roundRef.current) return;
-      pendingCommit.current = null;
-      resolveRef.current(mine, theirs);
-    });
-    const offPresence = watchRoom<boolean>(online, `presence/${them}`, (v) => setOppPresent(v === true));
-    const offLeft = watchRoom<Player>(online, "left", (v) => {
-      if (v && v !== online.me) setOppLeft(true);
-    });
-    return () => {
-      offCommits();
-      offPresence();
-      offLeft();
-    };
-  }, [online]);
-
-  // --- Online: rematch ------------------------------------------------------
-  // Both players must ask (see room.ts). Each device starts the next match the
-  // moment it sees both requests; the room's `match` rising is what remounts
-  // Game, on both devices, whichever one's transaction won.
-
-  const [rematchAsks, setRematchAsks] = useState<Partial<Record<Player, number>>>({});
-  const onRematchRef = useRef(onRematch);
-  onRematchRef.current = onRematch;
-  useEffect(() => {
-    if (!online) return;
-    const mine = matchOf(online);
-    const offAsks = watchRematch(online, setRematchAsks);
-    const offMatch = watchMatch(online, (m) => {
-      if (m > mine) onRematchRef.current?.(m);
-    });
-    return () => {
-      offAsks();
-      offMatch();
-    };
-  }, [online]);
-  const iAskedRematch = !!online && rematchAsks[online.me] === matchOf(online);
-  const theyAskedRematch = !!online && rematchAsks[otherPlayer(online.me)] === matchOf(online);
-  useEffect(() => {
-    if (online && iAskedRematch && theyAskedRematch && !oppLeft) startRematch(online);
-  }, [online, iAskedRematch, theyAskedRematch, oppLeft]);
-  // A soft ping when the opponent asks, so a player reading the stats notices.
-  const theyAskedBefore = useRef(false);
-  useEffect(() => {
-    if (theyAskedRematch && !theyAskedBefore.current && !iAskedRematch) sfx("emote");
-    theyAskedBefore.current = theyAskedRematch;
-  }, [theyAskedRematch, iAskedRematch]);
+  const { oppPresent, oppLeft, iAskedRematch, theyAskedRematch } = useOnlineRoom(online, {
+    pendingCommit,
+    roundRef,
+    resolve: resolveOnline,
+    onRematch,
+  });
 
   // Note: picks never auto-commit. The player stays in the pick phase until
   // they press Battle, so there's always a chance to reorder the queue first.
@@ -2759,55 +2573,5 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         </div>
       )}
     </div>
-  );
-}
-
-type SynergyPip = "match" | "other" | "empty";
-interface SynergyGoal {
-  cls: Archetype;
-  done: boolean;
-  /** Units of `cls` on the row. */
-  have: number;
-  cap: number;
-  /** Units of another class, which would have to be replaced. */
-  swap: number;
-  pips: SynergyPip[];
-}
-
-/**
- * How close the row is to a full-row synergy: one pip per slot (filled for the
- * class, crossed for another class, hollow for empty) and what's left.
- */
-function SynergyMeter({ goal }: { goal: SynergyGoal }) {
-  const syn = SYNERGIES[goal.cls];
-  const cls = ARCHETYPES[goal.cls].name;
-  const need = goal.cap - goal.have;
-  const short = goal.done ? `${syn.name}!` : goal.swap > 0 ? `swap ${goal.swap}` : `${need} more`;
-  const title = goal.done
-    ? `${syn.name} is on: ${syn.text}`
-    : `${syn.name}: at least ${goal.cap} units, all ${cls}. ${goal.have}/${goal.cap}${
-        goal.swap > 0 ? `; replace ${goal.swap} unit${goal.swap > 1 ? "s" : ""} of another class` : `; ${need} more to go`
-      }. ${syn.text}`;
-  return (
-    <span className={`syn-meter syn-meter--${goal.cls}${goal.done ? " syn-meter--done" : ""}`} title={title} aria-label={title}>
-      <span aria-hidden="true">{syn.icon}</span>
-      <span className="syn-meter__pips" aria-hidden="true">
-        {goal.pips.map((p, i) => (
-          <span key={i} className={`syn-pip syn-pip--${p}`} />
-        ))}
-      </span>
-      <span className="syn-meter__text">{short}</span>
-      <span className="syn-meter__sep" aria-hidden="true">·</span>
-    </span>
-  );
-}
-
-/** Text with a shorter form for phones (`hud__long` / `hud__short`). */
-function LongShort({ long, short }: { long: string; short: string }) {
-  return (
-    <>
-      <span className="hud__long">{long}</span>
-      <span className="hud__short">{short}</span>
-    </>
   );
 }
