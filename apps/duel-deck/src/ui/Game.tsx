@@ -123,6 +123,7 @@ import { awardMatch, unlockedUnits, unlockedUpgrades, type XpAward } from "../on
 import { challengeRound, grownUnit, type Challenge } from "../game/challenge";
 import { ECON, affordable, cardPrice, earnRound, earnings, econOf, incomeCost, sellValue, type Econ } from "../game/economy";
 import { SidePanels } from "./SidePanels";
+import { overlayOpen } from "./overlayOpen";
 import {
   ABILITY_HOLD_MS,
   ABILITY_MS,
@@ -997,22 +998,28 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   // ProMotion iPhones run rAF at 120 Hz, and drawing the whole board that
   // often while only the idle bob moves ran the battery down (feedback
   // 2026-10-30). 60 fps while anything moves, 30 while the board is still.
+  // Under an overlay (☰, the result screen, any panel) the board is dimmed
+  // and blurred: a still board isn't drawn at all, and a moving one (a battle
+  // behind the menu) at 30, since every frame also redoes the overlay's blur.
   useEffect(() => {
     let raf = 0;
     let last = -Infinity;
+    const anyPoseRunning = (now: number) => {
+      const poses = posesRef.current;
+      for (const id in poses) if (now < poses[id].start + poses[id].duration) return true;
+      return false;
+    };
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const canvas = canvasRef.current;
       const view = viewRef.current;
       if (!canvas || !view) return;
       const moving =
-        view.battle ||
-        !!view.draggingId ||
-        !!view.dropCell ||
-        Object.values(posesRef.current).some((p) => now < p.start + p.duration) ||
-        fxRef.current.busy(now);
+        view.battle || !!view.draggingId || !!view.dropCell || anyPoseRunning(now) || fxRef.current.busy(now);
+      const covered = overlayOpen();
+      if (covered && !moving) return;
       // A little under the interval, so a 60 Hz screen doesn't skip every other frame.
-      if (now - last < (moving ? FRAME_MS_MOVING : FRAME_MS_STILL) - 4) return;
+      if (now - last < (moving && !covered ? FRAME_MS_MOVING : FRAME_MS_STILL) - 4) return;
       last = now;
       draw(canvas, { ...view, time: performance.now(), poses: posesRef.current, fx: fxRef.current });
     };
