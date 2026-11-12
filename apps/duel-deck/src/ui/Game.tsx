@@ -3,23 +3,20 @@ import {
   capacityOf,
   cloneBoard,
   levelCapOf,
-  mergeCapFor,
   emptySpotCount,
   findUnitCell,
   insertUnit,
   makeUnit,
-  mergeGain,
   mergePlaced,
   moveUnit,
   occupants,
   replaceUnit,
   sideUnits,
-  unitMergeGain,
   upgradeUnit,
   writeLane,
 } from "../engine/board";
 import { resolveRound } from "../engine/combat";
-import { ARCHETYPES, KNIGHTING_BONUS, SYNERGIES, UNITS, canAbsorb, isMastered, levelOf, mergesInto, synergyOf } from "../engine/units";
+import { ARCHETYPES, SYNERGIES, UNITS, isMastered, levelOf, synergyOf } from "../engine/units";
 import type { Archetype, Board, RoundResult, Unit } from "../engine/types";
 import {
   AUGMENT_EVERY,
@@ -71,7 +68,7 @@ import { growthSince, permanentStats, settleRound, type Growth } from "../game/r
 const auraIcon = (id: string) =>
   getAugment(id)?.icon ??
   (id === "herald" ? "📯" : id === "warden" ? "🔰" : id === "acolyte" ? "💞" : id === "drill" ? "🎯" : id.startsWith("syn-") ? (SYNERGIES[id.slice(4) as Archetype]?.icon ?? "✦") : "✦");
-import { cellCenter, pixelToCell, unitCenter, type Cell, type TargetKind } from "../board/render";
+import { cellCenter, pixelToCell, unitCenter, type Cell } from "../board/render";
 import { POSE_MS, prefersReducedMotion, type Pose, type PoseState } from "../board/anim";
 import { FxLayer, type FxKind } from "../board/fx";
 import { setBattleView } from "../board/render";
@@ -107,6 +104,20 @@ import { awardMatch, unlockedUnits, unlockedUpgrades, type XpAward } from "../on
 import { challengeRound, grownUnit, type Challenge } from "../game/challenge";
 import { ECON, affordable, cardPrice, earnRound, earnings, econOf, incomeCost, sellValue, type Econ } from "../game/economy";
 import { SidePanels } from "./SidePanels";
+import {
+  dropAction,
+  dropLabelFor,
+  mergeTargetFor as mergeTargetOf,
+  offerDropAction,
+  optionsHint,
+  outcomeHint,
+  targetKindsFor,
+  unitDropAction,
+  validTargetsFor,
+  type DropRules,
+  type Grab,
+  type UnitGrab,
+} from "./game/dropRules";
 import { BOARD_ZOOM_MS, useBoardLoop, useBoardZoom, type BoardView } from "./game/boardView";
 import { useOnlineRoom } from "./game/useOnlineRoom";
 import { LongShort } from "./game/LongShort";
@@ -186,17 +197,6 @@ interface UndoEntry {
   unitRerolls: number;
 }
 
-/**
- * Something the player has "in hand": either a new unit from the offer, or one
- * already placed. The same payload drives both input styles — dragging it, or
- * click-selecting it and clicking a destination — so every gesture available to
- * one is available to the other.
- */
-type Grab =
-  | { kind: "offer"; index: number; key: string }
-  | { kind: "unit"; unitId: string; key: string; lane: number; from: number };
-
-type UnitGrab = Extract<Grab, { kind: "unit" }>;
 
 
 
@@ -649,80 +649,11 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
 
   const boardFull = emptySpotCount(board, PLAYER) === 0;
 
-  /**
-   * What dropping `key` on a slot would do. Single source of truth shared by
-   * the drop handler, the highlight colours and the hint — so what the player
-   * is told is always exactly what will happen.
-   */
-  type DropAction = "place" | "merge" | "replace" | "reorder" | "invalid";
-  /** Ascendant: one unit, no cap, and every card merges into it whatever its type. */
-  const ascendant = mergeCapFor(board, PLAYER) === Infinity;
-  const dropActionFor = useCallback(
-    (cell: Cell | null, key: string | null): DropAction => {
-      if (!cell || !key || cell.side !== PLAYER) return "invalid";
-      const unit = board.slots.player[cell.lane][cell.spot];
-      // A challenge's cards come at set levels: place them, never fold one in
-      // (a merge adds a level-1 card's share) or throw a unit away for one.
-      if (challengeRef.current && unit) return boardFull ? "invalid" : "place";
-      if (!unit) {
-        // Queue stays contiguous, so only the append position is a real slot.
-        // Reinforcements/capacity can cap the row below the board depth.
-        return cell.spot >= occupants(board, PLAYER, cell.lane).length &&
-          cell.spot < capacityOf(board, PLAYER)
-          ? "place"
-          : "invalid";
-      }
-      // With room in the row, landing on a unit inserts the new one there and
-      // pushes the rest back (a twin's right half too — its left half merges).
-      // Without room, a twin merges and anything else is replaced. Every click
-      // on your row therefore does something, rather than silently switching
-      // the selection to the unit that was clicked.
-      if (mergesInto(unit.key, key) || ascendant) {
-        // A twin at its level cap can't take more: with room the card inserts
-        // beside it; with the row full there's nothing to do here (replacing a
-        // maxed unit with its own type would only throw its levels away).
-        if (!canAbsorb(unit.key, unit.merges, key, 1, mergeCapFor(board, PLAYER))) return boardFull ? "invalid" : "place";
-        return !boardFull && cell.zone === "right" ? "place" : "merge";
-      }
-      return boardFull ? "replace" : "place";
-    },
-    [board, boardFull, ascendant],
-  );
-
-  /**
-   * What dropping a unit that's *already placed* onto a slot would do. Same
-   * like-with-like rule as the offer: landing on a unit of your own type merges
-   * the two, anything else is a reorder. (Two units of the same type are
-   * interchangeable in the queue, so nothing useful is lost by spending that
-   * gesture on the merge.)
-   */
-  const unitDropActionFor = useCallback(
-    (cell: Cell | null, d: UnitGrab): DropAction => {
-      if (!cell || cell.side !== PLAYER || cell.lane !== d.lane) return "invalid";
-      const target = board.slots.player[cell.lane][cell.spot];
-      if (!target || target.id === d.unitId) return "invalid";
-      // Twins: the left half (the character) merges, the right half just moves.
-      if (mergesInto(target.key, d.key) || ascendant) {
-        const source = board.slots.player[d.lane][d.from];
-        const fits = !!source && canAbsorb(target.key, target.merges, source.key, source.merges + 1, mergeCapFor(board, PLAYER));
-        return fits && cell.zone !== "right" ? "merge" : "reorder";
-      }
-      return "reorder";
-    },
-    [board],
-  );
-
-  /**
-   * What the thing in hand would do at `cell` — the one entry point, so a drag
-   * and a click-then-click resolve identically.
-   */
-  const actionFor = useCallback(
-    (cell: Cell | null, g: Grab | null): DropAction => {
-      if (!g) return "invalid";
-      return g.kind === "offer" ? dropActionFor(cell, g.key) : unitDropActionFor(cell, g);
-    },
-    [dropActionFor, unitDropActionFor],
-  );
+  /** The row and rules every drop is judged by (ui/game/dropRules.ts). */
+  const dropRules = useMemo<DropRules>(() => ({ board, aug: playerAug.current, challenge: !!challengeRef.current }), [board]);
+  const dropActionFor = useCallback((cell: Cell | null, key: string | null) => offerDropAction(dropRules, cell, key), [dropRules]);
+  const unitDropActionFor = useCallback((cell: Cell | null, g: UnitGrab) => unitDropAction(dropRules, cell, g), [dropRules]);
+  const actionFor = useCallback((cell: Cell | null, g: Grab | null) => dropAction(dropRules, cell, g), [dropRules]);
 
   /**
    * Whatever is in hand right now. A drag wins over a lingering click-selection
@@ -730,97 +661,18 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
    * colours, hints) reads this one value, so both input styles look identical.
    */
   const grab: Grab | null = drag ?? selected;
-
-  /**
-   * Queue positions the player may drop onto. New units may also land at the
-   * back of the queue (one past the last unit); reorders may not.
-   */
-  const validTargets: Cell[] = useMemo(() => {
-    if (phase !== "pick" || !grab) return [];
-    const cells: Cell[] = [];
-    for (let lane = 0; lane < board.lanes; lane++) {
-      for (let spot = 0; spot < board.depth; spot++) {
-        const cell: Cell = { side: PLAYER, lane, spot };
-        if (actionFor(cell, grab) !== "invalid") cells.push(cell);
-      }
-    }
-    return cells;
-  }, [phase, grab, board, actionFor]);
-
-  // The loop reads this ref, so it is created once and never torn down on render.
-  /** Whether merging into `target` (absorbing `source`, or one offered unit) knights it. */
-  const knightsIt = (target: Unit, source: Unit | null): boolean =>
-    target.key === "squire" &&
-    target.merges + (source ? source.merges + 1 : 1) >= knightAt(playerAug.current);
-
+  const validTargets: Cell[] = useMemo(
+    () => (phase === "pick" && grab ? validTargetsFor(dropRules, grab) : []),
+    [phase, grab, dropRules],
+  );
   /** What each valid target would do with the thing in hand, for the badges. */
-  const targetKinds: Record<string, TargetKind> = {};
-  if (grab) {
-    for (const c of validTargets) {
-      const k = actionFor(c, grab);
-      if (k === "invalid") continue;
-      const occupant = board.slots.player[c.lane][c.spot];
-      // A twin only offers the merge while it's under the cap.
-      const grabbed = grab.kind === "unit" ? board.slots.player[grab.lane][grab.from] : null;
-      const twin =
-        !!occupant &&
-        canAbsorb(occupant.key, occupant.merges, grab.key, grabbed ? grabbed.merges + 1 : 1, mergeCapFor(board, PLAYER));
-      targetKinds[`${c.lane},${c.spot}`] =
-        grab.kind === "unit"
-          ? twin
-            ? "merge-or-move"
-            : k
-          : twin && !boardFull
-            ? "merge-or-add"
-            : k === "place" && occupant
-              ? "insert"
-              : k;
-    }
-  }
-
+  const targetKinds = grab ? targetKindsFor(dropRules, grab, validTargets) : {};
   /** Short outcome label for the hovered slot, drawn on the board itself. */
-  const dropLabel = ((): string | null => {
-    if (!grab || !dropCell || dropCell.side !== PLAYER) return null;
-    const kind = actionFor(dropCell, grab);
-    const target = board.slots.player[dropCell.lane][dropCell.spot];
-    const ratio = mergeRatioFor(playerAug.current);
-    if (kind === "merge" && target) {
-      const source = grab.kind === "unit" ? board.slots.player[grab.lane][grab.from] : null;
-      const base = source
-        ? unitMergeGain(source, ratio, target.merges)
-        : mergeGain(grab.key, ratio, target.merges);
-      // Knighting adds its one-off bonus on top, so the preview matches the result.
-      const knighted = knightsIt(target, source);
-      const gain = knighted
-        ? { atk: base.atk + KNIGHTING_BONUS.atk, hp: base.hp + KNIGHTING_BONUS.hp }
-        : base;
-      return `MERGE ⚔${target.atk} ♥${target.maxHp} → ⚔${target.atk + gain.atk} ♥${target.maxHp + gain.hp}${knighted ? " ⚜ KNIGHT!" : ""}`;
-    }
-    if (kind === "replace" && target) {
-      return `REPLACE ${target.name}${target.merges > 0 ? ` (Lv${levelOf(target.merges)} lost)` : ""}`;
-    }
-    if (kind === "place" && target) return `↧ INSERT ${UNITS[grab.key].name} at #${dropCell.spot + 1}`;
-    if (kind === "place") return `＋ ADD ${UNITS[grab.key].name}`;
-    if (kind === "reorder") return `MOVE TO #${dropCell.spot + 1}`;
-    if (target && mergesInto(target.key, grab.key) && !ascendant) return `MAX LEVEL ${levelCapOf(board)}`;
-    return null;
-  })();
+  const dropLabel = grab ? dropLabelFor(dropRules, grab, dropCell) : null;
 
   const synergyGoal = rules.synergies ? synergyGoalOf(board) : null;
 
-  /**
-   * The unit on your row an offer card would upgrade: the highest-level one it
-   * can merge into (same type, or a Squire into a Knight; under the cap), or
-   * null. Shown on the card, so you can see which picks level up what you have.
-   */
-  const mergeTargetFor = (key: string): Unit | null => {
-    const cap = mergeCapFor(board, PLAYER);
-    let best: Unit | null = null;
-    for (const u of sideUnits(board, PLAYER)) {
-      if (canAbsorb(u.key, u.merges, key, 1, cap) && (!best || u.merges > best.merges)) best = u;
-    }
-    return best;
-  };
+  const mergeTargetFor = (key: string): Unit | null => mergeTargetOf(board, key);
 
   /** Merges a Squire still needs to be knighted, by its own side's threshold. */
   const squireToGo = (u: Unit): number | null =>
@@ -1917,71 +1769,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const ghostPos = drag ? dragPos : hoverPos;
   const ghostUnit = ghostKey ? UNITS[ghostKey] : null;
 
-  /**
-   * What acting on `dropCell` right now would do — the safety net for replace,
-   * which discards whatever is standing there. Null when the hovered slot isn't
-   * a legal destination, so the caller can fall back to naming the options.
-   */
-  const outcomeHint = (g: Grab): string | null => {
-    const target = dropCell ? board.slots.player[dropCell.lane][dropCell.spot] : null;
-
-    // A unit that's already on the board: reorder, or fold it into a twin. The
-    // merge is destructive (one body becomes stats), so name it.
-    if (g.kind === "unit") {
-      const action = unitDropActionFor(dropCell, g);
-      const source = board.slots.player[g.lane][g.from];
-      if (action === "merge" && source && target) {
-        const gain = unitMergeGain(source, mergeRatioFor(playerAug.current), target.merges);
-        const knighted = knightsIt(target, source) ? " — knights it!" : "";
-        const lv = `Lv${levelOf(target.merges)} → Lv${levelOf(target.merges + source.merges + 1)}`;
-        const after = `${lv}, ⚔${target.atk} ♥${target.maxHp} → ⚔${target.atk + gain.atk} ♥${target.maxHp + gain.hp}`;
-        return source.key === target.key
-          ? `Merge the two ${source.name}s: ${after} (one fewer body)${knighted}`
-          : `Merge ${source.name} into ${target.name}: ${after} (one fewer body)`;
-      }
-      // moveUnit re-inserts at exactly this index, so the slot number is honest
-      // in both directions (position 1 is the front, the only one that fights).
-      if (action === "reorder" && dropCell) return `Move to position ${dropCell.spot + 1}`;
-      return null;
-    }
-
-    const action = dropActionFor(dropCell, g.key);
-    const gain = mergeGain(g.key, mergeRatioFor(playerAug.current), target?.merges ?? 0);
-    switch (action) {
-      case "merge":
-        return target
-          ? `Merge into ${target.name}: Lv${levelOf(target.merges)} → Lv${levelOf(target.merges + 1)}, ⚔${target.atk} ♥${target.maxHp} → ⚔${target.atk + gain.atk} ♥${target.maxHp + gain.hp}${knightsIt(target, null) ? " — knights it!" : ""}`
-          : null;
-      case "replace":
-        return `⚠ Replace ${target?.name}${target && target.merges > 0 ? ` (level ${levelOf(target.merges)})` : ""} with ${UNITS[g.key].name}`;
-      case "place":
-        return target
-          ? `Insert ${UNITS[g.key].name} at position ${dropCell!.spot + 1}, pushing the rest back`
-          : `Add ${UNITS[g.key].name} to the back of your row`;
-      default:
-        return null;
-    }
-  };
-
-  /**
-   * The options, for when no legal slot is under the pointer. Worded for the
-   * gesture in progress: a drag is released, a click-selection is clicked.
-   */
-  const optionsHint = (g: Grab): string => {
-    const verb = g === drag ? "Drop on" : "Click";
-    if (g.kind === "unit") {
-      const name = board.slots.player[g.lane][g.from]?.name ?? "Unit";
-      return g === drag
-        ? `Drop on a slot to move it. On another ${name}: left half merges, right half just moves`
-        : `${name} picked up — click a slot to move it. On another ${name}: left half merges, right half moves. Click it again to cancel`;
-    }
-    const name = UNITS[g.key].name;
-    return boardFull
-      ? `Row full — ${verb.toLowerCase()} a ${name} to merge, or another unit to replace it`
-      : `${verb} an empty slot to add, a unit to insert ahead of it, or a ${name}'s left half to merge`;
-  };
-
-  const grabHint = grab ? (outcomeHint(grab) ?? optionsHint(grab)) : "";
+  const grabHint = grab ? (outcomeHint(dropRules, grab, dropCell) ?? optionsHint(dropRules, grab, grab === drag)) : "";
 
   return (
     <div className={`app${phase === "battle" ? " app--battle" : ""}`}>
