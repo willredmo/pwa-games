@@ -17,6 +17,12 @@ export const WINDUP_MS = POSE_MS.attack * CLASH_AT;
 export const HOLD_MS = 520;
 export const HOLD_KILL_MS = 720;
 export const SETTLE_MS = 520;
+/**
+ * The settle after a tick where nobody fell: nobody steps up, so there's
+ * nothing to watch but the HP bars finishing their drain. It was the full
+ * SETTLE_MS, about an eighth of every round's playback (scripts/pacing.ts).
+ */
+export const SETTLE_STILL_MS = 180;
 /** Extra freeze on a big blow (ms, before speed scaling). */
 export const HIT_STOP_MS = 70;
 export const BIG_HIT = 7;
@@ -151,7 +157,8 @@ export function buildFrames(committed: Board, ticks: Tick[], opening: BattleEven
     // The ability beat opens on the board with this tick's hits already taken.
     const struck = applyEvents(prev, events);
     if (buffs.length > 0) frames.push({ kind: "ability", board: struck, events: buffs, duration: ABILITY_MS });
-    frames.push({ kind: "settle", board: tick.snapshot, events: [], duration: SETTLE_MS });
+    const fell = tick.events.some((e) => e.type === "death");
+    frames.push({ kind: "settle", board: tick.snapshot, events: [], duration: fell ? SETTLE_MS : SETTLE_STILL_MS });
     prev = tick.snapshot;
   }
   return frames;
