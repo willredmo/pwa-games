@@ -7,3 +7,6 @@ dist-ssr
 .firebase
 firebase-debug.log
 database-debug.log
+
+# Agent worktrees (Claude Code)
+.claude/worktrees/

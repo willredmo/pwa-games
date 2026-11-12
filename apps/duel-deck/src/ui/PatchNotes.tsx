@@ -22,7 +22,12 @@ export const PATCH_NOTES: Release[] = [
     version: "Next",
     date: "Draft",
     draft: true,
-    notes: [],
+    notes: [
+      "Battles move along faster: no pause after an exchange where nobody fell.",
+      "Undo no longer unfreezes a card you froze.",
+      "Units that gain permanent stats at the start of a round now flash on the units themselves.",
+      "Smoother and lighter on battery behind menus, on the title screen and on the result screen.",
+    ],
   },
   {
     version: "1.12.0",
