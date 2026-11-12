@@ -3,6 +3,7 @@ import { drawCharacter } from "../board/characters";
 import { POSE_MS, prefersReducedMotion, type Pose } from "../board/anim";
 import { FxLayer } from "../board/fx";
 import type { Side } from "../engine/types";
+import { overlayOpen } from "./overlayOpen";
 
 // The title screen's hero: a small looping duel in the game's own art. Three
 // of yours face three of theirs across the middle; the fronts lunge and trade
@@ -25,6 +26,9 @@ const FALL_EVERY = 3;
 /** The attack pose's share at which the blow lands (matches Game's CLASH_AT). */
 const CLASH_AT = 0.55;
 const SLIDE_MS = 380;
+/** Draw interval (60 fps), and the most the clock moves in one frame. */
+const FRAME_MS = 1000 / 60;
+const MAX_STEP_MS = 100;
 
 const ROWS: Record<Side, string[]> = {
   player: ["guard", "striker", "herald"],
@@ -162,17 +166,32 @@ export function TitleDuel() {
       draw(0);
       return () => window.removeEventListener("resize", resize);
     }
+    // The duel runs on its own clock, which stands still while the lineup is
+    // hidden or the title is under an overlay (dimmed and blurred, so nobody
+    // can follow it, and every frame redoes the blur), and skips the gap when
+    // the page comes back from the background, so a blow, a fall and the next
+    // exchange that all fell due meanwhile don't land in one frame. Drawn at
+    // most 60 times a second (ProMotion iPhones run rAF at 120).
     let raf = 0;
-    const loop = (now: number) => {
+    let clock = 0;
+    let lastReal = -1;
+    let lastDraw = -Infinity;
+    const loop = (real: number) => {
+      raf = requestAnimationFrame(loop);
+      const dt = lastReal < 0 ? 0 : real - lastReal;
+      lastReal = real;
+      // Short screens hide the lineup (display: none under 700px tall).
+      if (overlayOpen() || canvas.clientWidth === 0) return;
+      clock += Math.min(dt, MAX_STEP_MS);
+      if (clock - lastDraw < FRAME_MS - 4) return;
+      lastDraw = clock;
+      const now = clock;
       queue.sort((a, b) => a.at - b.at);
       while (queue.length && queue[0].at <= now) queue.shift()!.fn(now);
       draw(now);
-      raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame((now) => {
-      later(now + 600, exchange);
-      loop(now);
-    });
+    later(600, exchange);
+    raf = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
