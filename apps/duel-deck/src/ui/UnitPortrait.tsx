@@ -2,8 +2,80 @@ import { useEffect, useRef } from "react";
 import type { Side } from "../engine/types";
 import { drawCharacter } from "../board/characters";
 import { prefersReducedMotion, type Pose } from "../board/anim";
+import { overlayOpen } from "./overlayOpen";
 
 // Small idle-animated character, for offer cards and the drag ghost.
+
+/**
+ * Every portrait on screen shares one animation loop. Each used to run its
+ * own rAF at the display's rate (120 Hz on ProMotion iPhones), and a long
+ * match's result screen lists dozens of units, most of them scrolled out of
+ * view, as the Codex does. Now a portrait draws only while it's in view
+ * (IntersectionObserver), not while it sits under an overlay it isn't part of
+ * (offer cards behind ☰), and idle ones at 30 fps: the bob is slow.
+ */
+const IDLE_FPS = 30;
+const POSE_FPS = 60;
+
+interface Live {
+  canvas: HTMLCanvasElement;
+  draw: (now: number) => void;
+  interval: number;
+  last: number;
+  /** In view, by the observer; true where there's no IntersectionObserver. */
+  seen: boolean;
+  /** Inside an overlay (the result screen, the Codex), so one being open doesn't hide it. */
+  inOverlay: boolean;
+}
+
+const live = new Map<Element, Live>();
+let loop = 0;
+let observer: IntersectionObserver | null | undefined;
+
+function watcher(): IntersectionObserver | null {
+  if (observer === undefined) {
+    observer =
+      typeof IntersectionObserver === "function"
+        ? new IntersectionObserver((entries) => {
+            for (const e of entries) {
+              const p = live.get(e.target);
+              if (p) p.seen = e.isIntersecting;
+            }
+          })
+        : null;
+  }
+  return observer;
+}
+
+function tick(now: number) {
+  loop = live.size > 0 ? requestAnimationFrame(tick) : 0;
+  const covered = overlayOpen();
+  for (const p of live.values()) {
+    if (!p.seen || (covered && !p.inOverlay)) continue;
+    // A little under the interval, so a 60 Hz screen doesn't skip every other frame.
+    if (now - p.last < p.interval - 4) continue;
+    p.last = now;
+    p.draw(now);
+  }
+}
+
+/** Keep `canvas` animated by the shared loop until the returned cleanup runs. */
+function animate(canvas: HTMLCanvasElement, draw: (now: number) => void, fps: number): () => void {
+  const io = watcher();
+  const p: Live = { canvas, draw, interval: 1000 / fps, last: performance.now(), seen: !io, inOverlay: !!canvas.closest(".overlay") };
+  live.set(canvas, p);
+  io?.observe(canvas);
+  if (!loop) loop = requestAnimationFrame(tick);
+  return () => {
+    io?.unobserve(canvas);
+    live.delete(canvas);
+    if (live.size === 0 && loop) {
+      cancelAnimationFrame(loop);
+      loop = 0;
+    }
+  };
+}
+
 export interface UnitPortraitProps {
   unitKey: string;
   side: Side;
@@ -57,13 +129,8 @@ export function UnitPortrait({ unitKey, side, size, merges = 0, pose = "idle", b
       draw(0);
       return;
     }
-    let raf = 0;
-    const loop = (now: number) => {
-      draw(now);
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    draw(performance.now());
+    return animate(canvas, draw, pose === "idle" ? IDLE_FPS : POSE_FPS);
   }, [unitKey, side, size, merges, pose, full]);
 
   return (
