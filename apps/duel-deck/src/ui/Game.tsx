@@ -1316,8 +1316,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   // Note: picks never auto-commit. The player stays in the pick phase until
   // they press Battle, so there's always a chance to reorder the queue first.
 
-  /** The current pick-phase state, for the undo stack. */
-  const snapshot = (): UndoEntry => ({
+  /**
+   * The current pick-phase state, for the undo stack. Read through a ref:
+   * `placeFromOffer` and `applyUnitGrab` are memoised on the board, so a
+   * snapshot closed over their render missed a freeze toggled since, and
+   * undoing the next move unfroze the card.
+   */
+  const snapshotRef = useRef<() => UndoEntry>(null as unknown as () => UndoEntry);
+  snapshotRef.current = (): UndoEntry => ({
     board,
     usedOffers,
     frozen,
@@ -1329,7 +1335,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     unitRerolls,
   });
   const pushUndo = () => {
-    const entry = snapshot();
+    const entry = snapshotRef.current();
     setHistory((h) => [...h, entry]);
   };
 
@@ -1521,7 +1527,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       const action = unitDropActionFor(cell, g);
       if (action === "invalid") return;
       const next = cloneBoard(board);
-      const undo = snapshot();
+      const undo = snapshotRef.current();
       if (action === "merge") {
         // Merging is free — it costs a body, not a pick.
         const targetId = next.slots.player[cell.lane][cell.spot]?.id;
