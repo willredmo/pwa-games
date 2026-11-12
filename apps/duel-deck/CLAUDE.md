@@ -1747,10 +1747,25 @@ see the root CLAUDE.md). `pnpm run release` builds and deploys. The service
 worker is in `prompt` mode: a new deploy downloads in the background and
 `ui/UpdatePrompt.tsx` shows an Update toast (checked on launch, on returning to
 the foreground and hourly), so a build never swaps mid-battle and iOS installs
-that are never fully closed still update. Bump `version` in package.json for
-releases, and add that version's player-facing notes to `PATCH_NOTES` in
-`ui/PatchNotes.tsx` (the title screen's "What's new", dotted until opened
-on this device, `duel-deck:notes-seen`). The build writes `/version.json` (version + deploy time; no-cache,
+that are never fully closed still update.
+
+**Preview first, notes held back (the user's rule, 2026-11-12):**
+- Try changes on a phone with `pnpm run phone`: the preview channel at
+  https://duel-deck-game--phone-dacn0ter.web.app. Deploy live (`pnpm run
+  release`) only when the user asks.
+- A preview build knows it's one (`src/channel.ts`: `IS_PREVIEW`, any host
+  with "--"): the title shows "🧪 Preview build", telemetry is off, and
+  feedback records its version as "x.y.z-preview". It shares the live
+  database: accounts, XP, online rooms and feedback are real.
+- Player-facing notes for work in progress go in the **draft** at the top of
+  `PATCH_NOTES` (`ui/PatchNotes.tsx`), not a new release: live players never
+  see a draft, previews and dev show it as "Coming next". Don't bump
+  `version` per change either. Only when the user says the changes are done:
+  turn the draft into a release (version, date, drop `draft`), bump
+  package.json to match, and start a new empty draft. "What's new" is dotted
+  until opened on this device (`duel-deck:notes-seen`, released notes only).
+- Google sign-in on the preview needs its domain in Firebase Authentication's
+  authorized domains (email sign-in works regardless). The build writes `/version.json` (version + deploy time; no-cache,
 never precached). The ☰ menu's About section (`ui/MenuPanel.tsx`) shows this
 build's version and deploy time beside the latest deploy's, and offers Check
 for updates / Update now. Update state is shared via `src/pwa.ts`.

@@ -2288,3 +2288,16 @@ button.menu-item:hover { border-color: #5a5180; }
 .app__controls .hand.hand--many { flex-wrap: wrap; }
 .hand.hand--many .card-wrap,
 .app__controls .hand.hand--many .card-wrap { flex: 0 0 calc(25% - 0.3rem); }
+
+/* A preview-channel build (src/channel.ts), so it's never mistaken for live. */
+.title__preview {
+  display: inline-block;
+  margin: 0.3rem auto 0;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #9ee6ff;
+  background: rgba(79, 155, 255, 0.15);
+  border: 1px solid rgba(79, 155, 255, 0.5);
+}

@@ -1375,3 +1375,6 @@ button.unit-entry__aug:hover, button.unit-entry__aug:focus-visible { border-colo
 .challenge__ups { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .challenge__ups .result-upgrade { animation: none; font-size: 0.74rem; }
 .challenge__play { width: 100%; }
+
+/* Draft patch notes, shown on preview builds only (ui/PatchNotes.tsx). */
+.notes__release--draft { border: 1px dashed rgba(79, 155, 255, 0.6); border-radius: 10px; padding: 0 0.7rem 0.2rem; background: rgba(79, 155, 255, 0.06); }

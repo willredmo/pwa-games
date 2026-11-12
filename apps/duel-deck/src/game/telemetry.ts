@@ -2,6 +2,7 @@ import { clientId, writeAt } from "@pwa-games/backend-client";
 import "../online/firebase";
 import { accountUid } from "../online/account";
 import { levelOf } from "../engine/units";
+import { IS_PREVIEW } from "../channel";
 import type { Unit } from "../engine/types";
 
 // Balance telemetry: which units and upgrades players pick, and whether they
@@ -35,7 +36,8 @@ export interface PickLog {
 
 const enabled = (() => {
   try {
-    return !import.meta.env.DEV || new URLSearchParams(location.search).has("telemetry");
+    // Off in dev and on preview builds (src/channel.ts) unless asked for.
+    return (!import.meta.env.DEV && !IS_PREVIEW) || new URLSearchParams(location.search).has("telemetry");
   } catch {
     return false;
   }

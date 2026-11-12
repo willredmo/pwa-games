@@ -118,6 +118,15 @@ deploy `target`; `.firebaserc` maps each target to its site.
 | duel-deck | `duel-deck` | https://duel-deck-game.web.app |
 | knock-hockey | `knock-hockey` | https://knock-hockey.web.app |
 
+**Test on a phone before the live site (the user's rule, 2026-11-12).** A
+change goes to a preview channel first, `pnpm run phone` in the app's folder
+(build + `firebase hosting:channel:deploy phone --only <target>`): a separate
+HTTPS address that stays the same between deploys (Duel Deck's is
+https://duel-deck-game--phone-dacn0ter.web.app; channels expire 30 days after
+the last deploy), installable on its own. Deploy to the live site
+(`pnpm run release`) only when the user asks for it. Patch notes wait too:
+see the app's CLAUDE.md ("Deploy and updates").
+
 To ship an app: `pnpm run release` in its folder (build + `firebase deploy
 --only hosting:<target>`). Use `pnpm run`, not `pnpm deploy`, which is a pnpm
 built-in. To add a game: `firebase hosting:sites:create <site>`, add a hosting

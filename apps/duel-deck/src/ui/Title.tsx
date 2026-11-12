@@ -5,6 +5,7 @@ import { DIFFICULTIES, LEVEL_CAP_OPTIONS, START_HP_MAX, START_HP_MIN, START_HP_O
 import type { SavedMatch } from "../game/save";
 import { DIFFICULTY_INFO } from "./Overlays";
 import { TitleDuel } from "./TitleDuel";
+import { IS_PREVIEW } from "../channel";
 import { LevelChip } from "./Progress";
 
 // The main menu. Everything that used to be decided inside a running match —
@@ -95,6 +96,7 @@ export function Title(props: TitleProps) {
         <div className="title__emblem" aria-hidden="true">⚔</div>
         <h1 data-text="Duel Deck">Duel Deck</h1>
         <p className="title__tagline">Build a row. Merge it. Outlast them.</p>
+        {IS_PREVIEW && <p className="title__preview">🧪 Preview build · not live yet</p>}
         <div className="title__lineup" aria-hidden="true">
           <TitleDuel />
         </div>

@@ -1,14 +1,29 @@
+import { IS_PREVIEW } from "../channel";
+
 // Patch notes: what changed in each released version, newest first, shown from
-// the title screen. Add an entry here whenever package.json's version is bumped
-// for a release. Written for players: what they'll notice, not how it's built.
+// the title screen. Written for players: what they'll notice, not how it's built.
+//
+// New notes go in the draft at the top while work is under way (the user's
+// call, 2026-11-12): live players never see a draft, while preview builds
+// (`pnpm run phone`) and dev show it, marked as such. Only when the user says
+// the changes are done does the draft become a release: give it the new
+// version (bump package.json to match) and the date, and drop `draft`.
 
 interface Release {
   version: string;
   date: string;
   notes: string[];
+  /** Not released yet: hidden from players on the live site. */
+  draft?: boolean;
 }
 
 export const PATCH_NOTES: Release[] = [
+  {
+    version: "Next",
+    date: "Draft",
+    draft: true,
+    notes: [],
+  },
   {
     version: "1.12.0",
     date: "Nov 5, 2026",
@@ -369,10 +384,15 @@ export const PATCH_NOTES: Release[] = [
 
 const SEEN_KEY = "duel-deck:notes-seen";
 
+/** What players have been told: every release but a draft. */
+const RELEASED = PATCH_NOTES.filter((r) => !r.draft);
+/** What this build shows: a draft too on preview builds and in dev, once it has notes. */
+const SHOWN = PATCH_NOTES.filter((r) => !r.draft || ((IS_PREVIEW || import.meta.env.DEV) && r.notes.length > 0));
+
 /** True when the newest notes haven't been opened on this device yet. */
 export function hasUnseenNotes(): boolean {
   try {
-    return localStorage.getItem(SEEN_KEY) !== PATCH_NOTES[0].version;
+    return localStorage.getItem(SEEN_KEY) !== RELEASED[0]?.version;
   } catch {
     return false;
   }
@@ -380,7 +400,7 @@ export function hasUnseenNotes(): boolean {
 
 function markNotesSeen(): void {
   try {
-    localStorage.setItem(SEEN_KEY, PATCH_NOTES[0].version);
+    localStorage.setItem(SEEN_KEY, RELEASED[0]?.version ?? "");
   } catch {
     /* the dot just shows again; harmless */
   }
@@ -395,10 +415,11 @@ export function PatchNotes({ onClose }: { onClose: () => void }) {
           <h2>What's new</h2>
           <button className="close-btn" onClick={onClose} aria-label="Close">✕</button>
         </div>
-        {PATCH_NOTES.map((r) => (
-          <section key={r.version} className="notes__release">
+        {SHOWN.map((r) => (
+          <section key={r.version} className={`notes__release${r.draft ? " notes__release--draft" : ""}`}>
             <h3>
-              {r.version} <small className="notes__date">{r.date}</small>
+              {r.draft ? "Coming next" : r.version}{" "}
+              <small className="notes__date">{r.draft ? "draft · not on the live site yet" : r.date}</small>
             </h3>
             <ul className="rules">
               {r.notes.map((n) => (

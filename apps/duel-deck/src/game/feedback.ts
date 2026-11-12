@@ -1,5 +1,6 @@
 import { clientId, writeAt } from "@pwa-games/backend-client";
 import "../online/firebase";
+import { REPORT_VERSION } from "../channel";
 import { accountUid } from "../online/account";
 
 // Player feedback: bug reports and feature ideas, each with an optional
@@ -110,7 +111,7 @@ export async function sendFeedback(entry: FeedbackEntry, timeoutMs = 20_000): Pr
     kind: entry.kind,
     text: entry.text.slice(0, 2000),
     at,
-    v: __APP_VERSION__,
+    v: REPORT_VERSION,
     c: clientId(),
     ua: navigator.userAgent.slice(0, 400),
     ctx: `${entry.ctx} · ${window.innerWidth}×${window.innerHeight}@${window.devicePixelRatio || 1}x`.slice(0, 500),
