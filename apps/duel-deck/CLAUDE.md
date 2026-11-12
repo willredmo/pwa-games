@@ -280,7 +280,9 @@ horizontally (it used to flip off the left edge in narrow windows).
   and `pushFeed` itself is gated on the setting rather than the render, since
   it fires several times a beat and would otherwise be a stream of state
   updates whose result is never shown. (The one-line round summary under the
-  board, `.app__log`, is a separate thing and always shown.)
+  board, `.app__log`, is a separate thing and always shown.) **Since the
+  battle view (1.7.2) the feed has nowhere to show**, so `pushFeed` is off
+  altogether (`FEED_SHOWN` in Game.tsx); flip it when the feed gets a place.
 - **Level tiers** (`LEVEL_TIERS` in `board/render.ts`) colour the level badge:
   1 faint grey, 2 green, 5 blue, 10 purple, 15 gold, 20 red. Set from
   `pnpm sim`'s level report: median unit ends at 5, a row's strongest at 13
@@ -355,6 +357,8 @@ blow. Playback now chains one timeout per frame and re-reads `speedRef` at each
 boundary, so a change applies from the next beat with no replay. `speedRef` is
 a ref rather than the `speed` prop precisely so it stays out of the effect's
 dependency array; putting `speed` in there would reintroduce the restart.
+The beats themselves are `playBattle` in `ui/game/playback.ts` (it reads the
+speed through `stage.scaled`); the frames and pacing are in `ui/game/frames.ts`.
 
 ### Combat keywords and side mods
 Augments can grant more than stat deltas. `traits` puts combat keywords on a
@@ -534,7 +538,7 @@ A Beacon with nobody ahead keeps what it gets. Buff and heal events carry
 Beacon (`HOP_MS`) and labels it "· Beacon ×1.5". Sanctuary doubles abilities
 before any Beacon amplifies them.
 
-**Relay playback** (`relayHops` in Game.tsx, fx kind `"relay"`): a relayed
+**Relay playback** (`relayHops` in ui/game/playback.ts, fx kind `"relay"`): a relayed
 buff or Mend is shown hop by hop, `RELAY_HOP_MS` (560) each: a gold orb arcs
 from the source to the first Beacon (the arc bulges sideways, since rows are
 stacked and an upward arc overshot), bounces off it (squash ring, sparkles,
@@ -939,7 +943,7 @@ moves on. In-swing abilities (dodge, Overflow, Riposte) extend the clash hold
 by `ABILITY_HOLD_MS` instead. Labels carry the actual numbers applied.
 
 Unit stats on the board change in step with the beats, not at the tick's end:
-`applyEvents`/`applyEvent` in App.tsx replay a tick's events (hits, heals,
+`applyEvents`/`applyEvent` in ui/game/frames.ts replay a tick's events (hits, heals,
 buffs) onto the shown board, and `liveBoard` applies delayed ones (a cleave, a
 buff arriving) the moment their number appears. So a hit's health loss shows
 before any ability fires, and a buff's gain shows when it lands. The tick's
@@ -1565,6 +1569,47 @@ frost-shimmer, rematch-glow, defeat-pulse, btn-pulse, mvp-glow, codex-flash),
 which paint rather than fail, and `gold-shine` on the victory title. Not run
 in WebKit: Playwright isn't installed here. That phone's earlier screenshot
 drew the reduced-motion title, so iOS Reduce Motion may explain the rest.
+
+### Quality pass (2026-11-12): Game.tsx split, nothing drawn unseen
+**Where Game's pieces live** (Game.tsx went from ~3,300 lines to ~2,400;
+the moves were mechanical): `ui/game/frames.ts` (pure: pacing constants,
+`buildFrames`, `applyEvent(s)`), `ui/game/playback.ts` (`playBattle`: the
+beats, side hits, Beacon relays; Game passes a `PlaybackStage` and keeps the
+round's end, `finish`), `ui/game/dropRules.ts` (pure: what a drop or click
+would do, targets, badges, the slot label, the hint line, `Grab`),
+`ui/game/useOnlineRoom.ts` (presence, the commit watcher, the opponent
+leaving, rematch), `ui/game/boardView.ts` (`useBoardLoop`, `useBoardZoom`:
+the render loop and the battle-view FLIP), `ui/game/SynergyMeter.tsx`,
+`ui/game/useTimeouts.ts` (one-off timers cleared on unmount: use it, not a
+bare `setTimeout`, for anything that fires after a gesture or a beat).
+
+**Canvases stop when nobody can see them.** Every `.overlay` dims what's
+under it and blurs it with a backdrop-filter, so a canvas drawing beneath it
+also makes the browser redo the blur each frame. `overlayOpen()`
+(`ui/overlayOpen.ts`, a DOM query; `overlay--peek` doesn't count) is what the
+loops ask: the board isn't redrawn under one while still (30 fps while a
+battle plays behind ☰); the title duel's clock stands still under one and
+while its lineup is `display: none` (under 700px tall, where it used to run
+anyway), and it's capped at 60 fps; the result backdrop is capped at 60 and
+pauses under the feedback and progress panels, with its gradients built once
+per size and its embers pre-rendered sprites (a `shadowBlur` per ember per
+frame before). **Unit portraits share one loop** (`UnitPortrait.tsx`): drawn
+only while in view (IntersectionObserver) and not under an overlay they
+aren't inside, idle at 30 fps. Each used to run its own rAF at the display
+rate: the Codex open was 28 × 60-120 draws a second, now ~450.
+
+**Pacing:** a settle beat after an exchange where nobody fell is
+`SETTLE_STILL_MS` (180, was the full 520): nothing steps up in it. Median
+round at 1× 20.2 s → 18.0 s (`scripts/pacing.ts`, Normal vs Normal, base
+beat durations; run it with the esbuild line at its top, before and after
+any pacing change). Ability beats are now the biggest share after clashes.
+
+**Bugs fixed:** undo after freezing a card then placing a unit unfroze the
+card (the memoised move handlers' undo snapshot closed over old state; it's
+read through `snapshotRef` now); round-end gains (Veteran, Fortify) flashed
+where units stood in the battle layout, far off on a phone (they flash
+after `BOARD_ZOOM_MS`, on the live board); stray timers (the lost row's
+staggered bursts, the bar blast, the death sound) fired after leaving.
 
 ### Sound (game/sound.ts)
 Effects are synthesized, no audio files (`?sounds` on the dev server plays every one). The
