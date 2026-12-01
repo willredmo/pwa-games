@@ -230,6 +230,12 @@ export interface GameProps {
   rules?: MatchRules;
   /** Online: both players accepted a rematch, and the room is now on match `match`. */
   onRematch?: (match: number) => void;
+  /**
+   * A CPU match: start a fresh one straight away against the same opponent
+   * under the same rules, without the title screen (absent for the tutorial,
+   * a challenge and online, which has the rematch handshake instead).
+   */
+  onPlayAgain?: (difficulty: Difficulty, rules: MatchRules) => void;
   /** Report a bug or suggest a feature; `context` says where the player was. */
   onFeedback: (context: string) => void;
   /** Open the progression track (from the result screen's XP bar). */
@@ -244,7 +250,7 @@ export interface GameProps {
   challenge?: { ch: Challenge; onDone: (won: boolean) => void };
 }
 
-export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, sound, onSound, music, onMusic, look, onLook, battleLog, onBattleLog, onExit, online, tutorial, rules: startRules, onRematch, onFeedback, onProgress, challenge }: GameProps) {
+export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, sound, onSound, music, onMusic, look, onLook, battleLog, onBattleLog, onExit, online, tutorial, rules: startRules, onRematch, onPlayAgain, onFeedback, onProgress, challenge }: GameProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   /** The match being resumed, if any; resuming always lands in the pick phase. */
@@ -1750,6 +1756,29 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     if (!online && !tutorial && !challenge) clearMatch();
     onExit();
   };
+  /** Same opponent, same rules, a fresh match: this one's save goes. */
+  const playAgain = onPlayAgain
+    ? () => {
+        clearMatch();
+        onPlayAgain(difficulty, rules);
+      }
+    : undefined;
+  /** Online: the opponent asked to restart mid-match and this player waved it off. */
+  const [restartSeen, setRestartSeen] = useState(false);
+  // Asked again after a cancel: show it again.
+  useEffect(() => {
+    if (!theyAskedRematch) setRestartSeen(false);
+  }, [theyAskedRematch]);
+  const restart = online
+    ? {
+        asked: iAskedRematch,
+        offered: theyAskedRematch,
+        unavailable: oppLeft ? "Your opponent left the duel." : undefined,
+        away: !oppPresent,
+        onAsk: () => askRematch(online, true),
+        onCancel: () => askRematch(online, false),
+      }
+    : undefined;
 
   // The pick count lives on the label right above the offer cards (`pickLabel`),
   // where the eye already is when choosing; the header just names the phase.
@@ -1886,22 +1915,23 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             opponent={online ? "online duel" : `${DIFFICULTY_LABEL[difficulty]} AI`}
             onNewMatch={newMatch}
             newMatchLabel={online ? "Leave duel" : undefined}
-            rematch={
-              online
-                ? {
-                    asked: iAskedRematch,
-                    offered: theyAskedRematch,
-                    unavailable: oppLeft ? "Your opponent left the duel." : undefined,
-                    away: !oppPresent,
-                    onAsk: () => askRematch(online, true),
-                    onCancel: () => askRematch(online, false),
-                  }
-                : undefined
-            }
+            onPlayAgain={playAgain}
+            rematch={restart}
             onFeedback={() => onFeedback(feedbackContext())}
             xp={xpAward ?? undefined}
             onProgress={onProgress}
           />
+        )}
+        {/* Online, mid-match: the opponent asked to start over. The result
+            screen has its own rematch line, so not once the match is over. */}
+        {restart?.offered && !restart.asked && !restart.unavailable && !restartSeen && phase !== "over" && (
+          <div className="restart-offer" role="alert">
+            <span>🔁 Your opponent wants to restart the duel.</span>
+            <span className="restart-offer__actions">
+              <button className="ghost-btn ghost-btn--sm" onClick={() => setRestartSeen(true)}>Keep playing</button>
+              <button className="primary-btn primary-btn--sm" onClick={restart.onAsk}>Restart</button>
+            </span>
+          </div>
         )}
         {showMenu && (
           <MenuPanel
@@ -1926,6 +1956,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
               setShowMenu(false);
               newMatch();
             }}
+            onPlayAgain={
+              playAgain &&
+              (() => {
+                setShowMenu(false);
+                playAgain();
+              })
+            }
+            restart={phase === "over" ? undefined : restart}
             onExit={() => {
               setShowMenu(false);
               onExit();

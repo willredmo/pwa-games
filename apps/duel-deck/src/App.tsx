@@ -259,6 +259,14 @@ export default function App() {
           onBattleLog={(battleLog) => setSettings((s) => ({ ...s, battleLog }))}
           onExit={toTitle}
           onRematch={(match) => run.online && startOnline({ ...run.online, match })}
+          onPlayAgain={
+            run.online || run.tutorial || run.challenge
+              ? undefined
+              : (difficulty, rules) => {
+                  if (settings.sound) unlockSound();
+                  setRun({ id: ++runId.n, resume: null, difficulty, rules });
+                }
+          }
           onFeedback={(context) => void openFeedback(context)}
           onProgress={() => setProgressOpen(true)}
         />

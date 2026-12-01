@@ -468,6 +468,8 @@ interface ResultPanelProps {
   onReplay?: () => void;
   /** Online only: the rematch handshake (both players must ask). */
   rematch?: RematchState;
+  /** A CPU match: start a fresh one with the same opponent and rules. */
+  onPlayAgain?: () => void;
   /** Report a bug or suggest a feature. */
   onFeedback?: () => void;
   /** The match's level cap, for the level chips. */
@@ -724,7 +726,7 @@ function UnitLedger({ stats, winner, cap, round }: { stats: MatchStats; winner: 
   );
 }
 
-export function ResultPanel({ winner, round, stats, hp, startHp, upgrades, opponent, onNewMatch, newMatchLabel, onReplay, rematch, onFeedback, levelCap, xp, onProgress }: ResultPanelProps) {
+export function ResultPanel({ winner, round, stats, hp, startHp, upgrades, opponent, onNewMatch, newMatchLabel, onReplay, rematch, onPlayAgain, onFeedback, levelCap, xp, onProgress }: ResultPanelProps) {
   const won = winner === "player";
   const mvp = mvpOf(stats);
   const rounds = stats.won + stats.lost + stats.drawn;
@@ -813,7 +815,10 @@ export function ResultPanel({ winner, round, stats, hp, startHp, upgrades, oppon
               ↻ Replay<span className="hud__long"> final fight</span>
             </button>
           )}
-          <button className={rematch ? "ghost-btn" : "primary-btn"} onClick={onNewMatch}>{newMatchLabel ?? "New match"}</button>
+          <button className={rematch || onPlayAgain ? "ghost-btn" : "primary-btn"} onClick={onNewMatch}>{newMatchLabel ?? "New match"}</button>
+          {onPlayAgain && (
+            <button className="primary-btn" onClick={onPlayAgain}>🔁 Play again</button>
+          )}
         </div>
         {onFeedback && (
           <button className="link-btn result-feedback" onClick={onFeedback}>🐞 Report a bug or suggest a feature</button>

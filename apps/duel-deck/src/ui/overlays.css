@@ -767,6 +767,8 @@ button.unit-entry__aug:hover, button.unit-entry__aug:focus-visible { border-colo
   .result-stat__label:last-child { grid-row: 1 / span 2; }
   .panel--result .result-actions { gap: 0.4rem; flex-wrap: nowrap; }
   .panel--result .result-actions > button { flex: 1 1 0; min-height: 2.75rem; padding-left: 0.5rem; padding-right: 0.5rem; }
+  /* Play again is the main way on: a little wider, on one line. */
+  .panel--result .result-actions > .primary-btn { flex-grow: 1.35; white-space: nowrap; }
   .panel--result .result-rematch { margin-bottom: 0.5rem; padding: 0.45rem 0.6rem; flex-wrap: nowrap; justify-content: space-between; text-align: left; font-size: 0.84rem; }
   .panel--result .result-rematch small { display: none; }
   .panel--result .result-rematch > .primary-btn, .panel--result .result-rematch > .ghost-btn { flex: none; }

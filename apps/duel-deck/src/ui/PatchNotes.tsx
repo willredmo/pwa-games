@@ -28,6 +28,7 @@ export const PATCH_NOTES: Release[] = [
       "Units that gain permanent stats at the start of a round now flash on the units themselves.",
       "Smoother and lighter on battery behind menus, on the title screen and on the result screen.",
       "🪙 Gold economy now works in online duels: turn it on when you host.",
+      "🔁 Play again: start a fresh match against the same CPU with the same settings, from the result screen or ☰ mid-match. In an online duel, ☰ can ask your opponent to restart.",
       "⬆️ Level-up upgrades (Field promotion, Battlefield commission, Apotheosis, Heroic legion, Drill sergeant) now push a unit past the level cap, and can be used on a maxed unit. Merging still stops at the cap.",
     ],
   },

@@ -2122,6 +2122,44 @@ button.menu-item:hover { border-color: #5a5180; }
 .menu-match small { font-weight: 500; font-size: 0.72rem; color: var(--muted); }
 .menu-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; margin-top: 0.7rem; }
 .menu-actions--one { grid-template-columns: 1fr; }
+/* A CPU match: Main menu, Play again, New match. Three across still fits 360px. */
+.menu-actions--three { grid-template-columns: repeat(3, 1fr); gap: 0.35rem; }
+.menu-actions--three .menu-action { font-size: 0.8rem; padding: 0.4rem 0.3rem; }
+.menu-actions--three .menu-action small { font-size: 0.66rem; }
+.menu-action--go { border-color: #3fae6a; background: rgba(63, 174, 106, 0.14); }
+.menu-action--go:hover { border-color: #5fd08a; }
+
+/* Online, mid-match: the opponent asked to restart. Over the board (and the
+   upgrade picker), under nothing the player must answer first. */
+.restart-offer {
+  position: fixed;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 3.6rem);
+  transform: translateX(-50%);
+  z-index: 50;
+  width: min(92vw, 26rem);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid #3fae6a;
+  background: #1c2a24;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+.restart-offer__actions { display: flex; gap: 0.4rem; margin-left: auto; }
+.primary-btn--sm { padding: 0.3rem 0.7rem; font-size: 0.8rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .restart-offer { animation: restart-offer-in 0.25s ease-out backwards; }
+}
+@keyframes restart-offer-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-8px); }
+  to { opacity: 1; transform: translateX(-50%); }
+}
 .menu-action {
   font: inherit;
   min-height: 3rem;

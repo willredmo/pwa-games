@@ -1125,6 +1125,20 @@ second match on (`MatchLog.online`), since the paths are create-only. The
 database rules allow `match` only to go up by one. `PROTOCOL` 9, so both
 sides of a duel have rematch.
 
+**Restart mid-duel and Play again** (2026-11-30, the user's request): the ☰
+menu of a duel in progress has 🔁 Restart duel next to Leave duel. It is the
+same handshake (the request never checked that the match was over): asked, it
+reads "⏳ Restart asked" (tap to cancel); asked by the other side, "Accept
+restart", and a `.restart-offer` bar over the board (Keep playing hides it
+until they ask again; not shown once the match is over, where the result
+screen's rematch line takes over). A request left standing carries on to the
+result screen. A CPU match gets 🔁 **Play again** (Game's `onPlayAgain`,
+absent for the tutorial, challenges and online): primary on the result
+screen, and a third ☰ action (Main menu · Play again · New match, the last
+two behind "Abandon this match?"). It clears the save and App mounts a fresh
+Game with the finished match's difficulty and rules (`rulesOf(board)`, so a
+resumed match replays its own settings, not the title screen's).
+
 ### Style: Normal / Kawaii / Bloody (`Settings.look`, ui/LookSelect.tsx)
 One dropdown, in the pre-match sheet (Play / Host) and the in-game ☰ menu, replaces the
 old hidden Kawaii switch (five taps on the heading) and the Blood switch;

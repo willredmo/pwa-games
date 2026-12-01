@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LookSelect } from "./LookSelect";
 import type { Look } from "../game/save";
+import type { RematchState } from "./Overlays";
 import {
   THIS_BUILD,
   checkForUpdate,
@@ -28,6 +29,10 @@ export interface MenuPanelProps {
   /** Report a bug or suggest a feature (screenshots the game first). */
   onFeedback: () => void;
   onNewMatch: () => void;
+  /** A CPU match: abandon it for a fresh one, same opponent and rules. */
+  onPlayAgain?: () => void;
+  /** An online duel in progress: ask the opponent to start over (the rematch handshake). */
+  restart?: RematchState;
   /** Back to the title screen, keeping this match saved to resume. */
   onExit: () => void;
   sound: boolean;
@@ -49,11 +54,12 @@ export interface MenuPanelProps {
 type CheckState = "idle" | "checking" | "done";
 
 export function MenuPanel(props: MenuPanelProps) {
-  const { onClose, onCodex, onNotes, onHelp, onFeedback, onNewMatch, onExit, sound, onSound, music, onMusic, look, onLook, difficultyLabel, rulesLabel, online } = props;
+  const { onClose, onCodex, onNotes, onHelp, onFeedback, onNewMatch, onPlayAgain, restart, onExit, sound, onSound, music, onMusic, look, onLook, difficultyLabel, rulesLabel, online } = props;
   const waiting = usePwaUpdate();
   const [latest, setLatest] = useState<DeployInfo | null>(null);
   const [check, setCheck] = useState<CheckState>("idle");
-  const [confirmNew, setConfirmNew] = useState(false);
+  /** Which way out of the match is waiting on "Abandon this match?". */
+  const [confirmNew, setConfirmNew] = useState<"new" | "again" | null>(null);
 
   useEffect(() => {
     void fetchLatestDeploy().then(setLatest);
@@ -136,25 +142,48 @@ export function MenuPanel(props: MenuPanelProps) {
               ⚠️ Abandon this match?<small>Your current run is lost.</small>
             </span>
             <span className="menu-confirm__actions">
-              <button className="ghost-btn ghost-btn--sm" onClick={() => setConfirmNew(false)}>Cancel</button>
-              <button className="primary-btn primary-btn--danger" onClick={onNewMatch}>New match</button>
+              <button className="ghost-btn ghost-btn--sm" onClick={() => setConfirmNew(null)}>Cancel</button>
+              {confirmNew === "again" && onPlayAgain ? (
+                <button className="primary-btn primary-btn--danger" onClick={onPlayAgain}>Play again</button>
+              ) : (
+                <button className="primary-btn primary-btn--danger" onClick={onNewMatch}>New match</button>
+              )}
             </span>
           </div>
         ) : online ? (
-          <div className="menu-actions menu-actions--one">
+          <div className={`menu-actions${restart ? "" : " menu-actions--one"}`}>
             <button className="menu-action" onClick={onExit}>
               🚪 Leave duel<small>Ends it for both players</small>
             </button>
+            {restart &&
+              (restart.unavailable ? null : restart.asked ? (
+                <button className="menu-action" onClick={restart.onCancel}>
+                  ⏳ Restart asked<small>Waiting for your opponent · tap to cancel</small>
+                </button>
+              ) : restart.offered ? (
+                <button className="menu-action menu-action--go" onClick={restart.onAsk}>
+                  🔁 Accept restart<small>Your opponent asked</small>
+                </button>
+              ) : (
+                <button className="menu-action" onClick={restart.onAsk}>
+                  🔁 Restart duel<small>Asks your opponent</small>
+                </button>
+              ))}
           </div>
         ) : (
-          <div className="menu-actions">
+          <div className={`menu-actions${onPlayAgain ? " menu-actions--three" : ""}`}>
             {/* Leaving mid-match is safe — the save is written at the start of
                 every pick phase, so Continue picks this run back up. */}
             <button className="menu-action" onClick={onExit}>
               🏠 Main menu<small>This match is saved</small>
             </button>
-            <button className="menu-action menu-action--danger" onClick={() => setConfirmNew(true)}>
-              🔄 New match<small>Start over</small>
+            {onPlayAgain && (
+              <button className="menu-action menu-action--danger" onClick={() => setConfirmNew("again")}>
+                🔁 Play again<small>Same settings</small>
+              </button>
+            )}
+            <button className="menu-action menu-action--danger" onClick={() => setConfirmNew("new")}>
+              🔄 New match<small>{onPlayAgain ? "Change settings" : "Start over"}</small>
             </button>
           </div>
         )}
