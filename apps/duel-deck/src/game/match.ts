@@ -130,7 +130,7 @@ export interface MatchRules {
   upgrades: boolean;
   /** Highest level a unit can reach, where its ability takes its Mastery form (LEVEL_CAP_OPTIONS). */
   levelCap: number;
-  /** Gold instead of two free picks (game/economy.ts). CPU matches only, so far. */
+  /** Gold instead of two free picks (game/economy.ts). CPU matches and hosted duels. */
   economy?: boolean;
 }
 

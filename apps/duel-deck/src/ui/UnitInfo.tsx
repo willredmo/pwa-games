@@ -229,7 +229,7 @@ function UnitInfoCompact({ unit, dock, toKnight, cap }: { unit: Unit; dock: Dock
         </span>
       </div>
       <div className="unit-info__base">
-        {level >= cap ? "★ MAX" : `Lv${level}`}
+        {level === cap ? "★ MAX" : level > cap ? `★ Lv${level}` : `Lv${level}`}
         {st && ` · ${ARCHETYPES[st.archetype].icon} ${ARCHETYPES[st.archetype].name}`}
         {st?.ability && ` · ✦ ${st.ability.name}`}
         {toKnight != null && toKnight > 0 && ` · ⚜ ${toKnight} to Knight`}

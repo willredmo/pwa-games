@@ -219,7 +219,7 @@ export function Title(props: TitleProps) {
             <p className="panel__hint">
               {setup === "cpu" ? "Match settings for this match." : "Match settings for this duel. Your opponent plays under them too."}
             </p>
-            <MatchSettings rules={props.rules} onRules={props.onRules} cpu={setup === "cpu"} />
+            <MatchSettings rules={props.rules} onRules={props.onRules} />
             <LookSelect look={props.look} onLook={props.onLook} />
             {setup === "cpu" && saved && <p className="title__warn sheet__warn">Ends the match in progress.</p>}
             <button
@@ -266,7 +266,7 @@ const TOGGLES: { key: "easy" | "synergies" | "upgrades" | "economy"; label: stri
  * The match settings: starting health and three switches. They apply to a new
  * CPU match and to a duel you host (the guest plays under the host's).
  */
-function MatchSettings({ rules, onRules, cpu }: { rules: MatchRules; onRules: (r: Partial<MatchRules>) => void; cpu: boolean }) {
+function MatchSettings({ rules, onRules }: { rules: MatchRules; onRules: (r: Partial<MatchRules>) => void }) {
   const preset = (START_HP_OPTIONS as readonly number[]).includes(rules.startHp);
   /** Custom health: open while picked, holding what's typed until it's a valid number. */
   const [custom, setCustom] = useState(!preset);
@@ -347,11 +347,10 @@ function MatchSettings({ rules, onRules, cpu }: { rules: MatchRules; onRules: (r
         ))}
       </div>
       <small className="match-settings__note">
-        Units stop levelling at the cap, where their ability gets its Mastery form. Higher caps make Knights stronger.
+        Merging stops at the cap, where a unit's ability gets its Mastery form; level-up upgrades can still push it past. Higher caps make Knights stronger.
       </small>
       <div className="match-settings__toggles">
-        {/* The gold economy isn't online yet. */}
-        {TOGGLES.filter((t) => cpu || t.key !== "economy").map((t) => (
+        {TOGGLES.map((t) => (
           <label key={t.key} className="toggle">
             <input type="checkbox" checked={!!rules[t.key]} onChange={(e) => onRules({ [t.key]: e.target.checked })} />
             <span className="toggle__switch" aria-hidden="true" />

@@ -428,6 +428,18 @@ first); Medic mends 5 times (`mendMore` 2, mends beyond the usual 3); Knight's a
 (`levelLabel`); `LEVEL_TIERS` became 1/2/5/8/10/11+, red being past the cap.
 Reaching it gets a banner and the knighting sound.
 
+**Upgrades go past the cap** (2026-11-30, feedback `2026-11-23-do3t9cn8`;
+`PROTOCOL` 20): the level-up upgrades (Field promotion, Battlefield
+commission, Apotheosis, Heroic legion, Drill sergeant) give all their levels,
+cap or not, and can target a maxed unit (`levelUp` no longer stops; their
+`can` is always true). Merging still stops at the cap (`canAbsorb`), so past
+it a unit only grows through upgrades; it stays mastered, its badge turns red
+("Lv12"), and abilities that grow per level keep growing. Sim (`pnpm sim 10000
+--aug=random`, before → after): Apotheosis 63.6 → 71.3%, Commission 59.2 →
+64.2%, Drill sergeant 57.9 → 63.3%, Field promotion 60.2 → 63.2%, Heroic
+legion 49.1 → 50.6%; median match 21 rounds either way, top level at match end
+p99 15, max 22. Apotheosis's AI now picks the highest-level fighter.
+
 **Drill:** once every slot holds a maxed unit (`rowMaxed` in match.ts), picks
 can only replace, so each pick left unspent at Battle gives every unit +1
 attack for that round (`drillFor` → `AugmentState.drill`, applied in
@@ -1727,9 +1739,20 @@ drops as usual. `buy` and `sellUnit` go on the undo stack (`UndoEntry.econ`).
 The CPU plays `aiEconomyCommit`: income by round 6, a slot when the row is
 full, Hard keeps 6 gold and buys extra cards Normal's way before its search.
 It doesn't buy level-2 cards or sell. Level-3 cards were cut: they lost
-however they were priced. **Not done:** tuning Hard, online (gold needs to
-travel in the commit, `PROTOCOL` bump), the remove-a-unit upgrade.
+however they were priced. **Not done:** tuning Hard, the remove-a-unit upgrade.
 `cfg.eco` marks these matches in telemetry; deploy the rules first.
+
+**Online** (2026-11-30, feedback `2026-11-26-k8nunpt4`; `PROTOCOL` 20): the
+toggle shows in the host sheet too, and `rules.economy` goes in the room
+(database rules: `rules/economy`, a fixed boolean). The purse already rode in
+the commit's `aug`, but `unpackCommit` rebuilt the opponent's state field by
+field and dropped `econ`, so a bought fifth slot sized their row as 4 on the
+other device and the rounds desynced; it carries `econ` now. Each device
+still runs `earnRound` for the opponent at round start, harmlessly: their
+commit replaces it before the round is built. `pnpm netcheck` plays every
+other match with gold (purses earned, spent, slots bought) and found that
+bug; it now writes its own row with `writeLane`, as the app's board already
+has room for a bought slot.
 
 ### Economy prototype (`pnpm economy`, scripts/economy.ts)
 The review (2026-11-05, 207 real matches): the row is full by round 4, ~90% of

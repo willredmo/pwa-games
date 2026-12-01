@@ -43,7 +43,7 @@ efreshForRound compute (unit
  * different one is refused, and the lobby asks the outdated side to update.
  * Rooms from before it existed have none, which reads as 1.
  */
-export const PROTOCOL = 19;
+export const PROTOCOL = 20;
 
 export type Player = "p1" | "p2";
 export const otherPlayer = (p: Player): Player => (p === "p1" ? "p2" : "p1");
@@ -178,6 +178,8 @@ export function unpackCommit(
       rally: a.rally ?? 0,
       kills: a.kills ?? 0,
       drill: a.drill ?? 0,
+      // A gold match's purse: its bought slots size the sender's row here.
+      ...(a.econ ? { econ: { ...a.econ } } : {}),
       grants,
     },
   };

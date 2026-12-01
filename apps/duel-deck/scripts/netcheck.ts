@@ -16,12 +16,13 @@
 // through a JSON round-trip that strips empty values the way the database
 // does, and fails if the two ever disagree about a round.
 
-import { insertUnit, makeUnit, occupants, writeLane } from "../src/engine/board";
+import { makeUnit, occupants, writeLane } from "../src/engine/board";
 import { resolveRound } from "../src/engine/combat";
 import type { Side, Unit } from "../src/engine/types";
 import { ENEMY, LEVEL_CAP_OPTIONS, PLAYER, chargeNewUpgrades, newBoard, refreshForRound } from "../src/game/match";
 import { OFFERED_AUGMENTS as AUGMENTS, aiTarget, applyTarget, createAugmentState, takeAugment, type AugmentState } from "../src/game/augments";
 import { settleRound } from "../src/game/roundEnd";
+import { ECON, earnRound, econOf } from "../src/game/economy";
 import { packCommit, unpackCommit, type Commit } from "../src/online/room";
 
 const MATCHES = Number(process.argv[2]) || 200;
@@ -35,10 +36,12 @@ const wire = <T,>(v: T): T =>
   JSON.parse(JSON.stringify(v, (_k, x) => (Array.isArray(x) && x.length === 0 ? undefined : x))) as T;
 
 /** One device's view of the round: its own row as `player`, theirs as `enemy`. */
-function assemble(mine: Unit[], myAug: AugmentState, theirs: Commit, view: View, cap: number) {
-  const board = newBoard({ levelCap: cap });
+function assemble(mine: Unit[], myAug: AugmentState, theirs: Commit, view: View, cap: number, economy: boolean) {
+  const board = newBoard({ levelCap: cap, economy });
   board.hp = { player: view.mine, enemy: view.theirs };
-  mine.forEach((u, i) => insertUnit(board, PLAYER, 0, i, u));
+  // As in the app, where the row comes from a board already sized for it
+  // (a gold match's bought slot included): written whole, not inserted.
+  writeLane(board, PLAYER, 0, mine);
   const { lanes, aug } = unpackCommit(theirs, ENEMY, board.lanes);
   for (let lane = 0; lane < board.lanes; lane++) writeLane(board, ENEMY, lane, lanes[lane]);
   // As in Game's resolveOnline: an upgrade with a pool cost (Bloodpact) is
@@ -94,12 +97,30 @@ for (let m = 0; m < MATCHES; m++) {
   const viewA: View = { mine: 200, theirs: 200, theirUpgrades: [] };
   const viewB: View = { mine: 200, theirs: 200, theirUpgrades: [] };
   const cap = pick(LEVEL_CAP_OPTIONS);
+  // Every other match is a gold match: each purse (and the row size it has
+  // paid for) travels on the augment state and must arrive intact.
+  const economy = m % 2 === 1;
+  const rowFor = (aug: AugmentState) => (economy ? econOf(aug).slots : 5);
+  const spend = (aug: AugmentState) => {
+    const e = econOf(aug);
+    if (e.slots < ECON.maxSlots && e.gold >= ECON.slot && Math.random() < 0.3) {
+      e.gold -= ECON.slot;
+      e.slots++;
+    }
+    e.gold = Math.max(0, e.gold - Math.floor(Math.random() * 5));
+  };
 
   for (let round = 1; round <= ROUND_CAP; round++) {
     // Each side builds its row privately, as a player would.
+    if (economy) {
+      earnRound(aAug);
+      earnRound(bAug);
+      spend(aAug);
+      spend(bAug);
+    }
     for (let i = 0; i < 2; i++) {
-      if (aRow.length < 5) aRow.push(grown(pick(KEYS), cap));
-      if (bRow.length < 5) bRow.push(grown(pick(KEYS), cap));
+      if (aRow.length < rowFor(aAug)) aRow.push(grown(pick(KEYS), cap));
+      if (bRow.length < rowFor(bAug)) bRow.push(grown(pick(KEYS), cap));
     }
     // Drill now and then, so it's covered by the round trip too.
     aAug.drill = Math.random() < 0.2 ? 1 + Math.floor(Math.random() * 2) : 0;
@@ -117,8 +138,8 @@ for (let m = 0; m < MATCHES; m++) {
 
     const aCommit = wire(packCommit(round, [aRow.map((u) => ({ ...u }))], aAug));
     const bCommit = wire(packCommit(round, [bRow.map((u) => ({ ...u }))], bAug));
-    const aBoard = assemble(aRow.map((u) => ({ ...u })), aAug, bCommit, viewA, cap);
-    const bBoard = assemble(bRow.map((u) => ({ ...u })), bAug, aCommit, viewB, cap);
+    const aBoard = assemble(aRow.map((u) => ({ ...u })), aAug, bCommit, viewA, cap, economy);
+    const bBoard = assemble(bRow.map((u) => ({ ...u })), bAug, aCommit, viewB, cap, economy);
 
     const ra = resolveRound(aBoard);
     const rb = resolveRound(bBoard);

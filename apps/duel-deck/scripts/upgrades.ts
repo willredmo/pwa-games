@@ -7,7 +7,7 @@
 // Also checks the level cap survives the round's board clone, and fails if
 // an offered upgrade has no check here.
 
-import { cloneBoard, insertUnit, levelCapOf, makeUnit, mergeGain, occupants, upgradeUnit } from "../src/engine/board";
+import { canMerge, cloneBoard, insertUnit, levelCapOf, makeUnit, mergeGain, occupants, upgradeUnit } from "../src/engine/board";
 import { resolveRound } from "../src/engine/combat";
 import { readFileSync } from "node:fs";
 import { CHALLENGE_UPGRADES, answerWins, dailyChallenge, pastDays } from "../src/game/challenge";
@@ -685,9 +685,11 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   const g = mergeGain("striker", mergeRatioFor(createAugmentState()), 0);
   check("field-promotion", "each level as a merge would give", gain(r, 1).atk >= 2 * g.atk - 1 && gain(r, 1).hp >= 2 * g.hp - 1, [gain(r, 1), g, before.baseAtk]);
   const near = landOn([{ key: "striker", merges: 8 }], "field-promotion", 0);
-  check("field-promotion", "stops at the level cap (9 → 10)", near.after[0].merges === 9, near.after[0].merges);
+  check("field-promotion", "goes past the level cap (9 → 11)", near.after[0].merges === 10, near.after[0].merges);
   const maxed = landOn([{ key: "striker", merges: 9 }], "field-promotion", 0);
-  check("field-promotion", "can't land on a maxed unit", !maxed.can && !maxed.ok);
+  check("field-promotion", "lands on a maxed unit, past the cap", maxed.ok && gain(maxed, 0).levels === 2, gain(maxed, 0));
+  const past = maxed.s.board.slots.player[0][0];
+  check("field-promotion", "a unit past the cap still takes no merges", !!past && !canMerge(maxed.s.board, PLAYER, 0, 0, "striker"));
 }
 {
   const r = landOn(["guard", "lancer"], "commission", 1);
@@ -701,7 +703,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   const r = landOn(["guard", { key: "striker", merges: 2 }], "apotheosis", 1);
   check("apotheosis", "5 levels on the chosen unit", r.ok && gain(r, 1).levels === 5, gain(r, 1));
   const near = landOn(["guard", { key: "striker", merges: 6 }], "apotheosis", 1);
-  check("apotheosis", "up to the cap, Mastery and all", near.after[1].merges === 9 && !!near.s.board.slots.player[0][1]?.traits?.chargeEach, near.after[1].merges);
+  check("apotheosis", "all 5 levels past the cap, Mastery and all", near.after[1].merges === 11 && !!near.s.board.slots.player[0][1]?.traits?.chargeEach, near.after[1].merges);
 }
 {
   const r = landOn(["guard", { key: "lancer", merges: 4 }], "mirror-image", 1);
@@ -716,7 +718,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   const plain = landOn(["guard", "striker"], "field-promotion", 1);
   check("drill-sergeant", "2 levels and +2 attack", r.ok && g.levels === 2 && g.atk === gain(plain, 1).atk + 2, [g, gain(plain, 1)]);
   const maxed = landOn([{ key: "striker", merges: 9 }], "drill-sergeant", 0);
-  check("drill-sergeant", "a maxed unit still takes the attack", maxed.ok && gain(maxed, 0).atk === 2 && gain(maxed, 0).levels === 0, gain(maxed, 0));
+  check("drill-sergeant", "a maxed unit takes the levels and the attack", maxed.ok && gain(maxed, 0).levels === 2 && gain(maxed, 0).atk === gain(landOn([{ key: "striker", merges: 9 }], "field-promotion", 0), 0).atk + 2, gain(maxed, 0));
 }
 {
   const r = landOn(["guard", "striker"], "juggernaut", 1);

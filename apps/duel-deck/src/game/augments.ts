@@ -1,7 +1,7 @@
 import type { Econ } from "./economy";
 import type { Archetype, AuraDetail, SideMods, Side, Unit, UnitTraits } from "../engine/types";
 import { KNIGHT_LEVEL, MAX_LEVEL, SYNERGIES, UNITS, UNIT_KEYS, innateTraits } from "../engine/units";
-import { firstEmptySpot, makeUnit, mergeCapFor, mergeGain, place, sideUnits } from "../engine/board";
+import { firstEmptySpot, makeUnit, mergeGain, place, sideUnits } from "../engine/board";
 import type { Board } from "../engine/types";
 
 // Persistent upgrades ("augments") — the tracker doc's separate offer track.
@@ -201,15 +201,16 @@ function grant(state: AugmentState, unit: Unit, id: string, d: Delta): void {
 }
 
 /**
- * Give a unit up to `n` levels, each as if a copy of itself were merged in
- * (a Knight takes them as Squire merges, as its offers would), stopping at the
- * level cap. Returns the levels given.
+ * Give a unit `n` levels, each as if a copy of itself were merged in (a Knight
+ * takes them as Squire merges, as its offers would). Upgrades may push a unit
+ * past the level cap (a player's request, 2026-11-30); merges still stop at
+ * it, so past the cap a unit only grows through upgrades. Returns the levels
+ * given.
  */
 export function levelUp(unit: Unit, n: number, ctx: TargetContext): number {
-  const cap = mergeCapFor(ctx.board, ctx.side);
   const ratio = mergeRatioFor(ctx.state);
   let given = 0;
-  while (given < n && unit.merges < cap) {
+  while (given < n) {
     const gain = mergeGain(unit.key === "knight" ? "squire" : unit.key, ratio, unit.merges);
     unit.baseAtk += gain.atk;
     unit.baseMaxHp += gain.hp;
@@ -219,7 +220,6 @@ export function levelUp(unit: Unit, n: number, ctx: TargetContext): number {
   return given;
 }
 
-const belowCap = (u: Unit, board: Board, side: Side) => u.merges < mergeCapFor(board, side);
 const isSupport = (u: Unit) => UNITS[u.key]?.archetype === "support";
 /** Attack x health: the AI's sense of how much a unit fights. */
 const power = (u: Unit) => Math.max(1, u.baseAtk) * u.baseMaxHp;
@@ -1037,7 +1037,7 @@ export const AUGMENTS: AugmentDef[] = [
     id: "drill-sergeant",
     icon: "🪃",
     name: "Drill sergeant",
-    description: "Choose one of your units: it gains 2 levels (up to the cap) and +2 attack, permanently.",
+    description: "Choose one of your units: it gains 2 levels (even past the cap) and +2 attack, permanently.",
     category: "strategy",
     repeatable: true,
     rarity: "gold",
@@ -1070,12 +1070,12 @@ export const AUGMENTS: AugmentDef[] = [
     id: "heroic-legion",
     icon: "🏇",
     name: "Heroic legion",
-    description: "Choose one of your units: it and every other unit of its type gain 2 levels.",
+    description: "Choose one of your units: it and every other unit of its type gain 2 levels, even past the level cap.",
     category: "strategy",
     rarity: "prismatic",
     target: {
       verb: "gains 2 levels, with every unit of its type",
-      can: belowCap,
+      can: () => true,
       apply: (u, c) => {
         for (const v of sideUnits(c.board, c.side)) if (v.key === u.key) levelUp(v, 2, c);
       },
@@ -1195,12 +1195,12 @@ export const AUGMENTS: AugmentDef[] = [
     id: "field-promotion",
     icon: "🎓",
     name: "Field promotion",
-    description: "Choose one of your units below the level cap: it gains 2 levels.",
+    description: "Choose one of your units: it gains 2 levels, even past the level cap.",
     category: "strategy",
     repeatable: true,
     target: {
       verb: "gains 2 levels",
-      can: belowCap,
+      can: () => true,
       apply: (u, c) => void levelUp(u, 2, c),
       // Closest to its Mastery, fighters first.
       aiScore: (u) => u.merges + (isSupport(u) ? 0 : 3),
@@ -1210,13 +1210,13 @@ export const AUGMENTS: AugmentDef[] = [
     id: "commission",
     icon: "📜",
     name: "Battlefield commission",
-    description: "Choose one of your units below the level cap: it gains 3 levels.",
+    description: "Choose one of your units: it gains 3 levels, even past the level cap.",
     category: "strategy",
     repeatable: true,
     rarity: "gold",
     target: {
       verb: "gains 3 levels",
-      can: belowCap,
+      can: () => true,
       apply: (u, c) => void levelUp(u, 3, c),
       aiScore: (u) => u.merges + (isSupport(u) ? 0 : 3),
     },
@@ -1240,17 +1240,17 @@ export const AUGMENTS: AugmentDef[] = [
     id: "apotheosis",
     icon: "✨",
     name: "Apotheosis",
-    description: "Choose one of your units below the level cap: it gains 5 levels.",
+    description: "Choose one of your units: it gains 5 levels, even past the level cap.",
     category: "strategy",
     repeatable: true,
     rarity: "prismatic",
     target: {
       verb: "gains 5 levels",
-      can: belowCap,
-      // Straight to the cap measured 72% among prismatics.
+      can: () => true,
+      // Straight to the cap measured 72% among prismatics (before it could go past).
       apply: (u, c) => void levelUp(u, 5, c),
-      // The most levels gained, on a fighter.
-      aiScore: (u, b, s) => (isSupport(u) ? 0 : 20) + Math.min(30, mergeCapFor(b, s)) - u.merges,
+      // Every unit takes all 5 levels now: the strongest fighter.
+      aiScore: (u) => u.merges + (isSupport(u) ? 0 : 3),
     },
   },
   {
