@@ -913,9 +913,13 @@ gets First strike in the opening exchange and +3 on that blow (+4 measured
   card's 2.4–4 s between rounds): the next round deals straight after the
   result, each gain flashes on its unit (`flashGrowth`), and a gold ⬆ Gains
   button beside Stats opens `GrowthPanel`, the gains since the last fight
-  began (`gains`: the round's, then any pick-time ones). A pick-time gain
-  also shows `GrowthCard` over the board (`showGrowth`; `pointer-events:
-  none`) for `GROWTH_MS` while picking carries on.
+  began (`gains`: the round's, then any pick-time ones). **No card at all**
+  (2026-11-12, the user's call: a pick-time gain used to show `GrowthCard`
+  over the board): every unit in `gains` is marked on the board itself until
+  the next battle, a green glow round its slot and a green "⬆ +1⚔ +2♥" pill
+  on its stats line (`RenderState.gained`, from `gainedTags`; static, so the
+  idle board needs no extra redraws; it takes the Squire countdown's place
+  while shown).
 - **Supports leading the row** use their ability on themselves, as the
   Medic's Mend always did: Rally and Barrier land on the leader, and Lifebond
   becomes a shield the size of the gift (it keeps its health). An Aegis
@@ -1139,6 +1143,56 @@ two behind "Abandon this match?"). It clears the save and App mounts a fresh
 Game with the finished match's difficulty and rules (`rulesOf(board)`, so a
 resumed match replays its own settings, not the title screen's).
 
+### Grievous wounds (anti-heal, 2026-12-02)
+Feedback `2026-10-30-c9wewgip` asked for "a way ... to counter enemy healing";
+the user chose an upgrade over a new unit. 🥀 Grievous wounds (gold, track
+level 32 where Hawk eye was, `grievous-wounds`): every unit gets `traits.wound` 50. In combat (`strike`), a
+blow from a unit with `wound` that deals damage (after shields), and isn't
+reflected (Thorns, Retaliate), marks the target in `RoundState.wounded` for the
+round; `woundedHeal` then cuts lifesteal and Mend by that percent (a Mend cut
+to 0 is still spent). Heal events carry `cut`, and the battle log shows
+"(🥀 −N)" on a Mend. `PROTOCOL` 22. `pnpm upgrades` checks lifesteal and Mend
+are cut and Thorns don't wound. The sim splits its holders by whether the
+other side healed (a lifesteal upgrade or a Medic): at 50% it won 48.4% vs a
+healing side and 37.9% vs none (43.8% overall); 75% gave 49.7 / 36.8 and 100%
+49.7 / 39.5, so healing rarely decides a match and a stronger wound adds
+little. Kept at 50%.
+
+### Hawk eye removed (2026-12-02, the user's call)
+Hawk eye (prismatic, +2 attack to all and `trueStrike`: blows can't be
+dodged) was the game's only dodge counter, and it switched every enemy
+Skirmisher's dodge (and so its Riposte) off for the match. Options offered
+(half damage on a dodge, one fewer dodge, front unit only, plain +3 attack);
+the user chose removing it. Gone with it: the `trueStrike` trait and its
+combat check, its score and its check. Its track level (32) now unlocks
+Grievous wounds, so the track stays at 54 levels and the database rules'
+claim cap is unchanged. A saved match or claimed level holding it just loses
+it (`applyAugments` skips unknown ids). `PROTOCOL` 23. Removing an upgrade
+(and adding Grievous wounds) reshuffles the daily challenge's upgrade draws,
+past days included. Sim after (`pnpm sim 12000 --aug=random`): Skirmisher
+61.3% (59.3% before).
+
+### Graphics: High / Medium / Low (`Settings.graphics`, game/graphics.ts)
+A device setting (2026-12-02, the user's request), default High, in the ☰
+menu and the pre-match sheet beside Style (`ui/GraphicsSelect.tsx`, three
+segment buttons). Like Blood, a module flag: App calls `setGraphics` while
+rendering (not in an effect: child effects run first, and the title duel and
+result backdrop read it on mount) and sets `html[data-graphics]`. Canvases
+read it as they draw, so a change lands on the next frame.
+
+| | High | Medium | Low |
+|---|---|---|---|
+| Canvas pixel ratio (`canvasDpr`) | device's | at most 2 | at most 1.5 |
+| Glows (`glow()` around every `shadowBlur`) | on | off | off |
+| Particles per burst (`particleScale`, in `FxLayer.count`) | 100% | 60% | 30% |
+| Board fps moving / still (`maxFps`) | 60 / 30 | 60 / 30 | 30 / 20 |
+| Title duel, result confetti/embers, HP bar blast (`decorScale`) | full | half the confetti | duel still, one still backdrop frame, no blast (and no wait for it) |
+| Page blur (`backdrop-filter`, App.css) | on | off | off |
+
+Portraits keep full resolution (they're small) but follow the fps cap.
+Checked in the preview: Low drops the board canvas from 2× to 1.5× at once,
+the menu still fits 360×640 without scrolling, and a battle runs clean.
+
 ### Style: Normal / Kawaii / Bloody (`Settings.look`, ui/LookSelect.tsx)
 One dropdown, in the pre-match sheet (Play / Host) and the in-game ☰ menu, replaces the
 old hidden Kawaii switch (five taps on the heading) and the Blood switch;
@@ -1346,31 +1400,24 @@ field, and `pnpm telemetry`/`pnpm feedback` grouping by account.
 ### Progression (game/progression.ts, online/progress.ts, ui/Progress.tsx)
 A battle-pass-style track, added 2026-10-24 at the user's request: playing
 earns XP, levels unlock upgrades, units and battle styles.
-- **The track** (`TRACK`, reworked 2026-11-01 at the user's request: the top
-  came too fast): 64 levels (`MAX_LEVEL`), **one reward a level** (a
-  `Reward`: upgrade, unit or style). Open from level 1: `STARTER` upgrades
-  (36: 16 silver, 12 gold, 8 prismatic, the simpler and more general ones),
-  `STARTER_UNITS` (Striker, Guard, Warden: one per class) and the Normal
-  style. On the track: the other 51 upgrades, prismatics mostly late
-  (Apotheosis last); the other 10 units, weakest first by real players' rows
-  (telemetry 2026-11-01, win rate of rows holding the unit and take rate:
-  Skirmisher 3, Lancer 8, Medic 13, Bulwark 18, Berserker 23, Herald 29,
-  Beacon 35, Squire 41 (Knights come with it), Acolyte 48, Sentinel 56, last
-  at the user's call); and the Kawaii (33) and Bloody (52) styles (moved
-  later at the user's call, 2026-11-02; they were 6 and 16). Level n to
-  n+1 costs `xpToNext` = 150 + 15(n−1), so the top is 38,745 XP (was 10,440
-  at 30 levels).
-- **Units** gate the player's own unit offers (`rollOffer`'s `keys`, from
-  `unlockedUnits()`); the CPU deals from all of them. **Unit upgrades wait for
-  their unit** (`NEEDS`): `unlockLevel` is the later of the upgrade's own
-  level and its unit's, so a starter like Adrenaline isn't dealt until the
-  Berserker is claimed, and the track places each such upgrade after its unit.
+- **The track** (`TRACK`): one reward a level up to `MAX_LEVEL` 54: the 51
+  upgrades that aren't `STARTER`, in their old order, prismatics mostly late
+  (Apotheosis last), plus the Kawaii (27) and Bloody (43) styles. Open from
+  level 1: every unit, the `STARTER` upgrades (36: 16 silver, 12 gold, 8
+  prismatic) and the Normal style. Level n to n+1 costs `xpToNext` = 150 +
+  15(n−1), so the top is 28,620 XP.
+  **History:** 30 levels of one or two upgrades (2026-10-24); 64 levels that
+  also unlocked units, weakest first by telemetry with Sentinel last (with a
+  `NEEDS` table holding unit upgrades back, 2026-11-01); then, at the user's
+  call on 2026-11-12, every unit open and one upgrade a level (the unit
+  levels removed, the rest renumbered in order; `NEEDS` went with them).
 - **Styles**: a locked style is listed as "🔒 Lv N" in Style and can't be
   picked; App plays a chosen style the player no longer has (a guest, another
   account) as Normal, keeping the setting.
-- **XP** (`matchXp`): every finished match, 60 for a loss and 150 for a win,
-  times starting health / 200 (the user asked for more XP with more starting
-  health), at least 10, at most `MAX_MATCH_XP` 750. CPU and online alike; not
+- **XP** (`matchXp`): every finished match, 100 for a loss and 250 for a win
+  (raised from 60 and 150 on 2026-11-12, the user's call), times starting
+  health / 200 (the user asked for more XP with more starting health), at
+  least 20, at most `MAX_MATCH_XP` 1250, which the rules also cap per write. CPU and online alike; not
   the tutorial, replays or abandoned matches. Awarded in playback's `finish`
   beside `matchLog.end`; the result screen shows it (`XpResult`: the bar
   filling, any level up and what it unlocked).
@@ -1419,21 +1466,20 @@ earns XP, levels unlock upgrades, units and battle styles.
   which takes the levels before it too, or Claim all). Only claimed upgrades
   are dealt (`unlockedLevel` = the claimed level). The account stores the
   highest level claimed, `users/<uid>/duel-deck/claimed` (absent = 1), and the
-  rules accept a claim only upward, up to 64 (`MAX_LEVEL`), and only to a level the stored
+  rules accept a claim only upward, up to 54 (`MAX_LEVEL`), and only to a level the stored
   `xp` has reached (a closed form of `xpToNext`'s sum, which `pnpm upgrades`
   checks against the track, so change both together). XP still waiting to
   reach the server can't be claimed yet (the level's button waits). While
   any wait, the ⭐ chip carries a red badge with the count
   (`ProgressState.newUpgrades`), the result screen lists them as "Ready to
   claim" with a link, and the Codex tags them "⭐ Claim".
-- `pnpm upgrades` checks the track: every offered upgrade and unit is a
-  starter or on it exactly once, every level unlocks one thing, one starting
-  unit per class, Sentinel the last unit, both styles on it, no unit's
-  upgrade before its unit, each rarity has at least 4 starters, a
-  starter-only player is never dealt (or rerolled into) a locked upgrade or
-  unit, the database rules' claim cap equals `MAX_LEVEL`, and the XP rules.
-  **A new upgrade or unit must be added to the starters or `TRACK`** (and a
-  unit's upgrades to `NEEDS`), or the check fails.
+- `pnpm upgrades` checks the track: every offered upgrade is a starter or
+  on it exactly once, every level unlocks one thing (an upgrade, or one of
+  the two styles), each rarity has at least 4 starters, a starter-only
+  player is never dealt (or rerolled into) a locked upgrade, the database
+  rules' claim cap equals `MAX_LEVEL` and their XP step `MAX_MATCH_XP`, and
+  the XP rules. **A new upgrade must be added to `STARTER` or `TRACK`**, or
+  the check fails.
 
 ### Repeatable upgrades, retunes, Hard's third pick (1.11.0, 2026-11-02)
 - **Repeatable** (`AugmentDef.repeatable`, a player's request): plain stat
@@ -1452,6 +1498,9 @@ earns XP, levels unlock upgrades, units and battle styles.
   45–57%; Golden fleece still ~36% (pool healing barely registers in the sim,
   like Field medic), buffed anyway for players. Sabotage 4 → 6 (39% → 46%).
   Tactician also gives each card a second reroll (`augmentRerollsFor`).
+  **2026-12-02 (the user's call):** Tactician's 4th card is gone; it gives
+  each card two extra rerolls instead (three in all). `augmentOfferCount` is
+  always 3 now, so `.aug-cards--many` no longer applies.
 - **Hard** took a third unit each round. Real players beat the old Hard
   85% of 130 matches. Sim: Normal vs that Hard 6.4%. **Reverted in 1.11.1**:
   players read the extra unit as a bug (two reports), so Hard plays smarter
@@ -1502,8 +1551,8 @@ upgrades. Progression doesn't apply: everything is available. Difficulty
 (easy/medium/hard, the seed's first draw, so `difficultyOf` reads it without
 building the day) is measured: 120 random answers through the real engine,
 and the enemy's levels nudged until the winning share is in the band
-(30–65%, 10–30%, 2–10%; never a day with no sampled win). ~10–100 ms a day
-on a desktop, cached per page.
+(never a day with no sampled win); reworked 2026-11-12, see "Challenge
+review" below. ~30–350 ms a day on a desktop, cached per page.
 
 **Played on the normal board** (the user's call, 2026-11-02: the first
 version's own list UI looked too unlike the game). `Game` takes
@@ -1524,8 +1573,8 @@ Challenge upgrades exclude strategy ones, so taking one never trims the row.
 A card always places (`grownUnit` at its level): `dropActionFor` never
 merges or replaces for a challenge, and there's no reroll, freeze or
 picks-left confirm. Placed units still reorder and merge as usual. Battle
-fights the placed enemy (no `aiCommit`), and `finish` hands `onDone(won)`
-back to App, which records the try and reopens the screen.
+fights the placed enemy (no `aiCommit`); since 2026-11-12 a try ends on the
+board with a result card (see "Challenge review" below).
 
 **The screen** (title's 📅 button): a month calendar of the last
 `PAST_DAYS` (90), each day dotted by difficulty, outlined once tried and
@@ -1533,6 +1582,41 @@ green with a ✓ once beaten (`duel-deck:challenges` on this device: tries,
 first win and in how many), and the chosen day's enemy, status and Play.
 Never saved, logged or awarded XP. `pnpm upgrades` checks a dozen days build
 full and winnable, and stay the same.
+
+**Challenge review (2026-11-12; the user: challenges "don't feel good to
+play").** A review solved 30 days exhaustively (every ordered row of 3–5
+from the pool × every upgrade pair through `resolveRound`, ~21k fights a
+day) and found: a loss taught nothing and a retry rebuilt from nothing (17
+taps); 39 of 120 offered cards could change no result (unit upgrades for
+types not in the pool; Warlord, which needs 4 upgrades held); bands measured
+on 3–5-unit rows, so "easy" days had 72–100% of *full* rows winning; and two
+plain +attack cards made one pair obvious. Changes:
+- **Generator** (`dailyChallenge`): bands are measured on random *full* rows
+  (`BANDS` easy 40–60%, medium 15–30%, hard 3–10%; sampling stops early when
+  clearly out of band, a big miss moves the enemy two levels). Upgrades: only
+  ones that change some pool unit's numbers, keywords or side mods
+  (`touches`, a pre-fight diff with and without the upgrade), at most one
+  that changes *every* unit (the obvious +attack kind), and the enemy's are
+  checked against its row the same way. Then `choiceCheck` fights 40 random
+  rows with each pair: the best pair must beat the worst by `SPREAD`, and a
+  card that flips no sampled fight costs `DEAD_COST`; up to `UPGRADE_DRAWS`
+  redraws, keeping the closest. Warlord is out (`ONE_ROUND`). Over the same
+  30 days: full-row win shares easy 48–63%, medium 15–33%, hard 3–11%; dead
+  cards 39 → 7; mean 135 ms a day (max ~350). **Every day's content changed**
+  (past days too), so old ✓ marks are for the old puzzles.
+- **Result card** (`ui/game/ChallengeOutcome.tsx`): playback's `finish` (or
+  **⏭ Skip to result**, the Battle button during a challenge fight) calls
+  `settleChallenge`, which records the try once (`onTry`, `chSettled`), puts
+  the committed row back (upgrades applied) in "pick", and shows the card:
+  enemies left standing with their health, front first, or your survivors on
+  a win; Try again (closes it: the row stays), Watch again (`startReplay`),
+  Start over (`onRestart`, a fresh Game), Calendar (`onExit`).
+- **Leftovers:** no health bars or "Round 1" banner in a challenge (a
+  "Daily challenge · Medium" banner instead); offer hints don't mention
+  merging (`optionsHint` with `challenge`); `OfferInfo grown` shows a card's
+  level and stats; the four upgrade chips sit two by two; the calendar
+  writes the enemy's ⚔/♥ (tooltips do nothing on a phone), says units come
+  first, and builds the day after painting (`Building the day…`).
 
 ### Evasion is for attacks aimed at it (1.11.4, 2026-11-04)
 A player: Skirmishers weren't blocking the first attack. Any `strike` spent
@@ -1767,6 +1851,43 @@ commit replaces it before the round is built. `pnpm netcheck` plays every
 other match with gold (purses earned, spent, slots bought) and found that
 bug; it now writes its own row with `writeLane`, as the app's board already
 has room for a bought slot.
+
+**Late-game sinks** (2026-12-02, feedback `2026-11-23-82xfbwxi`, "more things
+to do with extra money"; the user picked all four; `PROTOCOL` 21): by round
+~10 a gold player had bought the slot, both incomes and Lv2 cards, the row was
+maxed, and gold sat at the 30 cap. Prices in `ECON`:
+- **Train** (4🪙, tap a placed unit): +1⚔ +2♥ for good, as often as gold
+  allows. A grant with id `train` (`trainUnit` in augments.ts), so it travels
+  online on the unit; badge 🏋️, "Training" in the unit card. Undoable.
+- **Upgrade** (12🪙, once a round, `econ.upgradeAt`): an extra choice at the
+  round's rarity. Paid when a card is taken (`boughtUpgrade` in Game), so
+  "Cancel · keep your gold" (`AugmentPanel.onCancel`) or a reload costs
+  nothing; it clears the undo stack, gives the CPU nothing, and keeps the
+  round's spent rerolls.
+- **Ban** (8🪙, up to 2 a match, `econ.bans`, `BanPanel`): a unit type the
+  opponent is never dealt again. Bans live on the banner's purse; `syncBans`
+  copies the other side's onto `AugmentState.banned` before any offer is
+  rolled, and `offerWeight` gives a banned type 0. Against the CPU a ban
+  applies to its picks that same Battle; online, from the next round (the
+  commit carries it). Chips in the gold bar: 🚫 yours, ⛔ theirs.
+- **Heal** (3🪙, up to 2 a round): `healAmount` = 2.5% of the starting health
+  (at least 5), never past the start (`buyHeal`). Undoable (the board holds the
+  pool). **Online the pool travels:** a gold commit carries `econ.pool`, the
+  sender's own HP at Battle, and the receiver adopts it, because heals (capped
+  at the start) and Bloodpact's cost (floored at 1) don't commute and a bought
+  upgrade can come after a heal; netcheck caught that ordering desync.
+- The gold bar's shop scrolls sideways (`.econ-bar__shop`, faded right edge)
+  rather than wrapping, and the bar is capped at the screen width (it had
+  pushed the gold count off the left edge).
+- **CPU** (`aiEconomyCommit`/`aiSpendRest`, Normal and Hard): heals below 40%
+  health; with a maxed row buys only one card; then an upgrade, a ban from
+  round 5 (the opponent's type with the most levels below the cap, at least
+  3), and up to 3 trainings of its strongest fighters once its row is maxed,
+  all above its keep (Hard 6). Easy buys none.
+- **Sim:** `pnpm sim N --eco [--no-sinks=player|enemy|both]` plays gold
+  matches through `aiEconomyCommit`. Normal vs Normal, 6000 each: with sinks
+  vs without 57.6% / 42.4%; median match 20 rounds either way (longest 68 with
+  them, 51 without).
 
 ### Economy prototype (`pnpm economy`, scripts/economy.ts)
 The review (2026-11-05, 207 real matches): the row is full by round 4, ~90% of

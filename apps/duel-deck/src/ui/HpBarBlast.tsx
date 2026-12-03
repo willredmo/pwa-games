@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { FxLayer } from "../board/fx";
 import { sfx } from "../game/sound";
+import { canvasDpr, decorScale } from "../game/graphics";
 
 // The enemy's HP bar blowing up in slow motion when you win the match: a big
 // blast at the bar's middle and smaller ones along it, the bar itself gone in
@@ -25,11 +26,12 @@ export function HpBarBlast({ selector, side, onDone }: { selector: string; side:
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     const bar = document.querySelector<HTMLElement>(selector);
-    if (!canvas || !ctx || !bar) {
+    // Low graphics skips the blast: the bar just empties.
+    if (!canvas || !ctx || !bar || decorScale() === 0) {
       done.current?.();
       return;
     }
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = canvasDpr();
     const fit = () => {
       canvas.width = Math.round(window.innerWidth * dpr);
       canvas.height = Math.round(window.innerHeight * dpr);

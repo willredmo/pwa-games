@@ -1,4 +1,4 @@
-import { insertUnit, makeUnit, mergeGain } from "../engine/board";
+import { insertUnit, makeUnit, mergeGain, sideUnits } from "../engine/board";
 import { resolveRound } from "../engine/combat";
 import type { Board, Side, Unit } from "../engine/types";
 import { OFFER_KEYS } from "../engine/units";
@@ -56,20 +56,31 @@ export const SLOTS = 5;
 /** How many past days can be played (today included). */
 export const PAST_DAYS = 90;
 
-/** Share of random answers that should win, per difficulty. */
+/**
+ * Share of full-row answers that should win, per difficulty. Measured on full
+ * rows since 2026-11-12: a player always fills the row, and the old sample
+ * (3–5 units) counted rows nobody plays, so "easy" days had 72–100% of full
+ * rows winning.
+ */
 const BANDS: Record<ChallengeLevel, [number, number]> = {
-  easy: [0.3, 0.65],
-  medium: [0.1, 0.3],
-  hard: [0.02, 0.1],
+  easy: [0.4, 0.6],
+  medium: [0.15, 0.3],
+  hard: [0.03, 0.1],
 };
 const SAMPLES = 120;
 const TRIES = 24;
+/** Fresh draws of the day's upgrades when the choice turns out not to matter. */
+const UPGRADE_DRAWS = 4;
+/** Rows each upgrade pair is fought on, to see whether the choice matters. */
+const PAIR_ROWS = 40;
 
 /**
  * Upgrades a one-round fight can show: no choose-a-unit ones, nothing that
  * reads earlier rounds or the HP pools, nothing that only pays over a match.
+ * Warlord counts upgrades held (+1 per 4) and a challenge holds two, so it
+ * could never do anything.
  */
-const ONE_ROUND = new Set(["momentum", "overwhelm", "desperate-measures", "berserkers-rally", "bloodpact", "living-fortress"]);
+const ONE_ROUND = new Set(["momentum", "overwhelm", "desperate-measures", "berserkers-rally", "bloodpact", "living-fortress", "warlord"]);
 export const CHALLENGE_UPGRADES = OFFERED_AUGMENTS.filter(
   (a) => !a.target && a.category !== "strategy" && !ONE_ROUND.has(a.id),
 ).map((a) => a.id);
@@ -138,21 +149,131 @@ export function challengeRound(ch: Challenge, answer: ChallengeAnswer): { board:
 export const answerWins = (ch: Challenge, answer: ChallengeAnswer): boolean =>
   resolveRound(challengeRound(ch, answer).board).roundWinner === PLAYER;
 
-/** A random legal answer: up to `slots` units in a random order, `pickUpgrades` upgrades. */
+/** A random full row: as many units as the row holds, in a random order, and `pickUpgrades` upgrades. */
 function randomAnswer(r: () => number, ch: Challenge): ChallengeAnswer {
-  const n = 3 + Math.floor(r() * (ch.slots - 2));
   return {
-    row: sample(r, ch.units.map((_, i) => i), Math.min(n, ch.units.length)),
+    row: sample(r, ch.units.map((_, i) => i), Math.min(ch.slots, ch.units.length)),
     upgrades: sample(r, ch.upgrades, ch.pickUpgrades),
   };
 }
 
-function winShareOf(ch: Challenge, seed: string): number {
+/**
+ * Share of random full rows that win. Stops early, at each `CHECK_EVERY`
+ * samples, once the share is clearly outside `band` (`CLEAR` past its
+ * edge): most tries are far off, and fights are the generator's whole cost.
+ */
+function winShareOf(ch: Challenge, seed: string, band: [number, number]): number {
   const r = rng(seed);
   let won = 0;
-  for (let i = 0; i < SAMPLES; i++) if (answerWins(ch, randomAnswer(r, ch))) won++;
+  for (let i = 1; i <= SAMPLES; i++) {
+    if (answerWins(ch, randomAnswer(r, ch))) won++;
+    if (i % CHECK_EVERY === 0 && i < SAMPLES && (won / i > band[1] + CLEAR || won / i < band[0] - CLEAR)) return won / i;
+  }
   return won / SAMPLES;
 }
+const CHECK_EVERY = 30;
+const CLEAR = 0.12;
+
+/** Every way to take `pickUpgrades` of the day's upgrades (two of four: six pairs). */
+function upgradePairs(ch: Challenge): string[][] {
+  const ups = ch.upgrades;
+  return ups.flatMap((a, i) => ups.slice(i + 1).map((b) => [a, b])).filter((p) => p.length === ch.pickUpgrades);
+}
+
+/**
+ * Whether the day's upgrade choice matters, over the same random full rows:
+ * each pair's share of wins, and the upgrades that never changed a result
+ * (taken beside each other upgrade, against that one alone). A dead card is
+ * one a player can take and see nothing come of it.
+ */
+export function choiceCheck(ch: Challenge, seed: string, rows = PAIR_ROWS): { shares: number[]; dead: string[] } {
+  const r = rng(seed);
+  const picked = Array.from({ length: rows }, () => randomAnswer(r, ch).row);
+  const wins = new Map<string, boolean[]>();
+  const results = (ups: string[]) => {
+    const key = [...ups].sort().join("+");
+    let w = wins.get(key);
+    if (!w) wins.set(key, (w = picked.map((row) => answerWins(ch, { row, upgrades: ups }))));
+    return w;
+  };
+  const shares = upgradePairs(ch).map((ups) => results(ups).filter(Boolean).length / rows);
+  const dead = ch.upgrades.filter((id) =>
+    ch.upgrades.every((x) => x === id || results([id, x]).every((won, i) => won === results([x])[i])),
+  );
+  return { shares, dead };
+}
+
+/**
+ * What an upgrade does to a row of these units, before any fight: how many
+ * units' numbers or keywords it changes, and whether it changes the side's
+ * mods. Rows of `SLOTS` taken from the front and the back of the list cover
+ * every unit. 0 units and no mods: it can't matter (a Lancer upgrade with no
+ * Lancers, Warlord).
+ */
+function touches(units: ChallengeUnit[], side: Side, id: string): { units: number; of: number; mods: boolean } {
+  const rows = units.length <= SLOTS ? [units] : [units.slice(0, SLOTS), units.slice(-SLOTS)];
+  let changed = 0;
+  let of = 0;
+  let mods = false;
+  const look = (ups: string[], row: ChallengeUnit[]) => {
+    const board = newBoard();
+    const placed = row.map((u) => grownUnit(u, side));
+    placed.forEach((u, i) => insertUnit(board, side, 0, i, u));
+    const st = createAugmentState();
+    for (const up of ups) takeAugment(st, up, placed);
+    const none = createAugmentState();
+    if (side === PLAYER) refreshForRound(board, st, none);
+    else refreshForRound(board, none, st);
+    return {
+      units: sideUnits(board, side).map((u) => JSON.stringify([u.atk, u.maxHp, u.traits ?? {}])),
+      mods: JSON.stringify(board.mods?.[side] ?? {}),
+    };
+  };
+  for (const row of rows) {
+    const before = look([], row);
+    const after = look([id], row);
+    of += before.units.length;
+    changed += before.units.filter((u, i) => u !== after.units[i]).length;
+    if (before.mods !== after.mods) mods = true;
+  }
+  return { units: changed, of, mods };
+}
+
+const matters = (t: { units: number; mods: boolean }) => t.units > 0 || t.mods;
+
+/**
+ * The day's upgrades: four that each do something for the pool, and at most
+ * one that boosts every unit, since two of those make an obvious pair
+ * (a 2026-11-12 review: Hawk eye plus any other won 72–95%, the rest 0–11%).
+ */
+function drawUpgrades(r: () => number, usable: Map<string, { units: number; of: number }>): string[] {
+  const out: string[] = [];
+  let broadTaken = false;
+  for (const id of sample(r, [...usable.keys()], usable.size)) {
+    if (out.length >= POOL_UPGRADES) break;
+    const t = usable.get(id)!;
+    const isBroad = t.units === t.of;
+    if (isBroad && broadTaken) continue;
+    broadTaken ||= isBroad;
+    out.push(id);
+  }
+  return out;
+}
+
+/** `n` upgrades for the enemy that each do something for its row, checked one at a time as drawn. */
+function enemyUpgrades(r: () => number, row: ChallengeUnit[], n: number): string[] {
+  const out: string[] = [];
+  for (const id of sample(r, CHALLENGE_UPGRADES, CHALLENGE_UPGRADES.length)) {
+    if (out.length >= n) break;
+    if (matters(touches(row, ENEMY, id))) out.push(id);
+  }
+  return out;
+}
+
+/** How far apart the best and worst upgrade pairs must be for the choice to count. */
+const SPREAD: Record<ChallengeLevel, number> = { easy: 0.2, medium: 0.15, hard: 0.06 };
+/** What a card that changed no sampled fight costs a draw, against the spread. */
+const DEAD_COST = 0.1;
 
 const LEVELS = ["easy", "medium", "hard"] as const;
 const seedOf = (day: string) => `duel-deck:challenge:${day}`;
@@ -162,7 +283,16 @@ export const difficultyOf = (day: string): ChallengeLevel => pick(rng(seedOf(day
 
 const cache = new Map<string, Challenge>();
 
-/** The challenge for a day. Deterministic: every device gets the same one. */
+/**
+ * The challenge for a day. Deterministic: every device gets the same one.
+ *
+ * Built in two loops. The outer one draws the day's upgrades (only ones that
+ * do something for the pool). The inner one deals enemy rows (with upgrades
+ * that do something for that row), nudging their levels until the share of
+ * random full rows that win is in the difficulty's band. Then the upgrade
+ * choice has to matter: the best pair must beat the worst by `SPREAD` and
+ * every card must change some sampled fight, or the upgrades are drawn again. The closest day found is kept if none passes.
+ */
 export function dailyChallenge(day: string): Challenge {
   const hit = cache.get(day);
   if (hit) return hit;
@@ -173,29 +303,51 @@ export function dailyChallenge(day: string): Challenge {
     key: pick(r, OFFER_KEYS),
     level: Math.max(1, base + Math.floor(r() * 3) - 1),
   }));
-  const upgrades = sample(r, CHALLENGE_UPGRADES, POOL_UPGRADES);
+  // What each upgrade does for the pool, once: the ones that do nothing are never dealt.
+  const usable = new Map(
+    CHALLENGE_UPGRADES.map((id) => [id, touches(units, PLAYER, id)] as const).filter(([, t]) => matters(t)),
+  );
   const [lo, hi] = BANDS[difficulty];
   let best: Challenge | null = null;
   let bestMiss = Infinity;
-  // Each try deals a fresh enemy row, then nudges its levels toward the band:
-  // up when too many answers win, down when too few.
-  let lift = { easy: -1, medium: 0, hard: 1 }[difficulty];
-  for (let t = 0; t < TRIES; t++) {
-    const row: ChallengeUnit[] = Array.from({ length: SLOTS }, () => ({
-      key: pick(r, OFFER_KEYS),
-      level: Math.max(1, base + lift + Math.floor(r() * 3) - 1),
-    }));
-    const enemyUps = sample(r, CHALLENGE_UPGRADES, difficulty === "easy" ? 1 : 2);
-    const ch: Challenge = { day, difficulty, units, upgrades, pickUpgrades: PICK_UPGRADES, slots: SLOTS, enemy: { row, upgrades: enemyUps }, winShare: 0 };
-    ch.winShare = winShareOf(ch, `${day}:${t}`);
-    const miss = ch.winShare < lo ? lo - ch.winShare : ch.winShare > hi ? ch.winShare - hi : 0;
-    // Never a day nobody can win: zero sampled wins isn't proof, so skip it.
-    if (ch.winShare > 0 && miss < bestMiss) [best, bestMiss] = [ch, miss];
-    if (ch.winShare > 0 && miss === 0) break;
-    lift += ch.winShare > hi ? 1 : -1;
+  for (let d = 0; d < UPGRADE_DRAWS; d++) {
+    const upgrades = drawUpgrades(r, usable);
+    let inBand: Challenge | null = null;
+    // Each try deals a fresh enemy row, then nudges its levels toward the band:
+    // up when too many answers win, down when too few. Full rows win more than
+    // the old mixed sample, so the enemy starts a level higher.
+    let lift = { easy: 0, medium: 1, hard: 2 }[difficulty];
+    for (let t = 0; t < TRIES; t++) {
+      const row: ChallengeUnit[] = Array.from({ length: SLOTS }, () => ({
+        key: pick(r, OFFER_KEYS),
+        level: Math.max(1, base + lift + Math.floor(r() * 3) - 1),
+      }));
+      const enemyUps = enemyUpgrades(r, row, difficulty === "easy" ? 1 : 2);
+      const ch: Challenge = { day, difficulty, units, upgrades, pickUpgrades: PICK_UPGRADES, slots: SLOTS, enemy: { row, upgrades: enemyUps }, winShare: 0 };
+      ch.winShare = winShareOf(ch, `${day}:${d}:${t}`, BANDS[difficulty]);
+      const miss = ch.winShare < lo ? lo - ch.winShare : ch.winShare > hi ? ch.winShare - hi : 0;
+      // Never a day nobody can win: zero sampled wins isn't proof, so skip it.
+      if (ch.winShare > 0 && miss === 0) {
+        inBand = ch;
+        break;
+      }
+      // Out of band: still the fallback if nothing better turns up (a dull choice counts as half a band).
+      if (ch.winShare > 0 && miss + 0.5 < bestMiss) [best, bestMiss] = [ch, miss + 0.5];
+      // A big miss moves two levels: one at a time took ~20 tries on some days.
+      const step = miss > 0.25 ? 2 : 1;
+      lift += ch.winShare > hi ? step : -step;
+    }
+    if (!inBand) continue;
+    const { shares, dead } = choiceCheck(inBand, `${day}:${d}:pairs`);
+    const short = Math.max(0, SPREAD[difficulty] - (Math.max(...shares) - Math.min(...shares))) + DEAD_COST * dead.length;
+    if (short === 0) {
+      best = inBand;
+      break;
+    }
+    if (short < bestMiss) [best, bestMiss] = [inBand, short];
   }
   // Every try lost every sample (very unlikely): fall back to the weakest row.
-  best ??= { day, difficulty, units, upgrades, pickUpgrades: PICK_UPGRADES, slots: SLOTS, enemy: { row: units.slice(0, 3).map((u) => ({ ...u, level: 1 })), upgrades: [] }, winShare: 1 };
+  best ??= { day, difficulty, units, upgrades: [...usable.keys()].slice(0, POOL_UPGRADES), pickUpgrades: PICK_UPGRADES, slots: SLOTS, enemy: { row: units.slice(0, 3).map((u) => ({ ...u, level: 1 })), upgrades: [] }, winShare: 1 };
   cache.set(day, best);
   return best;
 }

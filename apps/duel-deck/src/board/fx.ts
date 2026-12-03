@@ -8,6 +8,7 @@ import {
   prefersReducedMotion,
 } from "./anim";
 import { BLOOD, bloodOn } from "./blood";
+import { glow, particleScale } from "../game/graphics";
 import { kawaiiOn } from "./characters";
 
 // Transient board effects: particles, floating numbers, slashes, rings, screen
@@ -580,7 +581,8 @@ export class FxLayer {
   }
 
   private count(n: number): number {
-    return this.reduced ? Math.max(2, Math.round(n * 0.35)) : n;
+    const k = (this.reduced ? 0.35 : 1) * particleScale();
+    return k === 1 ? n : Math.max(2, Math.round(n * k));
   }
 
   private emit(type: PT, t0: number, life: number, x: number, y: number, vx: number, vy: number, g: number,
@@ -1570,7 +1572,7 @@ export class FxLayer {
       // A short red glow as the number pops, fading before it rises away.
       if ((st === 0 || big) && t < 0.4) {
         ctx.shadowColor = big && cute ? "rgba(255, 92, 157, 0.9)" : "rgba(255, 60, 40, 0.9)";
-        ctx.shadowBlur = px * 0.5 * (1 - t / 0.4);
+        ctx.shadowBlur = glow(px * 0.5 * (1 - t / 0.4));
       }
       ctx.strokeText(text, x, y);
       ctx.shadowBlur = 0;

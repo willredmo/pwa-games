@@ -1,3 +1,4 @@
+import { GRAPHICS, type Graphics } from "./graphics";
 import { reserveUnitIds } from "../engine/board";
 import type { Board } from "../engine/types";
 import type { AugmentState } from "./augments";
@@ -98,6 +99,8 @@ export interface Settings {
   levelCap: number;
   /** How battles look (cosmetic, local): see `Look`. */
   look: Look;
+  /** Graphics quality for this device (game/graphics.ts). */
+  graphics: Graphics;
 }
 
 /**
@@ -120,6 +123,7 @@ const DEFAULTS: Settings = {
   economy: false,
   levelCap: 10,
   look: "normal",
+  graphics: "high",
 };
 /** Mirrors LEVEL_CAP_OPTIONS in match.ts, for the same reason as START_HP_RANGE below. */
 const LEVEL_CAPS = [8, 10, 12, 15];
@@ -166,6 +170,7 @@ export function loadSettings(): Settings {
     levelCap: LEVEL_CAPS.includes(saved.levelCap as number) ? (saved.levelCap as number) : DEFAULTS.levelCap,
     // Kawaii and Blood used to be switches of their own.
     look: LOOKS.includes(saved.look as Look) ? saved.look! : saved.kawaii ? "kawaii" : saved.blood ? "bloody" : DEFAULTS.look,
+    graphics: GRAPHICS.includes(saved.graphics as Graphics) ? saved.graphics! : DEFAULTS.graphics,
   };
 }
 

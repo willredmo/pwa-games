@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { hasAccountHint, transactAt, watchAt, writeAt } from "@pwa-games/backend-client";
-import { MAX_MATCH_XP, levelOf, matchXp, rewardsAt, styleUnlockLevel, unitsAt, unlockedAt, type Reward } from "../game/progression";
+import { MAX_MATCH_XP, levelOf, matchXp, rewardsAt, styleUnlockLevel, unlockedAt, type Reward } from "../game/progression";
 import type { Look } from "../game/save";
 import { accountState, onAccountChange } from "./account";
 
@@ -186,11 +186,6 @@ export async function claimTo(level: number): Promise<void> {
 /** The upgrades the player may be dealt right now. */
 export function unlockedUpgrades(): Set<string> {
   return unlockedAt(state.unlockedLevel);
-}
-
-/** The unit types the player may be dealt right now. */
-export function unlockedUnits(): string[] {
-  return unitsAt(state.unlockedLevel);
 }
 
 /** Whether the player may use a battle style. */

@@ -442,30 +442,7 @@
 .tag.tag--stacks { color: #ffd36b; border-color: rgba(240, 180, 41, 0.55); background: rgba(240, 180, 41, 0.1); }
 
 /* --- Units upgraded (permanent gains between rounds) --- */
-/* Over the board, taps pass through; Game removes it after --hold. */
-.growth-card {
-  position: absolute;
-  inset: 0;
-  z-index: 31;
-  display: grid;
-  place-items: center;
-  padding: 0.5rem;
-  pointer-events: none;
-  animation: growth-out 0.3s ease-in forwards;
-  animation-delay: calc(var(--hold, 2400ms) - 300ms);
-}
-@keyframes growth-out { to { opacity: 0; } }
 .panel--gains { width: min(100%, 22rem); }
-.panel.panel--growth { width: min(100%, 22rem); max-height: 100%; overflow: hidden; padding: 0.8rem 0.9rem; }
-@media (prefers-reduced-motion: no-preference) {
-  .growth-card .panel--growth { animation: growth-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .growth-card .panel--growth { animation: growth-fade 0.25s ease-out backwards; }
-}
-@keyframes growth-in { from { opacity: 0; transform: translateY(12px) scale(0.92); } }
-@keyframes growth-fade { from { opacity: 0; } }
-.panel--growth h2 { margin: 0 0 0.3rem; font-size: 1.1rem; }
 .growth-list { list-style: none; margin: 0.6rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
 .growth-row {
   display: flex;
@@ -1084,10 +1061,18 @@ button.unit-entry__aug:hover, button.unit-entry__aug:focus-visible { border-colo
 .ch-upgrade--gold { border-color: #e2b24a; }
 .ch-upgrade--prismatic { border-color: #b26eff; }
 .ch-upgrade--taken { background: rgba(240, 180, 41, 0.14); }
+/* The day's four cards, before they're taken: two by two, so whole names fit
+   a phone (four across cut them to "Openin…"). */
+.ch-upgrades__row:not(.ch-upgrades__row--taken) {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.challenge__foe-stats { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.challenge__building { font-size: 0.8rem; color: var(--muted); padding: 0.6rem 0; }
 .aug-back { display: block; margin: 0.45rem auto 0; }
 
 /* --- Gold economy: purse and shop, above the pick row --- */
-.econ-bar { display: flex; align-items: center; justify-content: center; gap: 0.3rem; min-width: 0; margin-bottom: 0.15rem; }
+.econ-bar { display: flex; align-items: center; justify-content: center; gap: 0.3rem; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 0 0.4rem; margin-bottom: 0.15rem; }
 .econ-bar__gold { flex: none; font-weight: 800; color: #ffd36b; font-size: 0.92rem; white-space: nowrap; }
 .econ-bar__gold small { margin-left: 0.2rem; font-size: 0.68rem; font-weight: 700; color: var(--muted); }
 .econ-btn {
@@ -1108,6 +1093,29 @@ button.unit-entry__aug:hover, button.unit-entry__aug:focus-visible { border-colo
 .econ-btn b::after { content: "🪙"; font-size: 0.85em; }
 .econ-btn:disabled { opacity: 0.45; cursor: default; }
 .econ-btn--sell { border-color: #e2b24a; background: rgba(240, 180, 41, 0.14); }
+/* The shop scrolls sideways rather than wrapping: the layout keeps its height. */
+.econ-bar__shop { display: flex; align-items: center; gap: 0.3rem; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.econ-bar__shop::-webkit-scrollbar { display: none; }
+/* A fade on the right edge hints there's more to scroll to. Static mask, no animation. */
+.econ-bar__shop {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.2rem), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 1.2rem), transparent);
+  padding-right: 1rem;
+}
+.econ-bar__shop > .econ-btn { flex: none; }
+.econ-bar__tip { flex: none; font-size: 0.68rem; color: var(--muted); white-space: nowrap; }
+.econ-bar__bans { display: inline-flex; gap: 0.2rem; flex: none; }
+.econ-ban { font-size: 0.66rem; font-weight: 700; padding: 0.1rem 0.35rem; border-radius: 999px; white-space: nowrap; }
+.econ-ban--mine { background: rgba(229, 72, 58, 0.16); color: #ff9b8f; }
+.econ-ban--theirs { background: rgba(255, 255, 255, 0.08); color: var(--muted); }
+/* Ban picker */
+.ban-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.4rem; margin-top: 0.6rem; }
+.ban-opt {
+  display: flex; flex-direction: column; align-items: center; gap: 0.15rem;
+  padding: 0.4rem 0.3rem; border: 1px solid #3a3454; border-radius: 10px;
+  background: #1f1b2e; color: inherit; font: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+}
+.ban-opt:hover { border-color: #e5483a; }
 
 /* --- Progression (ui/Progress.tsx) --- */
 .xp-bar { position: relative; height: 0.7rem; border-radius: 999px; background: #1f1b2e; border: 1px solid #3a3454; overflow: hidden; }

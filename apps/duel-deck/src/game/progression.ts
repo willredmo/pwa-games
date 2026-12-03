@@ -1,14 +1,12 @@
-import { OFFER_KEYS, UNITS } from "../engine/units";
 import { OFFERED_AUGMENTS, getAugment } from "./augments";
 import { START_HP } from "./match";
 import type { Look } from "./save";
 
 // The progression track: an account levels up by playing, and each level
-// unlocks one thing: an upgrade, a unit or a battle style. Some of each is
-// open from the start (`STARTER`, `STARTER_UNITS`, Normal style); the rest
-// come one a level up to `MAX_LEVEL`. Units unlock weakest first, by how real
-// players' rows holding them did (telemetry, 2026-11-01), Sentinel last;
-// an upgrade built around a unit comes after that unit.
+// unlocks one thing: an upgrade, or one of the two battle styles. Every unit
+// and the `STARTER` upgrades are open from the start (units were on the track
+// too until 2026-11-12, when the user opened them all); the rest come one a
+// level up to `MAX_LEVEL`, prismatics mostly late.
 //
 // Pure: no storage, no account. online/progress.ts keeps the XP and decides
 // whose unlocks apply (a guest only ever plays with the starters).
@@ -18,9 +16,9 @@ import type { Look } from "./save";
 // different unlocks need nothing synced: only what's taken travels.
 
 /** The last level; XP past it still counts, but there's nothing left to unlock. */
-export const MAX_LEVEL = 64;
+export const MAX_LEVEL = 54;
 
-/** Upgrades everyone has, level 1, signed in or not (dealt once their unit is unlocked, see `NEEDS`). */
+/** Upgrades everyone has, level 1, signed in or not. */
 export const STARTER: readonly string[] = [
   // silver
   "reinforced-plating", "sharpened-edge", "adrenaline", "iron-will", "precision-strikes", "last-stand",
@@ -33,136 +31,84 @@ export const STARTER: readonly string[] = [
   "united-front", "overwhelm", "legion", "champion", "unbreakable", "sabotage", "golden-age", "juggernaut",
 ];
 
-/** One unit of each class, open from the start. */
-export const STARTER_UNITS: readonly string[] = ["striker", "guard", "warden"];
-
 /** A level's reward. */
-export type Reward = { kind: "upgrade"; id: string } | { kind: "unit"; id: string } | { kind: "style"; id: Look };
+export type Reward = { kind: "upgrade"; id: string } | { kind: "style"; id: Look };
 
 const up = (id: string): Reward => ({ kind: "upgrade", id });
-const unit = (id: string): Reward => ({ kind: "unit", id });
 const style = (id: Look): Reward => ({ kind: "style", id });
 
 /**
  * What each level unlocks (2 to `MAX_LEVEL`, one each). Every offered upgrade
- * is a starter or on here once, and every offered unit and style too.
+ * is a starter or on here once, and both styles are on here.
  */
 export const TRACK: Readonly<Record<number, Reward>> = {
   2: up("first-strike"),
-  3: unit("skirmisher"),
-  4: up("lifesteal"),
-  5: up("spearwall"),
-  6: up("warlord"),
-  7: up("holdout"),
-  8: unit("lancer"),
-  9: up("shield-wall"),
-  10: up("twin-fangs"),
-  11: up("duelist"),
-  12: up("bloodpact"),
-  13: unit("medic"),
-  14: up("long-reach"),
-  15: up("last-light"),
-  16: up("mantis-shrimp"),
-  17: up("opening-salvo"),
-  18: unit("bulwark"),
-  19: up("triage"),
-  20: up("mixed-formation"),
-  21: up("second-line"),
-  22: up("drill-sergeant"),
-  23: unit("berserker"),
-  24: up("cleave"),
-  25: up("iron-curtain"),
-  26: up("thick-barrier"),
-  27: up("berserkers-rally"),
-  28: up("bloodbond"),
-  29: unit("herald"),
-  30: up("war-horn"),
-  31: up("colossus"),
-  32: up("undying"),
-  33: style("kawaii"),
-  34: up("banner-of-hope"),
-  35: unit("beacon"),
-  36: up("stimulant"),
-  37: up("skewer"),
-  38: up("signal-fire"),
-  39: up("hawk-eye"),
-  40: up("aegis"),
-  41: unit("squire"),
-  42: up("early-knighthood"),
-  43: up("avalanche"),
-  44: up("field-promotion"),
-  45: up("living-fortress"),
-  46: up("spiked-line"),
-  47: up("commission"),
-  48: unit("acolyte"),
-  49: up("devotion"),
-  50: up("blessing"),
-  51: up("sanctum"),
-  52: style("bloody"),
-  53: up("tactician"),
-  54: up("blood-moon"),
-  55: up("mirror-shield"),
-  56: unit("sentinel"),
-  57: up("heroic-legion"),
-  58: up("vengeance"),
-  59: up("ironclad"),
-  60: up("vanguards-vow"),
-  61: up("golden-fleece"),
-  62: up("phoenix"),
-  63: up("mirror-image"),
-  64: up("apotheosis"),
+  3: up("lifesteal"),
+  4: up("spearwall"),
+  5: up("warlord"),
+  6: up("holdout"),
+  7: up("shield-wall"),
+  8: up("twin-fangs"),
+  9: up("duelist"),
+  10: up("bloodpact"),
+  11: up("long-reach"),
+  12: up("last-light"),
+  13: up("mantis-shrimp"),
+  14: up("opening-salvo"),
+  15: up("triage"),
+  16: up("mixed-formation"),
+  17: up("second-line"),
+  18: up("drill-sergeant"),
+  19: up("cleave"),
+  20: up("iron-curtain"),
+  21: up("thick-barrier"),
+  22: up("berserkers-rally"),
+  23: up("bloodbond"),
+  24: up("war-horn"),
+  25: up("colossus"),
+  26: up("undying"),
+  27: style("kawaii"),
+  28: up("banner-of-hope"),
+  29: up("stimulant"),
+  30: up("skewer"),
+  31: up("signal-fire"),
+  32: up("grievous-wounds"), // was Hawk eye, removed 2026-12-02
+  33: up("aegis"),
+  34: up("early-knighthood"),
+  35: up("avalanche"),
+  36: up("field-promotion"),
+  37: up("living-fortress"),
+  38: up("spiked-line"),
+  39: up("commission"),
+  40: up("devotion"),
+  41: up("blessing"),
+  42: up("sanctum"),
+  43: style("bloody"),
+  44: up("tactician"),
+  45: up("blood-moon"),
+  46: up("mirror-shield"),
+  47: up("heroic-legion"),
+  48: up("vengeance"),
+  49: up("ironclad"),
+  50: up("vanguards-vow"),
+  51: up("golden-fleece"),
+  52: up("phoenix"),
+  53: up("mirror-image"),
+  54: up("apotheosis"),
 };
 
-/**
- * Upgrades that only do anything for certain units: not dealt until one of
- * them is unlocked, whatever their own level (so a starter like Adrenaline
- * waits for the Berserker).
- */
-export const NEEDS: Readonly<Record<string, readonly string[]>> = {
-  adrenaline: ["berserker"],
-  "iron-will": ["bulwark"],
-  "squires-drill": ["squire"],
-  "knights-oath": ["squire"],
-  "early-knighthood": ["squire"],
-  lifesteal: ["skirmisher"],
-  duelist: ["skirmisher"],
-  cleave: ["berserker"],
-  "berserkers-rally": ["berserker"],
-  "living-fortress": ["bulwark"],
-  "long-reach": ["lancer"],
-  skewer: ["lancer"],
-  "war-horn": ["herald"],
-  "banner-of-hope": ["herald"],
-  triage: ["medic"],
-  stimulant: ["medic"],
-  devotion: ["acolyte"],
-  blessing: ["acolyte"],
-  "signal-fire": ["beacon"],
-  vengeance: ["sentinel"],
-};
 
 const LISTED = new Map<string, number>([
   ...STARTER.map((id) => [`upgrade:${id}`, 1] as const),
-  ...STARTER_UNITS.map((id) => [`unit:${id}`, 1] as const),
   ["style:normal", 1] as const,
   ...Object.entries(TRACK).map(([lv, r]) => [`${r.kind}:${r.id}`, Number(lv)] as const),
 ]);
 
-/** The level that unlocks a unit (1 = from the start). A Knight comes with the Squire. */
-export const unitUnlockLevel = (key: string): number => LISTED.get(`unit:${key === "knight" ? "squire" : key}`) ?? 1;
-
 /** The level that unlocks a battle style. */
 export const styleUnlockLevel = (look: Look): number => LISTED.get(`style:${look}`) ?? 1;
 
-/**
- * The level from which an upgrade can be dealt (1 = from the start): its own
- * level, or its unit's if that comes later (`NEEDS`). An upgrade on no list is open to all.
- */
-export const unlockLevel = (id: string): number => {
-  const own = LISTED.get(`upgrade:${id}`) ?? 1;
-  const needs = NEEDS[id];
-  return needs ? Math.max(own, Math.min(...needs.map(unitUnlockLevel))) : own;
-};
+/** The level that unlocks an upgrade (1 = from the start). An upgrade on no list is open to all. */
+export const unlockLevel = (id: string): number => LISTED.get(`upgrade:${id}`) ?? 1;
 
 /** XP to go from `level` to the next: 150 at level 1, +15 a level (570 for the last). */
 export const xpToNext = (level: number): number => 150 + 15 * (level - 1);
@@ -182,9 +128,6 @@ export function levelOf(xp: number): { level: number; into: number; need: number
 export function unlockedAt(level: number): Set<string> {
   return new Set(OFFERED_AUGMENTS.filter((a) => unlockLevel(a.id) <= level).map((a) => a.id));
 }
-
-/** The unit types such a player may be offered. */
-export const unitsAt = (level: number): string[] => OFFER_KEYS.filter((k) => unitUnlockLevel(k) <= level);
 
 /** A level's rewards (one, or none for level 1 and past the top). */
 export const rewardsAt = (level: number): Reward[] => (TRACK[level] ? [TRACK[level]] : []);
@@ -209,27 +152,23 @@ export function rewardInfo(r: Reward): { icon: string; name: string; description
     const a = getAugment(r.id);
     return { icon: a?.icon ?? "⬆", name: a?.name ?? r.id, description: a?.description ?? "", tone: a?.rarity ?? "silver" };
   }
-  if (r.kind === "style") return { ...STYLE_INFO[r.id], tone: "style" };
-  const u = UNITS[r.id];
-  return {
-    icon: "🆕",
-    name: `${u.name} unit`,
-    description: `${u.atk}⚔ ${u.maxHp}♥${u.ability ? ` · ${u.ability.name}: ${u.ability.text}` : ""}${r.id === "squire" ? " Grows into a Knight." : ""}`,
-    tone: "unit",
-  };
+  return { ...STYLE_INFO[r.id], tone: "style" };
 }
 
-/** XP for a finished match, before the starting-health scale. Wins earn more. */
-export const XP_PLAYED = 60;
-export const XP_WON = 150;
+/**
+ * XP for a finished match, before the starting-health scale. Wins earn more.
+ * Raised 2026-11-12 (the user: more XP across the board) from 60 and 150.
+ */
+export const XP_PLAYED = 100;
+export const XP_WON = 250;
 /** The most one match can award (999 starting health, a win), which the database rules also cap. */
-export const MAX_MATCH_XP = 750;
+export const MAX_MATCH_XP = 1250;
 
 /**
  * XP for a finished match: more for a win, scaled by the starting health
- * (a 300-health match runs longer than a 100 one, so it earns more). At least 10.
+ * (a 300-health match runs longer than a 100 one, so it earns more). At least 20.
  */
 export function matchXp(won: boolean, startHp: number): number {
   const base = won ? XP_WON : XP_PLAYED;
-  return Math.min(MAX_MATCH_XP, Math.max(10, Math.round((base * startHp) / START_HP)));
+  return Math.min(MAX_MATCH_XP, Math.max(20, Math.round((base * startHp) / START_HP)));
 }

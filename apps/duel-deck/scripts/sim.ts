@@ -13,9 +13,10 @@
 // other strong ones, so their holder win rates are biased.
 import { capacityOf, cloneBoard, sideUnits } from "../src/engine/board";
 import { resolveRound } from "../src/engine/combat";
+import { earnRound } from "../src/game/economy";
 import { synergyOf } from "../src/engine/units";
 import type { Side } from "../src/engine/types";
-import { newBoard, aiCommit, humanCommit, HARD_TUNING, drillFor, PICK_COUNT, type Difficulty, aiPickAugment, aiTakeAugment, isAugmentRound, refreshForRound, upgradeTier, augmentOfferCount } from "../src/game/match";
+import { newBoard, aiCommit, aiEconomyCommit, syncBans, humanCommit, HARD_TUNING, drillFor, PICK_COUNT, type Difficulty, aiPickAugment, aiTakeAugment, isAugmentRound, refreshForRound, upgradeTier, augmentOfferCount } from "../src/game/match";
 import { createAugmentState, offerAugments, takeAugment, OFFERED_AUGMENTS as AUGMENTS, aiTarget, applyTarget, newUpgradeSeed, rollRarity } from "../src/game/augments";
 import { settleRound } from "../src/game/roundEnd";
 
@@ -52,6 +53,11 @@ const commit = (b: Parameters<typeof aiCommit>[0], s: Side, opts: Parameters<typ
 };
 let aug: Record<Side, ReturnType<typeof createAugmentState>>;
 if (!["ai", "random"].includes(augMode)) throw new Error(`bad --aug=${augMode}`);
+// --eco: gold matches, both sides spending as the CPU does (aiEconomyCommit).
+// --no-sinks=player|enemy|both: that side (or both) skips the late buys (upgrade, ban, train,
+// heal), to measure what they're worth.
+const eco = args.includes("--eco");
+const noSinks = flag("no-sinks");
 const pickAug = <T>(opts: T[]): T | null =>
   augMode === "random"
     ? (opts[Math.floor(Math.random() * opts.length)] ?? null)
@@ -74,9 +80,13 @@ const endLevels: number[] = [];
 const unitWin: Record<string, [number, number]> = {};
 const topLevels: number[] = [];
 for (const a of AUGMENTS) augWin[a.id] = [0, 0];
+// Grievous wounds is a counter: its holders split by whether the other side
+// healed (a lifesteal upgrade or a Medic in its final row).
+const HEALERS = ["lifesteal", "bloodthirst", "bloodbond", "spiked-line", "triage", "stimulant"];
+const woundWin = { heal: [0, 0], none: [0, 0] };
 
 for (let i = 0; i < N; i++) {
-  let board = newBoard();
+  let board = newBoard(eco ? { economy: true } : {});
   if (startHp) board.hp = { player: startHp, enemy: startHp };
   aug = { player: createAugmentState(), enemy: createAugmentState() };
   const seed = newUpgradeSeed();
@@ -110,11 +120,21 @@ for (let i = 0; i < N; i++) {
     // Hard scouts the rows as they stood before either side picked.
     const scout = cloneBoard(c);
     const level = (s: Side) => { const d = diff[s]; return d === "human" ? undefined : d; };
+    if (eco) {
+      for (const s of SIDES) earnRound(aug[s]);
+      syncBans(aug.player, aug.enemy);
+      for (const s of SIDES) {
+        const d = level(s) ?? "normal";
+        aiEconomyCommit(c, s, aug[s], r, { difficulty: d, oppAug: aug[other(s)], scout, sinks: noSinks !== s && noSinks !== "both" }, rarity);
+        aug[s].drill = 0;
+      }
+    } else {
     const pp = commit(c, "player", { difficulty: level("player"), oppAug: aug.enemy, scout });
     const ep = commit(c, "enemy", { difficulty: level("enemy"), oppAug: aug.player, scout });
     // Drill: a maxed row's unspent picks, this round only (as in the app).
     aug.player.drill = drillFor(c, "player", PICK_COUNT - pp.length);
     aug.enemy.drill = drillFor(c, "enemy", PICK_COUNT - ep.length);
+    }
     if (aug.player.drill || aug.enemy.drill) drillRounds++;
     refreshForRound(c, aug.player, aug.enemy);
     for (const s of SIDES) {
@@ -164,6 +184,14 @@ for (let i = 0; i < N; i++) {
   if (winner) sideWins[winner]++;
   if (!winner) capHits++;
   else for (const s of SIDES) for (const id of aug[s].active) { augWin[id][1]++; if (winner === s) augWin[id][0]++; }
+  if (winner) for (const s of SIDES) {
+    if (!aug[s].active.includes("grievous-wounds")) continue;
+    const o = other(s);
+    const heals = aug[o].active.some((id) => HEALERS.includes(id)) || sideUnits(board, o).some((u) => u.key === "medic");
+    const b = heals ? woundWin.heal : woundWin.none;
+    b[1]++;
+    if (winner === s) b[0]++;
+  }
 }
 
 rounds.sort((a, b) => a - b);
@@ -188,6 +216,7 @@ for (const a of Object.keys(synRounds)) {
 console.log("unit holder win rate (fielded at match end):");
 for (const [k, [w, n]] of Object.entries(unitWin).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1]))
   console.log(`  ${k.padEnd(20)} ${f(100 * w / n)}%  (n=${n})`);
+console.log(`grievous-wounds vs a healing side ${f(100 * woundWin.heal[0] / (woundWin.heal[1] || 1))}% (n=${woundWin.heal[1]}), vs none ${f(100 * woundWin.none[0] / (woundWin.none[1] || 1))}% (n=${woundWin.none[1]})`);
 console.log("augment holder win rate:");
 for (const [id, [w, n]] of Object.entries(augWin).sort((a, b) => (b[1][0] / (b[1][1] || 1)) - (a[1][0] / (a[1][1] || 1))))
   console.log(`  ${id.padEnd(20)} ${n ? f(100 * w / n) + "%" : "n/a"}  (n=${n})`);

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import "./overlays.css";
 import { isKawaii, kawaiiName } from "../game/kawaii";
 import type { AugmentDef, AugmentState } from "../game/augments";
-import { unitUnlockLevel, unlockLevel } from "../game/progression";
+import { unlockLevel } from "../game/progression";
 import { useProgress, type XpAward } from "../online/progress";
 import { XpResult } from "./Progress";
 import { OFFERED_AUGMENTS as AUGMENTS, RALLY_CAP, RARITIES, RARITY_ODDS, getAugment, rarityOf, stacked, unitsAffectedBy, type Rarity } from "../game/augments";
@@ -45,6 +45,8 @@ interface AugmentPanelProps {
   onBack?: () => void;
   /** Just to read: the cards can't be taken or rerolled, and `onBack` closes it. */
   preview?: boolean;
+  /** A bought upgrade (gold economy): close without taking one, and without paying. */
+  onCancel?: () => void;
 }
 
 /**
@@ -86,6 +88,7 @@ export function AugmentPanel({
   canTarget,
   hint,
   onBack,
+  onCancel,
   preview,
 }: AugmentPanelProps) {
   // Two steps, so one stray tap can't lock in an upgrade for the whole match:
@@ -256,6 +259,11 @@ export function AugmentPanel({
             {onBack && (
               <button className="ghost-btn aug-back" onClick={onBack} disabled={!!picked || peeking} tabIndex={peeking ? -1 : undefined}>
                 ← Back to your units
+              </button>
+            )}
+            {onCancel && (
+              <button className="ghost-btn aug-back" onClick={onCancel} disabled={!!picked || peeking} tabIndex={peeking ? -1 : undefined}>
+                Cancel · keep your gold
               </button>
             )}
           </>
@@ -895,7 +903,6 @@ export function CodexView({ onClose, initialTab = "units" }: { onClose: () => vo
 }
 
 function CodexUnits({ onUnit, onAug }: { onUnit: (key: string) => void; onAug: (id: string) => void }) {
-  const progress = useProgress();
   let n = 0;
   return (
     <>
@@ -939,26 +946,14 @@ function CodexUnits({ onUnit, onAug }: { onUnit: (key: string) => void; onAug: (
             const u = UNITS[key];
             const lore = UNIT_LORE[key];
             const related = upgradesFor(key);
-            const at = unitUnlockLevel(key);
-            const locked = at > progress.unlockedLevel;
             return (
-              <article
-                key={key}
-                id={unitAnchor(key)}
-                className={`unit-entry codex-anchor${locked ? " unit-entry--locked" : ""}`}
-                style={{ "--i": n++ } as React.CSSProperties}
-              >
+              <article key={key} id={unitAnchor(key)} className="unit-entry codex-anchor" style={{ "--i": n++ } as React.CSSProperties}>
                 <div className="unit-entry__portrait">
                   <UnitPortrait unitKey={key} side="player" size={72} />
                 </div>
                 <div className="unit-entry__body">
                   <header className="unit-entry__head">
                     <h3>{u.name}</h3>
-                    {locked && (
-                      <span className="codex-lock" title={`Unlocks at progression level ${at}`}>
-                        {at <= progress.level ? "⭐ Claim" : `🔒 Lv ${at}`}
-                      </span>
-                    )}
                     <span className="unit-entry__stats">
                       <span className="stat stat--atk">⚔{u.atk}</span>
                       <span className="stat stat--hp">♥{u.maxHp}</span>
@@ -1211,23 +1206,6 @@ function GrowthList({ rows }: { rows: { unit: Unit; gains: Growth[] }[] }) {
   );
 }
 
-/**
- * "Units upgraded" after a pick-time gain (a choose-a-unit upgrade, Last
- * stand). A card over the board, not a dialog: it lets taps through and Game
- * takes it down after `hold` ms, so there's nothing to close.
- */
-export function GrowthCard({ rows, hold }: { rows: { unit: Unit; gains: Growth[] }[]; hold: number }) {
-  return (
-    <div className="growth-card" role="status" aria-live="polite" style={{ "--hold": `${hold}ms` } as React.CSSProperties}>
-      <div className="panel panel--growth">
-        <h2>⬆ Units upgraded</h2>
-        <p className="panel__hint">Permanent, for the rest of the match.</p>
-        <GrowthList rows={rows} />
-      </div>
-    </div>
-  );
-}
-
 /** The ⬆ Gains button's list: everything your units gained since the last fight began. */
 export function GrowthPanel({ rows, onClose }: { rows: { unit: Unit; gains: Growth[] }[]; onClose: () => void }) {
   return (
@@ -1244,6 +1222,32 @@ export function GrowthPanel({ rows, onClose }: { rows: { unit: Unit; gains: Grow
         </div>
         <p className="panel__hint">Permanent, for the rest of the match.</p>
         <GrowthList rows={rows} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Gold economy: pick a unit type to ban from the opponent's offers for the
+ * rest of the match. Types already banned (either way) aren't listed.
+ */
+export function BanPanel({ keys, price, onBan, onClose }: { keys: string[]; price: number; onBan: (key: string) => void; onClose: () => void }) {
+  return (
+    <div className="overlay" onClick={onClose} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <div className="panel panel--center panel--ban" role="dialog" aria-labelledby="ban-title" onClick={(e) => e.stopPropagation()}>
+        <div className="panel__head">
+          <h2 id="ban-title">🚫 Ban a unit type · {price}🪙</h2>
+          <button className="close-btn" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+        <p className="panel__hint">Your opponent won't be offered it again this match. Units they already have stay.</p>
+        <div className="ban-grid">
+          {keys.map((k) => (
+            <button key={k} className="ban-opt" onClick={() => onBan(k)}>
+              <UnitPortrait unitKey={k} side="enemy" size={34} />
+              <span>{kawaiiName(k, UNITS[k].name)}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

@@ -226,7 +226,7 @@ export function outcomeHint(r: DropRules, g: Grab, dropCell: Cell | null): strin
  * The options, for when no legal slot is under the pointer. Worded for the
  * gesture in progress: a drag is released, a click-selection is clicked.
  */
-export function optionsHint({ board }: DropRules, g: Grab, dragging: boolean): string {
+export function optionsHint({ board, challenge }: DropRules, g: Grab, dragging: boolean): string {
   const verb = dragging ? "Drop on" : "Click";
   if (g.kind === "unit") {
     const name = board.slots.player[g.lane][g.from]?.name ?? "Unit";
@@ -235,6 +235,11 @@ export function optionsHint({ board }: DropRules, g: Grab, dragging: boolean): s
       : `${name} picked up — click a slot to move it. On another ${name}: left half merges, right half moves. Click it again to cancel`;
   }
   const name = UNITS[g.key].name;
+  // A challenge's cards only ever place: no merging one in, no replacing.
+  if (challenge)
+    return rowFull(board)
+      ? "Row full — move a unit off first (Undo), or reorder what's there"
+      : `${verb} an empty slot to add, or a unit to insert ahead of it`;
   return rowFull(board)
     ? `Row full — ${verb.toLowerCase()} a ${name} to merge, or another unit to replace it`
     : `${verb} an empty slot to add, a unit to insert ahead of it, or a ${name}'s left half to merge`;

@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { sideUnits } from "../engine/board";
 import { getAugment, rarityOf } from "../game/augments";
 import {
   PAST_DAYS,
+  type Challenge,
   challengeRound,
   dailyChallenge,
   dayKey,
@@ -59,9 +60,16 @@ export function ChallengeScreen({ day, last, onDay, onPlay, onClose }: Challenge
   const [month, setMonth] = useState(() => monthOf(day));
   const results = useMemo(loadResults, [day, last]);
   const result = results[day];
-  const ch = useMemo(() => dailyChallenge(day), [day]);
+  // Building a day fights a few hundred sample rounds (~0.1 s on a desktop,
+  // more on a phone), so it runs after the calendar has painted, not in render.
+  const [ch, setCh] = useState<Challenge | null>(null);
+  useEffect(() => {
+    setCh(null);
+    const t = window.setTimeout(() => setCh(dailyChallenge(day)), 30);
+    return () => window.clearTimeout(t);
+  }, [day]);
   // The enemy as it will fight: its upgrades applied.
-  const enemy = useMemo(() => sideUnits(challengeRound(ch, { row: [], upgrades: [] }).board, ENEMY), [ch]);
+  const enemy = useMemo(() => (ch ? sideUnits(challengeRound(ch, { row: [], upgrades: [] }).board, ENEMY) : []), [ch]);
   const won = [...playable].filter((d) => results[d]?.wonAt).length;
   const at = months.indexOf(month);
 
@@ -75,8 +83,8 @@ export function ChallengeScreen({ day, last, onDay, onPlay, onClose }: Challenge
           </button>
         </div>
         <p className="panel__hint">
-          One round, the same for everyone each day. Take two of the day's upgrades, place its units on the board, and
-          beat the enemy row. Every unit and upgrade is available. {won > 0 && <b>{won} completed.</b>}
+          One round, the same for everyone each day. Place five of the day's units, take two of its upgrades, and beat
+          the enemy row. Every unit and upgrade is available. {won > 0 && <b>{won} completed.</b>}
         </p>
 
         <div className="cal">
@@ -136,7 +144,7 @@ export function ChallengeScreen({ day, last, onDay, onPlay, onClose }: Challenge
         <div className="challenge__pick">
           <div className="challenge__day">
             <strong>{dayTitle(day, today)}</strong>
-            <span className={`challenge__level challenge__level--${ch.difficulty}`}>{LEVEL_LABEL[ch.difficulty]}</span>
+            <span className={`challenge__level challenge__level--${difficultyOf(day)}`}>{LEVEL_LABEL[difficultyOf(day)]}</span>
             <span className={`challenge__status${result?.wonAt ? " challenge__status--done" : ""}`}>
               {result?.wonAt
                 ? `✓ Completed in ${result.wonIn} ${result.wonIn === 1 ? "try" : "tries"}`
@@ -150,16 +158,21 @@ export function ChallengeScreen({ day, last, onDay, onPlay, onClose }: Challenge
               {last ? "🏆 You held the row! Challenge complete." : "💥 Not this time. Try a different row or upgrades."}
             </p>
           )}
-          <div className="challenge__enemy" aria-label="Enemy row, front first">
+          {/* Stats written out, not in a tooltip: a phone has no hover. */}
+          <div className="challenge__enemy" aria-label="Enemy row, front first" aria-busy={!ch}>
+            {!ch && <span className="challenge__building">Building the day…</span>}
             {enemy.map((u) => (
-              <span key={u.id} className="challenge__foe" title={`${u.name} Lv${u.merges + 1}: ⚔${u.atk} ♥${u.maxHp}`}>
+              <span key={u.id} className="challenge__foe" aria-label={`${u.name} level ${u.merges + 1}: attack ${u.atk}, health ${u.maxHp}`}>
                 <UnitPortrait unitKey={u.key} side="enemy" size={30} merges={u.merges} />
                 <small>Lv{u.merges + 1}</small>
+                <small className="challenge__foe-stats">
+                  <span className="stat--atk">⚔{u.atk}</span> <span className="stat--hp">♥{u.maxHp}</span>
+                </small>
               </span>
             ))}
           </div>
           <div className="challenge__ups">
-            {ch.enemy.upgrades.map((id) => {
+            {(ch?.enemy.upgrades ?? []).map((id) => {
               const a = getAugment(id);
               return a ? (
                 <span key={id} className={`result-upgrade result-upgrade--${rarityOf(a)}`} title={a.description}>
@@ -168,7 +181,7 @@ export function ChallengeScreen({ day, last, onDay, onPlay, onClose }: Challenge
               ) : null;
             })}
           </div>
-          <button className="primary-btn challenge__play" onClick={() => onPlay(day)}>
+          <button className="primary-btn challenge__play" onClick={() => onPlay(day)} disabled={!ch}>
             {result?.wonAt ? "↻ Play again" : result ? "↻ Try again" : "▶ Play"}
           </button>
         </div>

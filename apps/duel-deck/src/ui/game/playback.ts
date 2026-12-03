@@ -427,7 +427,7 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
             if (at) stage.fxAt(f.board, at, "merge");
           }
           const via = ev.via?.length ? ` (Beacon ×${ampText(ev.amp ?? 1)})` : "";
-          stage.pushFeed("ability", [stage.nameOf(healer), " mends ", stage.nameOf(target), ` +${ev.amount}♥${via}`]);
+          stage.pushFeed("ability", [stage.nameOf(healer), " mends ", stage.nameOf(target), ` +${ev.amount}♥${via}${ev.cut ? ` (🥀 −${ev.cut})` : ""}`]);
         }
       });
       healAt += 120;

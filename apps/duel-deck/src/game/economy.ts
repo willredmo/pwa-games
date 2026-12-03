@@ -26,6 +26,22 @@ export const ECON = {
   tier2: 10,
   /** Selling pays this, plus a gold per 2 levels. */
   sell: 2,
+  // Late-game sinks (2026-12-02, feedback 2026-11-23-82xfbwxi: "more things
+  // to do with extra money"): once the slot, income and Lv2 cards are bought
+  // and the row is maxed, gold had nothing left to buy.
+  /** Train a placed unit: +`trainAtk`/+`trainHp` for good, as many times as gold allows. */
+  train: 4,
+  trainAtk: 1,
+  trainHp: 2,
+  /** An extra upgrade choice, once a round. */
+  upgrade: 12,
+  /** Take a unit type out of the opponent's offers for the rest of the match, up to `maxBans`. */
+  ban: 8,
+  maxBans: 2,
+  /** Heal the HP pool by `healShare` of the starting health (at least 5), up to `healsPerRound` a round. */
+  heal: 3,
+  healShare: 0.025,
+  healsPerRound: 2,
 } as const;
 
 /** One side's purse. Lives on its AugmentState, so it saves with the match. */
@@ -36,6 +52,20 @@ export interface Econ {
   incomes: number;
   /** Level of the cards it's dealt: 1, or 2 once bought. */
   tier: number;
+  /** Unit types this side has banned from the opponent's offers. */
+  bans?: string[];
+  /** The round an extra upgrade was last bought (one a round). */
+  upgradeAt?: number;
+  /** Heals bought this round, and the HP they actually restored (sent online: the other device adds it to its view of this pool). */
+  heals?: number;
+  healed?: number;
+  /**
+   * Online: this side's own HP pool as it stood at Battle. The other device
+   * adopts it, because heals (capped at the start) and Bloodpact's cost
+   * (floored at 1) don't commute at those limits, and a bought upgrade can
+   * come after a heal on one device and before it on the other.
+   */
+  pool?: number;
 }
 
 export function econOf(state: AugmentState): Econ {
@@ -51,7 +81,31 @@ export const earnings = (e: Econ) => ECON.income + e.incomes + interestOf(e.gold
 export function earnRound(state: AugmentState): void {
   const e = econOf(state);
   e.gold = Math.min(ECON.holdCap, e.gold + earnings(e));
+  e.heals = 0;
+  e.healed = 0;
 }
+
+/** HP one heal restores, for a match's starting health. */
+export const healAmount = (startHp: number) => Math.max(5, Math.round(startHp * ECON.healShare));
+
+/** Whether this purse can buy a heal now (the pool's fullness is the caller's check). */
+export const canHeal = (e: Econ) => e.gold >= ECON.heal && (e.heals ?? 0) < ECON.healsPerRound;
+
+/**
+ * Buy a heal: pays, restores up to `healAmount` without passing the start, and
+ * records what it restored. Returns the HP gained (0: nothing bought).
+ */
+export function buyHeal(e: Econ, hp: number, startHp: number): number {
+  const gain = Math.min(healAmount(startHp), startHp - hp);
+  if (gain <= 0 || !canHeal(e)) return 0;
+  e.gold -= ECON.heal;
+  e.heals = (e.heals ?? 0) + 1;
+  e.healed = (e.healed ?? 0) + gain;
+  return gain;
+}
+
+export const canBan = (e: Econ) => e.gold >= ECON.ban && (e.bans?.length ?? 0) < ECON.maxBans;
+export const canBuyUpgrade = (e: Econ, round: number) => e.gold >= ECON.upgrade && e.upgradeAt !== round;
 
 export const cardPrice = (e: Econ) => ECON.unit + (e.tier - 1) * ECON.tierExtra;
 

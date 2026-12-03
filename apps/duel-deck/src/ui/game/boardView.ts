@@ -6,6 +6,7 @@ import { prefersReducedMotion, type PoseState } from "../../board/anim";
 import type { FxLayer } from "../../board/fx";
 import { draw, type RenderState } from "../../board/render";
 import { overlayOpen } from "../overlayOpen";
+import { maxFps } from "../../game/graphics";
 
 /**
  * The board growing into a battle and shrinking back out (the FLIP on
@@ -14,9 +15,9 @@ import { overlayOpen } from "../overlayOpen";
  * 460 felt rushed (user, 2026-10-23).
  */
 export const BOARD_ZOOM_MS = 700;
-/** Board redraw intervals: while anything moves, and while only the idle bob does. */
-const FRAME_MS_MOVING = 1000 / 60;
-const FRAME_MS_STILL = 1000 / 30;
+/** Board redraw intervals: while anything moves (60 fps, 30 on Low graphics), and while only the idle bob does (30, or 20). */
+const frameMsMoving = () => 1000 / maxFps();
+const frameMsStill = () => 1000 / (maxFps() / 2 >= 30 ? 30 : 20);
 
 /** What Game renders into each frame: the render state, minus the clock, poses and fx. */
 export type BoardView = Omit<RenderState, "time" | "poses" | "fx">;
@@ -98,7 +99,7 @@ export function useBoardLoop(
       const covered = overlayOpen();
       if (covered && !moving) return;
       // A little under the interval, so a 60 Hz screen doesn't skip every other frame.
-      if (now - last < (moving && !covered ? FRAME_MS_MOVING : FRAME_MS_STILL) - 4) return;
+      if (now - last < (moving && !covered ? frameMsMoving() : frameMsStill()) - 4) return;
       last = now;
       draw(canvas, { ...view, time: performance.now(), poses: posesRef.current, fx: fxRef.current });
     };

@@ -58,6 +58,19 @@ interface RoundState {
   mends: Map<string, number>;
   /** Units whose Sanctuary has already saved them this round. */
   endured: Set<string>;
+  /** Units wounded this round (Grievous wounds): percent less healing, the strongest wound counting. */
+  wounded: Map<string, number>;
+}
+
+/**
+ * A heal of `amount` on `unit`, after its wound (Grievous wounds). Returns
+ * what still lands and what the wound took, before the missing-health cap.
+ */
+function woundedHeal(round: RoundState, unit: Unit, amount: number): { heal: number; cut: number } {
+  const w = Math.min(100, round.wounded.get(unit.id) ?? 0);
+  if (w <= 0 || amount <= 0) return { heal: amount, cut: 0 };
+  const heal = Math.floor((amount * (100 - w)) / 100);
+  return { heal, cut: amount - heal };
 }
 
 /** Everything one tick's blows read and write. */
@@ -148,7 +161,7 @@ function strike(
   // it: a 1-damage Impale used to take the dodge from a unit waiting behind
   // the front, and the real attack then landed in full (a player's report).
   const used = round.dodged.get(target.id) ?? 0;
-  if (isMain && (target.traits?.dodges ?? 0) > used && raw > 0 && !attacker.traits?.trueStrike) {
+  if (isMain && (target.traits?.dodges ?? 0) > used && raw > 0) {
     round.dodged.set(target.id, used + 1);
     events.push({ type: "attack", lane, attacker: attacker.id, target: target.id, damage: 0, tag: "dodge", blocked: raw });
     // Riposte: a merged dodger answers the miss. Played back like thorns.
@@ -185,6 +198,11 @@ function strike(
 
   round.damageDealt[attacker.side] += damage;
   if (!ctx.reflecting) dealt.set(attacker.id, (dealt.get(attacker.id) ?? 0) + damage);
+  // Grievous wounds: the attacker's own blows that draw blood wound the target.
+  const wound = attacker.traits?.wound ?? 0;
+  if (wound > 0 && damage > 0 && !ctx.reflecting) {
+    round.wounded.set(target.id, Math.max(wound, round.wounded.get(target.id) ?? 0));
+  }
   ctx.total += damage;
   if (hpBefore > 0 && target.hp <= 0) round.kills[attacker.side]++;
 
@@ -383,10 +401,11 @@ function lifestealHeals(ctx: TickCtx): void {
   for (const u of allUnits(ctx.board)) {
     const frac = u.traits?.lifesteal ?? 0;
     if (frac <= 0 || u.hp <= 0) continue;
-    const gain = Math.min(Math.floor(frac * (ctx.dealt.get(u.id) ?? 0)), u.maxHp - u.hp);
+    const { heal, cut } = woundedHeal(ctx.round, u, Math.floor(frac * (ctx.dealt.get(u.id) ?? 0)));
+    const gain = Math.min(heal, u.maxHp - u.hp);
     if (gain <= 0) continue;
     u.hp += gain;
-    ctx.events.push({ type: "heal", unit: u.id, amount: gain });
+    ctx.events.push({ type: "heal", unit: u.id, amount: gain, ...(cut > 0 ? { cut } : {}) });
   }
 }
 
@@ -465,11 +484,15 @@ function mendHeals(ctx: TickCtx): void {
         const used = ctx.round.mends.get(u.id) ?? 0;
         if (used >= MEND_USES + (u.traits?.mendMore ?? 0)) return;
         const target = t.unit;
-        const gain = Math.min(boost(mend, t.amp), target.maxHp - target.hp);
-        if (gain <= 0) return;
+        const missing = target.maxHp - target.hp;
+        if (missing <= 0) return;
+        // A wound can swallow a small Mend whole: the Medic still spent it.
+        const { heal, cut } = woundedHeal(ctx.round, target, boost(mend, t.amp));
+        const gain = Math.min(heal, missing);
         ctx.round.mends.set(u.id, used + 1);
+        if (gain <= 0) return;
         target.hp += gain;
-        events.push({ type: "heal", unit: target.id, amount: gain, source: u.id, ...relayed(t) });
+        events.push({ type: "heal", unit: target.id, amount: gain, source: u.id, ...relayed(t), ...(cut > 0 ? { cut } : {}) });
         // Stimulant: the heal comes with a jolt of attack for the round.
         const jolt = boost(u.traits?.mendAtk ?? 0, t.amp);
         if (jolt > 0) {
@@ -640,6 +663,7 @@ export function resolveRound(input: Board, opts?: { tickCap?: number }): RoundRe
     lit: new Map(),
     mends: new Map(),
     endured: new Set(),
+    wounded: new Map(),
   };
   const { damageDealt, kills } = round;
   const opening = openingBuffs(board);

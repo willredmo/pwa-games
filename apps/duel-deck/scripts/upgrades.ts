@@ -42,7 +42,7 @@ import {
   rollOffer,
 } from "../src/game/match";
 import { settleRound } from "../src/game/roundEnd";
-import { MAX_LEVEL as PROGRESSION_MAX, MAX_MATCH_XP, NEEDS, STARTER, STARTER_UNITS, TRACK, levelOf, matchXp, unitUnlockLevel, unitsAt, unlockedAt, xpToNext } from "../src/game/progression";
+import { MAX_LEVEL as PROGRESSION_MAX, MAX_MATCH_XP, STARTER, TRACK, levelOf, matchXp, unlockedAt, xpToNext } from "../src/game/progression";
 
 // --- Harness ---------------------------------------------------------------
 
@@ -303,6 +303,29 @@ for (const cap of [8, 10, 12, 15]) {
   check("lifesteal", "and it happens in combat (what it lost, back)", !!h && h.amount === lost, [h?.amount, lost]);
 }
 {
+  // Grievous wounds (feedback 2026-10-30: a counter to healing): a unit our
+  // blows damage heals half as much this round, Mend and lifesteal alike.
+  const healedOn = (r: RoundResult, id: string) => heals(r).filter((e) => e.unit === id).reduce((n, e) => n + e.amount, 0);
+  const plain = setup([{ key: "guard", hp: 99 }], [{ key: "skirmisher", hp: 99 }], [], { enemyUps: ["lifesteal"] });
+  const cut = setup([{ key: "guard", hp: 99 }], [{ key: "skirmisher", hp: 99 }], ["grievous-wounds"], { enemyUps: ["lifesteal"] });
+  check("grievous-wounds", "every unit's blows wound (50%)", cut.p[0].traits?.wound === 50);
+  const a = healedOn(resolveRound(plain.board), plain.e[0].id);
+  const rb = resolveRound(cut.board);
+  const b = healedOn(rb, cut.e[0].id);
+  check("grievous-wounds", "a wounded Skirmisher's lifesteal heals about half", a > 0 && b > 0 && b < a && heals(rb).some((e) => e.unit === cut.e[0].id && (e.cut ?? 0) > 0), [a, b]);
+  const mendPlain = setup([{ key: "striker", hp: 99 }], [{ key: "guard", hp: 99 }, "medic"]);
+  const mendCut = setup([{ key: "striker", hp: 99 }], [{ key: "guard", hp: 99 }, "medic"], ["grievous-wounds"]);
+  const m0 = healedOn(resolveRound(mendPlain.board), mendPlain.e[0].id);
+  const m1 = healedOn(resolveRound(mendCut.board), mendCut.e[0].id);
+  check("grievous-wounds", "a wounded unit gets less from a Medic's Mend", m0 > 0 && m1 < m0, [m0, m1]);
+  // Reflected blows don't wound: our Thorns hitting their lifesteal Skirmisher leaves its healing whole.
+  const thornsOnly = setup([{ key: "guard", hp: 99, atk: 0 }], [{ key: "skirmisher", hp: 99 }], ["grievous-wounds"], { enemyUps: ["lifesteal"] });
+  thornsOnly.p[0].atk = 0;
+  thornsOnly.p[0].traits = { ...thornsOnly.p[0].traits, thorns: 3 };
+  const rt = resolveRound(thornsOnly.board);
+  check("grievous-wounds", "reflected blows (Thorns) don't wound", !heals(rt).some((e) => (e.cut ?? 0) > 0));
+}
+{
   // Feedback 2026-10-30: lifesteal mustn't heal off damage a shield soaked.
   const s = setup(["skirmisher"], [{ key: "bulwark", hp: 99 }], ["lifesteal"]);
   s.e[0].traits = { ...s.e[0].traits, shield: 999 };
@@ -451,7 +474,7 @@ for (const cap of [8, 10, 12, 15]) {
 {
   const st = createAugmentState();
   takeAugment(st, "tactician", []);
-  check("tactician", "4 upgrade cards", augmentOfferCount(st) === 4);
+  check("tactician", "still 3 upgrade cards", augmentOfferCount(st) === 3);
 }
 {
   const st = createAugmentState();
@@ -763,10 +786,6 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("vanguards-vow", "a killing blow leaves it on 1, so it takes a second", hits >= 2, hits);
 }
 {
-  const d = delta(["guard", "striker"], ["guard"], ["hawk-eye"], 1);
-  check("hawk-eye", "+2 attack and blows can't be dodged", d.atk === 2 && !!d.unit.traits?.trueStrike, [d.atk, d.unit.traits?.trueStrike]);
-}
-{
   const s = setup(["guard", "striker"], ["guard"], ["blood-moon"]);
   check("blood-moon", "every unit heals a quarter", s.p.every((u) => u.traits?.lifesteal === 0.25));
 }
@@ -875,16 +894,8 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("progression", "every offered upgrade is a starter or on the track", missing.length === 0, missing);
   const levels = Array.from({ length: PROGRESSION_MAX - 1 }, (_, i) => i + 2);
   check("progression", "every level from 2 to the top unlocks one thing", levels.every((lv) => !!TRACK[lv]) && Object.keys(TRACK).length === levels.length);
-  const units = [...STARTER_UNITS, ...rewards.filter((r) => r.kind === "unit").map((r) => r.id)];
-  check("progression", "every offered unit is a starter or on the track, once", new Set(units).size === units.length && OFFER_KEYS.every((k) => units.includes(k)) && units.every((k) => OFFER_KEYS.includes(k)), units);
-  check("progression", "one starting unit of each class", new Set(STARTER_UNITS.map((k) => UNITS[k].archetype)).size === 3);
-  const unitLevels = rewards.flatMap((r, i) => (r.kind === "unit" ? [[r.id, i + 2] as const] : []));
-  check("progression", "Sentinel is the last unit unlocked", unitLevels[unitLevels.length - 1]?.[0] === "sentinel", unitLevels);
   check("progression", "Kawaii and Bloody styles are on the track", ["kawaii", "bloody"].every((id) => rewards.some((r) => r.kind === "style" && r.id === id)));
-  const early = rewards.flatMap((r, i) =>
-    r.kind === "upgrade" && NEEDS[r.id] && Math.min(...NEEDS[r.id].map(unitUnlockLevel)) > i + 2 ? [r.id] : [],
-  );
-  check("progression", "no unit's upgrade unlocks before its unit", early.length === 0, early);
+  check("progression", "every other level is one upgrade", rewards.filter((r) => r.kind === "upgrade").length === rewards.length - 2);
   const rulesCap = /newData\.val\(\) <= (\d+) && \(!data\.exists\(\) \|\| newData\.val\(\) > data\.val\(\)\)/.exec(readFileSync("../../database.rules.json", "utf8"));
   check("progression", "the database rules' claim cap is the top level", Number(rulesCap?.[1]) === PROGRESSION_MAX, rulesCap?.[1]);
   for (const r of ["silver", "gold", "prismatic"] as const) {
@@ -905,10 +916,9 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
       for (const a of [...o, ...(re ? [re] : [])]) if (!allowed.has(a.id)) leaked = a.id;
     }
   check("progression", "a starter-only player is never dealt a locked upgrade", !leaked, leaked);
-  check("progression", "a starter-only player isn't dealt Adrenaline (no Berserker yet)", !allowed.has("adrenaline") && unlockedAt(unitUnlockLevel("berserker")).has("adrenaline"));
-  const dealtUnits = new Set(Array.from({ length: 200 }, () => rollOffer(5, undefined, unitsAt(1))).flat());
-  check("progression", "a starter-only player is only dealt the starting units", [...dealtUnits].every((k) => STARTER_UNITS.includes(k)), [...dealtUnits]);
-  check("progression", "the top level unlocks every offered upgrade and unit", unlockedAt(PROGRESSION_MAX).size === offered.size && unitsAt(PROGRESSION_MAX).length === OFFER_KEYS.length);
+  check("progression", "the top level unlocks every offered upgrade", unlockedAt(PROGRESSION_MAX).size === offered.size);
+  const xpStep = /newData\.val\(\) <= data\.val\(\) \+ (\d+)/.exec(readFileSync("../../database.rules.json", "utf8"));
+  check("progression", "the database rules' XP step is the per-match cap", Number(xpStep?.[1]) === MAX_MATCH_XP, xpStep?.[1]);
   check("progression", "XP: a win earns more than a loss", matchXp(true, 200) > matchXp(false, 200));
   check("progression", "XP: more starting health earns more", matchXp(true, 300) > matchXp(true, 200) && matchXp(false, 100) < matchXp(false, 200));
   check("progression", "XP: never above the per-match cap the rules allow", matchXp(true, 999) <= MAX_MATCH_XP);
@@ -951,7 +961,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
 {
   const st = createAugmentState();
   takeAugment(st, "tactician", []);
-  check("tactician", "4 cards, each rerolled twice", augmentOfferCount(st) === 4 && augmentRerollsFor(st) === 2, [augmentOfferCount(st), augmentRerollsFor(st)]);
+  check("tactician", "3 cards, each rerolled three times", augmentOfferCount(st) === 3 && augmentRerollsFor(st) === 3, [augmentOfferCount(st), augmentRerollsFor(st)]);
 }
 
 // --- Daily challenge -----------------------------------------------------------

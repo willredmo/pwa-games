@@ -31,13 +31,14 @@ import {
   rarityOf,
   sideModsFor,
   takeAugment,
+  trainUnit,
   unitsAffectedBy,
   type AugmentDef,
   type AugmentState,
   type Rarity,
   hpCostOf,
 } from "./augments";
-import { ECON, cardPrice, econOf, incomeCost } from "./economy";
+import { ECON, buyHeal, canBan, canBuyUpgrade, cardPrice, econOf, incomeCost } from "./economy";
 import learned from "./learned.json";
 
 // Match configuration and round flow, per the tracker doc's v1 scope.
@@ -67,14 +68,14 @@ export const PICK_COUNT = 2;
 export const AUGMENT_EVERY = 3;
 export const AUGMENT_OFFER_COUNT = 3;
 
-/** Cards on an upgrade choice for this side (Tactician adds one). */
-export function augmentOfferCount(state: AugmentState): number {
-  return AUGMENT_OFFER_COUNT + (hasAugment(state, "tactician") ? 1 : 0);
+/** Cards on an upgrade choice for this side: always 3 (Tactician's 4th card was replaced by rerolls). */
+export function augmentOfferCount(_state: AugmentState): number {
+  return AUGMENT_OFFER_COUNT;
 }
 
-/** Rerolls each upgrade card gets (Tactician gives one more). */
+/** Rerolls each upgrade card gets (Tactician gives two more). */
 export function augmentRerollsFor(state: AugmentState): number {
-  return AUGMENT_REROLLS + (hasAugment(state, "tactician") ? 1 : 0);
+  return AUGMENT_REROLLS + (hasAugment(state, "tactician") ? 2 : 0);
 }
 
 /** Which upgrade choice this is (1 for round 3, 2 for round 6, ...): sets the rarity odds. */
@@ -232,6 +233,8 @@ export function rollOffer(count = OFFER_COUNT, state?: AugmentState, keys: reado
 export const SQUIRE_WEIGHT = 1.3;
 export const SQUIRE_AUGMENT_WEIGHT = 0.2;
 export function offerWeight(key: string, state?: AugmentState): number {
+  // The opponent banned it (gold economy): never dealt.
+  if (state?.banned?.includes(key)) return 0;
   if (key !== "squire") return 1;
   const backed = !!state && SQUIRE_AUGMENTS.some((id) => hasAugment(state, id));
   return SQUIRE_WEIGHT + (backed ? SQUIRE_AUGMENT_WEIGHT : 0);
@@ -329,6 +332,8 @@ export interface AiOptions {
   trace?: AiTrace;
   /** Cards to take, in place of `PICK_COUNT` (Easy and Normal). */
   picks?: number;
+  /** Gold economy: false skips the late-game buys (upgrade, ban, train, heal), for the sim's comparisons. */
+  sinks?: boolean;
 }
 
 /** The CPU's side of a round, logged beside the player's (`MatchLog.cpu`). */
@@ -916,9 +921,66 @@ const AI_INCOME_BY = 6;
  * filled row did well. Hard buys extra cards the Normal way first, since its
  * search takes two and arranges the row last. It doesn't buy level-2 cards yet.
  */
-export function aiEconomyCommit(board: Board, side: Side, state: AugmentState, round: number, opts: AiOptions): string[] {
+/**
+ * Gold economy: each side's offers leave out the unit types the other side
+ * banned. Bans live on the banner's purse (so they travel in its commit);
+ * call this before rolling either side's offer.
+ */
+export function syncBans(a: AugmentState, b: AugmentState): void {
+  const copy = (from: AugmentState, to: AugmentState) => {
+    const bans = from.econ?.bans;
+    if (bans?.length) to.banned = [...bans];
+    else delete to.banned;
+  };
+  copy(b, a);
+  copy(a, b);
+}
+
+/** The CPU heals below this share of its starting health. */
+const AI_HEAL_BELOW = 0.4;
+/** The CPU bans from this round on (it needs to see what the opponent builds). */
+const AI_BAN_FROM = 5;
+/** Most units the CPU trains a round. */
+const AI_TRAINS = 3;
+
+/**
+ * The type to ban against `opp`: the one holding the most levels below the cap,
+ * which is what its merges would grow. Null if nothing is worth it.
+ */
+function aiBanTarget(board: Board, opp: Side, already: string[]): string | null {
+  const cap = mergeCapFor(board, opp);
+  const levels = new Map<string, number>();
+  for (const u of sideUnits(board, opp)) {
+    const key = u.key === "knight" ? "squire" : u.key;
+    if (u.merges >= cap || already.includes(key) || !OFFER_KEYS.includes(key)) continue;
+    levels.set(key, (levels.get(key) ?? 0) + levelOf(u.merges));
+  }
+  let best: string | null = null;
+  for (const [k, v] of levels) if (v >= 3 && (!best || v > levels.get(best)!)) best = k;
+  return best;
+}
+
+export function aiEconomyCommit(
+  board: Board,
+  side: Side,
+  state: AugmentState,
+  round: number,
+  opts: AiOptions,
+  /** The rarity of a bought upgrade this round (the round's own); absent, none is bought. */
+  upgradeRarity?: Rarity,
+): string[] {
   const e = econOf(state);
   const difficulty = opts.difficulty ?? "normal";
+  const startHp = startHpOf(board);
+  const sinks = difficulty !== "easy" && opts.sinks !== false;
+  if (sinks) {
+    // Low on health: heal first, it's what keeps the match going.
+    while (board.hp[side] < startHp * AI_HEAL_BELOW) {
+      const gain = buyHeal(e, board.hp[side], startHp);
+      if (!gain) break;
+      board.hp[side] += gain;
+    }
+  }
   if (difficulty !== "easy") {
     const income = incomeCost(e);
     if (e.incomes === 0 && round <= AI_INCOME_BY && income !== null && e.gold >= income) {
@@ -935,7 +997,10 @@ export function aiEconomyCommit(board: Board, side: Side, state: AugmentState, r
   const price = cardPrice(e);
   // Normal holds a card back on round 1, or it could never afford income.
   const keep = difficulty === "hard" ? HARD_GOLD_FLOOR : difficulty === "normal" && round === 1 ? ECON.unit : 0;
-  const picks = Math.min(OFFER_COUNT, Math.max(0, Math.floor((e.gold - keep) / price)));
+  // A maxed row only swaps cards in, so one card a round is plenty: the rest
+  // of the gold goes on upgrades, bans and training below.
+  const maxed = rowMaxed(board, side);
+  const picks = Math.min(maxed ? 1 : OFFER_COUNT, Math.max(0, Math.floor((e.gold - keep) / price)));
   let picked: string[];
   if (difficulty === "hard" && picks >= PICK_COUNT && opts.oppAug) {
     const extra = aiCommit(board, side, state, { difficulty: "normal", picks: picks - PICK_COUNT });
@@ -944,7 +1009,37 @@ export function aiEconomyCommit(board: Board, side: Side, state: AugmentState, r
     picked = aiCommit(board, side, state, { ...opts, difficulty: difficulty === "hard" ? "normal" : difficulty, picks });
   }
   e.gold -= picked.length * price;
+  if (sinks) aiSpendRest(board, side, state, round, opts, keep, upgradeRarity);
   return picked;
+}
+
+/** After cards: an extra upgrade, a ban, then training with what's left above `keep`. */
+function aiSpendRest(board: Board, side: Side, state: AugmentState, round: number, opts: AiOptions, keep: number, upgradeRarity?: Rarity): void {
+  const e = econOf(state);
+  const opp: Side = side === PLAYER ? ENEMY : PLAYER;
+  if (upgradeRarity && board.rules?.upgrades !== false && canBuyUpgrade(e, round) && e.gold - ECON.upgrade >= keep) {
+    const took = aiTakeAugment(board, side, state, upgradeRarity, opts.difficulty, opts.oppAug, opts.trace);
+    if (took) {
+      e.gold -= ECON.upgrade;
+      e.upgradeAt = round;
+    }
+  }
+  if (round >= AI_BAN_FROM && canBan(e) && e.gold - ECON.ban >= keep) {
+    const target = aiBanTarget(board, opp, e.bans ?? []);
+    if (target) {
+      e.gold -= ECON.ban;
+      e.bans = [...(e.bans ?? []), target];
+    }
+  }
+  // Training only once the row can't grow by cards: before that, cards are better value.
+  if (!rowMaxed(board, side)) return;
+  const fighters = sideUnits(board, side)
+    .filter((u) => UNITS[u.key]?.archetype !== "support")
+    .sort((a, b) => Math.max(1, b.baseAtk) * b.baseMaxHp - Math.max(1, a.baseAtk) * a.baseMaxHp);
+  for (let i = 0; i < AI_TRAINS && fighters.length > 0 && e.gold - ECON.train >= keep; i++) {
+    e.gold -= ECON.train;
+    trainUnit(state, fighters[i % fighters.length], ECON.trainAtk, ECON.trainHp);
+  }
 }
 
 /**
@@ -964,7 +1059,6 @@ const AUGMENT_SCORE: Record<string, number> = {
   "drill-sergeant": 56,
   "heros-mark": 56,
   "blood-moon": 55,
-  "hawk-eye": 54,
   "opening-salvo": 54,
   "iron-skin": 54,
   "spiked-line": 54,

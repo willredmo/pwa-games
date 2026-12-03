@@ -61,7 +61,7 @@ function describeTraits(t: UnitTraits): string[] {
   if (t.shield) out.push(`shield: the first ${t.shield} damage it takes this round is absorbed`);
   if (t.lifebond)
     out.push(`start of round: gives half its health to the unit in front of it${t.lifebond > 1 ? ` (x${t.lifebond})` : ""}${t.lifebondAtk ? `, plus +${t.lifebondAtk}⚔` : ""}; leading the row, keeps it and gains a shield that size`);
-  if (t.trueStrike) out.push("its blows can't be dodged");
+  if (t.wound) out.push(`units it damages heal ${t.wound}% less this round`);
   if (t.endure) out.push("survives the first blow each round that would kill it, on 1♥");
   if (t.barrierSelf && !t.barrier) out.push("shields itself with its Barrier too");
   // Upgrades that only add to an ability (the ability's own line covers them
@@ -189,11 +189,12 @@ export function UnitInfo({
       )}
       {details.map((d, i) => {
         // Grants (Last stand) carry their source ids joined with "+".
-        const defs = d.id.split("+").map(getAugment).filter((a) => !!a);
-        const label = d.label
-          ?? (defs.length
-            ? defs.map((a) => `${a!.icon} ${a!.name}`).join(", ")
-            : "Bonus");
+        // Gold economy training ("train") has no upgrade of its own.
+        const names = d.id.split("+").map((id) => {
+          const a = getAugment(id);
+          return a ? `${a.icon} ${a.name}` : id === "train" ? "🏋️ Training" : null;
+        }).filter((n) => !!n);
+        const label = d.label ?? (names.length ? names.join(", ") : "Bonus");
         const fx = [signed(d.atk, "⚔"), signed(d.hp, "♥"), ...(d.traits ? describeTraits(d.traits) : [])]
           .filter(Boolean)
           .join(" · ");
@@ -249,6 +250,7 @@ export function OfferInfo({
   y = 0,
   dock,
   cap = MAX_LEVEL,
+  grown,
 }: {
   unitKey: string;
   x?: number;
@@ -257,17 +259,26 @@ export function OfferInfo({
   dock?: Dock;
   /** The match's level cap, for the Mastery line. */
   cap?: number;
+  /**
+   * The card comes at a level (a daily challenge's): show its stats and
+   * level rather than the type's printed level-1 numbers.
+   */
+  grown?: Unit;
 }) {
   const u = UNITS[unitKey];
   if (!u) return null;
+  const atk = grown?.baseAtk ?? u.atk;
+  const hp = grown?.baseMaxHp ?? u.maxHp;
+  const lv = grown && grown.merges > 0 ? <span className="stat"> Lv{levelOf(grown.merges)}</span> : null;
   if (dock) {
     return (
       <div className="unit-info unit-info--docked" style={dockedStyle(dock)} role="tooltip">
         <div className="unit-info__head">
           <strong>{kawaiiName(unitKey, u.name)}</strong>
           <span className="unit-info__stats">
-            <span className="stat stat--atk">⚔{u.atk}</span>
-            <span className="stat stat--hp">♥{u.maxHp}</span>
+            <span className="stat stat--atk">⚔{atk}</span>
+            <span className="stat stat--hp">♥{hp}</span>
+            {lv}
           </span>
         </div>
         <div className="unit-info__base">
@@ -288,8 +299,9 @@ export function OfferInfo({
       <div className="unit-info__head">
         <strong>{kawaiiName(unitKey, u.name)}</strong>
         <span className="unit-info__stats">
-          <span className="stat stat--atk">⚔{u.atk}</span>
-          <span className="stat stat--hp">♥{u.maxHp}</span>
+          <span className="stat stat--atk">⚔{atk}</span>
+          <span className="stat stat--hp">♥{hp}</span>
+          {lv}
         </span>
       </div>
       <div className="unit-info__base">{u.role}</div>

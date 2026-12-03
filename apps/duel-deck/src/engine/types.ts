@@ -177,8 +177,12 @@ export interface UnitTraits {
   lifebond?: number;
   /** A mastered Acolyte: the unit it gives to also gains this much attack. */
   lifebondAtk?: number;
-  /** Its blows can't be dodged (Full Assault). */
-  trueStrike?: boolean;
+  /**
+   * Grievous wounds: a unit its own blows damage heals this much less (percent)
+   * for the rest of the round, from Mend and lifesteal alike. Reflected blows
+   * (Thorns, Retaliate) don't wound.
+   */
+  wound?: number;
   /** The first blow each round that would kill it leaves it on 1 health instead (Sanctuary). */
   endure?: boolean;
 }
@@ -278,6 +282,8 @@ export interface HealEvent {
   /** Beacons a Mend passed through (see BuffEvent.via). */
   via?: string[];
   amp?: number;
+  /** Healing the unit's wound (Grievous wounds) took away: `amount` is what's left. */
+  cut?: number;
 }
 export interface DeathEvent {
   type: "death";

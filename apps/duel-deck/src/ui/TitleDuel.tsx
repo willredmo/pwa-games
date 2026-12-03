@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { drawCharacter } from "../board/characters";
 import { POSE_MS, prefersReducedMotion, type Pose } from "../board/anim";
+import { canvasDpr, decorScale, maxFps } from "../game/graphics";
 import { FxLayer } from "../board/fx";
 import type { Side } from "../engine/types";
 import { overlayOpen } from "./overlayOpen";
@@ -64,7 +65,8 @@ export function TitleDuel() {
       })),
     );
     const fx = new FxLayer();
-    const still = prefersReducedMotion();
+    // Low graphics draws it still too, like reduced motion.
+    const still = prefersReducedMotion() || decorScale() === 0;
 
     // A tiny scheduler on the frame clock, so nothing runs while the tab is hidden.
     const queue: { at: number; fn: (now: number) => void }[] = [];
@@ -78,7 +80,7 @@ export function TitleDuel() {
 
     let width = 0;
     const resize = () => {
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = canvasDpr();
       width = canvas.clientWidth;
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(HEIGHT * dpr);
@@ -183,7 +185,7 @@ export function TitleDuel() {
       // Short screens hide the lineup (display: none under 700px tall).
       if (overlayOpen() || canvas.clientWidth === 0) return;
       clock += Math.min(dt, MAX_STEP_MS);
-      if (clock - lastDraw < FRAME_MS - 4) return;
+      if (clock - lastDraw < Math.max(FRAME_MS, 1000 / maxFps()) - 4) return;
       lastDraw = clock;
       const now = clock;
       queue.sort((a, b) => a.at - b.at);

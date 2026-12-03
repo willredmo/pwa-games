@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { prefersReducedMotion } from "../board/anim";
+import { canvasDpr, decorScale } from "../game/graphics";
 import { overlayOpen } from "./overlayOpen";
 
 // The result screen's continuous backdrop: a slowly turning sunburst, a
@@ -55,7 +56,11 @@ export function ResultBackdrop({ won }: { won: boolean }) {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
-    const calm = prefersReducedMotion();
+    // Low graphics: one still frame (sunburst and glow, no confetti or
+    // embers), redrawn only after a resize. Medium: half the pieces.
+    const still = decorScale() === 0;
+    let drawn = false;
+    const calm = prefersReducedMotion() || still;
     const pace = calm ? 0.45 : 1;
     let w = 0;
     let h = 0;
@@ -67,7 +72,8 @@ export function ResultBackdrop({ won }: { won: boolean }) {
     let glowR = 0;
     let embers = new Map<string, HTMLCanvasElement>();
     const fit = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(canvasDpr(), 2);
+      drawn = false;
       w = window.innerWidth;
       h = window.innerHeight;
       canvas.width = Math.round(w * dpr);
@@ -112,7 +118,7 @@ export function ResultBackdrop({ won }: { won: boolean }) {
             phase: Math.random() * Math.PI * 2,
           };
     };
-    const count = Math.round((won ? 46 : 34) * (calm ? 0.5 : 1));
+    const count = Math.round((won ? 46 : 34) * (prefersReducedMotion() ? 0.5 : 1) * decorScale());
     const bits = Array.from({ length: count }, () => spawn(true));
 
     // Its own clock, at most 60 frames a second, standing still while a panel
@@ -125,7 +131,8 @@ export function ResultBackdrop({ won }: { won: boolean }) {
       raf = requestAnimationFrame(loop);
       const step = Math.min(0.05, (now - last) / 1000);
       last = now;
-      if (overlayOpen(".overlay--feedback")) return;
+      if (overlayOpen(".overlay--feedback") || (still && drawn)) return;
+      drawn = true;
       t += step;
       if (t - lastDraw < FRAME_S) return;
       const dt = Math.min(0.05, t - lastDraw);

@@ -1,0 +1,34 @@
+/* A daily challenge try's result card (ui/game/ChallengeOutcome.tsx). */
+.panel.ch-outcome { width: min(21rem, 100%); }
+.ch-outcome--won { border-color: rgba(126, 226, 160, 0.55); }
+.ch-outcome--lost { border-color: rgba(255, 133, 119, 0.45); }
+.ch-outcome h2 { margin: 0; font-size: 1.15rem; }
+.ch-outcome__tally { margin: 0.15rem 0 0.5rem; font-size: 0.78rem; color: var(--muted); }
+.ch-outcome__summary { margin: 0 0 0.4rem; font-size: 0.9rem; }
+.ch-outcome__foes { list-style: none; margin: 0 0 0.5rem; padding: 0; display: grid; gap: 0.25rem; text-align: left; }
+.ch-outcome__foe {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 8px;
+  background: rgba(255, 133, 119, 0.08);
+  font-size: 0.85rem;
+}
+.ch-outcome__name small { color: var(--muted); }
+.ch-outcome__hp { font-weight: 700; color: #7ee2a0; font-variant-numeric: tabular-nums; }
+.ch-outcome__hp small { color: var(--muted); font-weight: 400; }
+.ch-outcome__actions { display: grid; gap: 0.45rem; margin-top: 0.6rem; }
+.ch-outcome__actions .primary-btn { width: 100%; }
+.ch-outcome__more { display: flex; gap: 0.4rem; justify-content: center; flex-wrap: wrap; }
+.ch-outcome__more .ghost-btn { white-space: nowrap; padding-left: 0.7rem; padding-right: 0.7rem; }
+@media (max-width: 23.75rem) {
+  .ch-outcome__wide { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ch-outcome { animation: ch-outcome-in 260ms ease-out backwards; }
+}
+@keyframes ch-outcome-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+}

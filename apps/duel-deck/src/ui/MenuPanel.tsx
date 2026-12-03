@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { LookSelect } from "./LookSelect";
 import type { Look } from "../game/save";
 import type { RematchState } from "./Overlays";
+import { GraphicsSelect } from "./GraphicsSelect";
+import type { Graphics } from "../game/graphics";
 import {
   THIS_BUILD,
   checkForUpdate,
@@ -43,6 +45,8 @@ export interface MenuPanelProps {
   onBattleLog: (on: boolean) => void;
   look: Look;
   onLook: (look: Look) => void;
+  graphics: Graphics;
+  onGraphics: (g: Graphics) => void;
   /** This match's opponent, for display (it's chosen on the title screen). */
   difficultyLabel: string;
   /** This match's settings that differ from the defaults, or "Standard". */
@@ -54,7 +58,7 @@ export interface MenuPanelProps {
 type CheckState = "idle" | "checking" | "done";
 
 export function MenuPanel(props: MenuPanelProps) {
-  const { onClose, onCodex, onNotes, onHelp, onFeedback, onNewMatch, onPlayAgain, restart, onExit, sound, onSound, music, onMusic, look, onLook, difficultyLabel, rulesLabel, online } = props;
+  const { onClose, onCodex, onNotes, onHelp, onFeedback, onNewMatch, onPlayAgain, restart, onExit, sound, onSound, music, onMusic, look, onLook, graphics, onGraphics, difficultyLabel, rulesLabel, online } = props;
   const waiting = usePwaUpdate();
   const [latest, setLatest] = useState<DeployInfo | null>(null);
   const [check, setCheck] = useState<CheckState>("idle");
@@ -125,6 +129,7 @@ export function MenuPanel(props: MenuPanelProps) {
             </span>
           </label>
           <LookSelect look={look} onLook={onLook} />
+          <GraphicsSelect graphics={graphics} onGraphics={onGraphics} />
           {/* Battle log: hidden for now (battle view gives the board the screen),
               so its switch is too. The setting and props stay for when it returns. */}
         </div>

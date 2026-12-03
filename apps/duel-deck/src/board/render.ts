@@ -15,6 +15,7 @@ import {
 } from "./anim";
 import { drawCharacter, kawaiiOn } from "./characters";
 import { bloodOn } from "./blood";
+import { canvasDpr, glow } from "../game/graphics";
 import type { FxLayer } from "./fx";
 
 // Imperative Canvas 2D board renderer.
@@ -41,6 +42,9 @@ const COLORS = {
   shieldSpent: "rgba(127, 211, 255, 0.4)",
   hpFill: "#4ad07a",
   target: "#f0b429",
+  /** A unit that gained permanent stats since the last fight (`RenderState.gained`). */
+  gain: "#5fe08f",
+  gainFill: "rgba(28, 74, 46, 0.92)",
   merge: "#5fe08f",
   replace: "#e08a4a",
   invalid: "#e0574a",
@@ -179,6 +183,12 @@ export interface RenderState {
    * (the only one that fights) and dim the queue behind it.
    */
   battle?: boolean;
+  /**
+   * Units that gained permanent stats since the last fight began (Veteran,
+   * Fortify, a choose-a-unit upgrade), by id, with what they gained
+   * ("+1⚔ +2♥"): drawn with a green glow and a "⬆" tag until the next battle.
+   */
+  gained?: Record<string, string>;
   /** Animation clock (ms, performance.now). Drawn once per frame by App's rAF loop. */
   time?: number;
   /** Per-unit one-shot poses keyed by unit id, set by App (see board/anim.ts). */
@@ -524,7 +534,7 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
   const l = layout(canvas, board);
   if (!l) return;
 
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = canvasDpr();
   const cw = canvas.clientWidth;
   const ch = canvas.clientHeight;
   const bw = Math.round(cw * dpr);
@@ -654,7 +664,7 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
         ctx.strokeStyle = dropColor;
         if (isDrop) {
           ctx.shadowColor = dropColor;
-          ctx.shadowBlur = 6 + 10 * pulse1;
+          ctx.shadowBlur = glow(6 + 10 * pulse1);
         } else {
           ctx.setLineDash(DASH_TARGET);
           ctx.lineDashOffset = -time * 0.02;
@@ -749,7 +759,7 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
         roundRect(ctx, x, y, w, h, Math.min(w, h) * 0.16);
         ctx.fillStyle = `rgba(${col}, ${0.08 + 0.05 * breathe + 0.08 * e})`;
         ctx.shadowColor = `rgba(${col}, 0.9)`;
-        ctx.shadowBlur = 8 + 6 * breathe + 10 * e;
+        ctx.shadowBlur = glow(8 + 6 * breathe + 10 * e);
         ctx.fill();
         ctx.shadowBlur = 0;
         ctx.lineWidth = Math.max(1.5, h * 0.05);
@@ -770,7 +780,7 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
     ctx.globalAlpha = 0.18 + 0.12 * (0.5 + 0.5 * Math.sin(time / 420)) + 0.5 * e;
     ctx.lineWidth = 3 + 5 * e;
     ctx.shadowColor = energyCol;
-    ctx.shadowBlur = 8 + 18 * e;
+    ctx.shadowBlur = glow(8 + 18 * e);
     ctx.beginPath();
     ctx.moveTo(bx, midY);
     ctx.lineTo(bx + bwid, midY);
@@ -791,7 +801,7 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
       ctx.globalAlpha = 0.5 + 0.5 * e;
       ctx.fillStyle = cute ? "#ffd6ec" : "#fff";
       ctx.shadowColor = energyCol;
-      ctx.shadowBlur = 12;
+      ctx.shadowBlur = glow(12);
       if (cute) heartPath(ctx, px, midY, 3.5 + 2 * e);
       else {
         ctx.beginPath();
@@ -1140,7 +1150,21 @@ function drawUnit(
     ctx.lineWidth = Math.max(3, h * 0.08);
     ctx.strokeStyle = COLORS.target;
     ctx.shadowColor = COLORS.target;
-    ctx.shadowBlur = 8 + 14 * p;
+    ctx.shadowBlur = glow(8 + 14 * p);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  // Gained permanent stats since the last fight: a steady green glow round
+  // the slot (the tag on the stats line says what). Static, so an idle board
+  // needs no redraws for it.
+  const gain = state.gained?.[unit.id];
+  if (gain && !lifted) {
+    roundRect(ctx, x, y, slotW, h, Math.min(slotW, h) * 0.16);
+    ctx.lineWidth = Math.max(2, h * 0.06);
+    ctx.strokeStyle = COLORS.gain;
+    ctx.shadowColor = COLORS.gain;
+    ctx.shadowBlur = glow(10);
     ctx.stroke();
     ctx.shadowBlur = 0;
   }
@@ -1210,9 +1234,28 @@ function drawUnit(
       statsRight = sx + ctx.measureText(shieldLabel).width;
     }
 
+    // What it just gained, as a green pill right-aligned on the stats line
+    // (in the Squire countdown's place: it's back after the next battle).
+    if (gain) {
+      ctx.font = `800 ${Math.round(Math.max(10, h * 0.24))}px system-ui, sans-serif`;
+      const right = x + w - pad * 1.5;
+      const room = right - statsRight - h * 0.2;
+      const full = `⬆ ${gain}`;
+      const label = ctx.measureText(full).width + h * 0.24 <= room ? full : "⬆";
+      const pw = ctx.measureText(label).width + h * 0.24;
+      const ph = h * 0.34;
+      roundRect(ctx, right - pw, statY - ph / 2, pw, ph, ph / 2);
+      ctx.fillStyle = COLORS.gainFill;
+      ctx.fill();
+      ctx.fillStyle = COLORS.gain;
+      ctx.textAlign = "right";
+      ctx.fillText(label, right - h * 0.12, statY + h * 0.01);
+      ctx.textAlign = "left";
+    }
+
     // Squire countdown: merges left until knighthood, right-aligned on the
     // stats line. Shortened, then dropped, when the stats leave no room.
-    const promote = state.promoteIn?.(unit) ?? null;
+    const promote = gain ? null : (state.promoteIn?.(unit) ?? null);
     if (promote !== null && promote > 0) {
       ctx.font = `700 ${Math.round(Math.max(9, h * 0.22))}px system-ui, sans-serif`;
       const full = `⚜ ${promote} more to Knight`;

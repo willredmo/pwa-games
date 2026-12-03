@@ -2210,6 +2210,28 @@ button.menu-item:hover { border-color: #5a5180; }
   min-height: 2.2rem;
 }
 .look-select select:focus-visible { outline: 2px solid #f0b429; outline-offset: 2px; }
+.graphics-select__options { display: inline-flex; border: 1px solid #4a4370; border-radius: 8px; overflow: hidden; }
+.graphics-select__option {
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 0.3rem 0.6rem;
+  border: none;
+  background: #2a2540;
+  color: var(--muted);
+  cursor: pointer;
+}
+.graphics-select__option + .graphics-select__option { border-left: 1px solid #4a4370; }
+.graphics-select__option--on { background: #3a86d6; color: #06203a; }
+.graphics-select__option:focus-visible { outline: 2px solid #f0b429; outline-offset: -2px; }
+
+/* Medium and Low graphics: no page blur behind panels (Safari redraws it every
+   frame anything under it moves). The panels' own dim stays. */
+html[data-graphics="medium"] *,
+html[data-graphics="low"] * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
 
 /* --- Battle view: during a battle the board takes the screen ---
    The rows under it (round summary, pick label, offer cards / log, hint)

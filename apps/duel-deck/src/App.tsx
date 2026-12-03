@@ -15,6 +15,7 @@ import { afterPaint, captureScreenshot } from "./game/feedback";
 import { leaveRoom, loadSession, readSession, saveSession, type Session } from "./online/room";
 import { setKawaii } from "./game/kawaii";
 import { setBlood } from "./board/blood";
+import { setGraphics } from "./game/graphics";
 import { googleRedirectPending } from "@pwa-games/backend-client";
 import { startAccount, useAccount, useUsername } from "./online/account";
 import { AccountPanel } from "./ui/Account";
@@ -117,6 +118,11 @@ export default function App() {
     setBlood(look === "bloody");
   }, [look]);
   useEffect(() => setMusicEnabled(settings.music), [settings.music]);
+  // Graphics: set while rendering, not in an effect, because child effects run
+  // first and the title duel and result backdrop read it as they mount.
+  // Canvases read it as they draw; App.css (html[data-graphics]) drops the page blur.
+  setGraphics(settings.graphics);
+  document.documentElement.dataset.graphics = settings.graphics;
   // The menu track on every screen outside a match; a match sets its own
   // track per phase.
   useEffect(() => {
@@ -232,13 +238,13 @@ export default function App() {
           challenge={
             run.challenge && {
               ch: dailyChallenge(run.challenge.day),
-              onDone: (won) => {
-                const c = run.challenge!;
-                recordTry(c.day, won);
-                setChallengeView({ day: c.day, last: won });
+              onTry: (won) => recordTry(run.challenge!.day, won)[run.challenge!.day],
+              onExit: (last) => {
+                setChallengeView({ day: run.challenge!.day, last });
                 setRun(null);
                 setScreen("title");
               },
+              onRestart: () => startChallenge(run.challenge!.day),
             }
           }
           speed={settings.speed}
@@ -255,6 +261,8 @@ export default function App() {
           }}
           look={look}
           onLook={(look) => setSettings((s) => ({ ...s, look }))}
+          graphics={settings.graphics}
+          onGraphics={(graphics) => setSettings((s) => ({ ...s, graphics }))}
           battleLog={settings.battleLog}
           onBattleLog={(battleLog) => setSettings((s) => ({ ...s, battleLog }))}
           onExit={toTitle}
@@ -314,6 +322,8 @@ export default function App() {
           onFeedback={() => void openFeedback("title")}
           look={look}
           onLook={(look) => setSettings((s) => ({ ...s, look }))}
+          graphics={settings.graphics}
+          onGraphics={(graphics) => setSettings((s) => ({ ...s, graphics }))}
           accountLabel={
             account.status === "signed-in"
               ? account.account.verified

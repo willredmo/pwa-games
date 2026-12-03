@@ -170,6 +170,11 @@ export interface AugmentState {
   drill?: number;
   /** The side's gold and what it's bought (game/economy.ts), in a gold match. */
   econ?: Econ;
+  /**
+   * Unit types this side can't be dealt: the opponent's bans (their
+   * `econ.bans`), copied here before an offer is rolled (`offerWeight`).
+   */
+  banned?: string[];
 }
 
 /**
@@ -226,6 +231,11 @@ const power = (u: Unit) => Math.max(1, u.baseAtk) * u.baseMaxHp;
 
 export function createAugmentState(): AugmentState {
   return { active: [], momentum: 0, rally: 0, kills: 0, grants: {} };
+}
+
+/** Gold economy: train a unit, +1⚔ +2♥ for good (a grant, so it travels online on the unit). */
+export function trainUnit(state: AugmentState, unit: Unit, atk: number, hp: number): void {
+  grant(state, unit, "train", { atk, hp });
 }
 
 const has = (u: Unit, cls: string) => u.classes.includes(cls);
@@ -692,10 +702,12 @@ export const AUGMENTS: AugmentDef[] = [
     id: "tactician",
     icon: "🧭",
     name: "Tactician",
-    description: "Upgrade choices show 4 options instead of 3, and each card can be rerolled twice.",
+    description: "Each upgrade card can be rerolled three times instead of once.",
     category: "strategy",
     rarity: "gold",
-    // Retuned 2026-11-02 (telemetry take rate, one-round power, sim): taken 11%, was the 4th card alone.
+    // Retuned 2026-11-02 (taken 11% as the 4th card alone): 4 cards and two
+    // rerolls each. 2026-12-02 (the user's call): the 4th card is gone, its
+    // place taken by a third reroll per card.
   },
   {
     id: "last-light",
@@ -985,6 +997,18 @@ export const AUGMENTS: AugmentDef[] = [
     traits: (_u, i) => (i === 0 ? { lifesteal: 1 / 3 } : {}),
   },
   {
+    // A counter to healing rows (feedback 2026-10-30-c9wewgip: "a way ... to
+    // counter enemy healing"): Medic Mends and every lifesteal (Lifesteal,
+    // Bloodthirst, Bloodbond, Blood moon). Added 2026-12-02.
+    id: "grievous-wounds",
+    icon: "🥀",
+    name: "Grievous wounds",
+    description: "A unit your blows damage heals half as much for the rest of the round, from Mends and lifesteal alike.",
+    category: "combat",
+    rarity: "gold",
+    traits: () => ({ wound: 50 }),
+  },
+  {
     id: "spiked-line",
     icon: "🦔",
     name: "Spiked line",
@@ -1092,16 +1116,6 @@ export const AUGMENTS: AugmentDef[] = [
     category: "combat",
     rarity: "prismatic",
     traits: (_u, i) => (i === 0 ? { endure: true, damageReduction: 1 } : {}),
-  },
-  {
-    id: "hawk-eye",
-    icon: "👁️",
-    name: "Hawk eye",
-    description: "All your units gain +2 attack, and their blows can't be dodged.",
-    category: "global",
-    rarity: "prismatic",
-    effect: () => ({ atk: 2 }),
-    traits: () => ({ trueStrike: true }),
   },
   {
     id: "blood-moon",

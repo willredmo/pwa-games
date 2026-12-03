@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { LookSelect } from "./LookSelect";
+import { GraphicsSelect } from "./GraphicsSelect";
+import type { Graphics } from "../game/graphics";
 import type { Look } from "../game/save";
 import { DIFFICULTIES, LEVEL_CAP_OPTIONS, START_HP_MAX, START_HP_MIN, START_HP_OPTIONS, clampStartHp, type Difficulty, type MatchRules } from "../game/match";
 import type { SavedMatch } from "../game/save";
@@ -61,6 +63,8 @@ export interface TitleProps {
   /** How battles look: cosmetic, so it sits under the match settings rather than in them. */
   look: Look;
   onLook: (look: Look) => void;
+  graphics: Graphics;
+  onGraphics: (g: Graphics) => void;
   /** The account chip: "Guest · Sign in", the player's name, or "Confirm email". */
   accountLabel: string;
   /** An email account waiting for its link: the chip asks for attention. */
@@ -221,6 +225,7 @@ export function Title(props: TitleProps) {
             </p>
             <MatchSettings rules={props.rules} onRules={props.onRules} />
             <LookSelect look={props.look} onLook={props.onLook} />
+            <GraphicsSelect graphics={props.graphics} onGraphics={props.onGraphics} />
             {setup === "cpu" && saved && <p className="title__warn sheet__warn">Ends the match in progress.</p>}
             <button
               className="primary-btn primary-btn--wide sheet__done"
@@ -259,7 +264,7 @@ const TOGGLES: { key: "easy" | "synergies" | "upgrades" | "economy"; label: stri
   { key: "easy", label: "Easy mode", hint: "Undo also takes back rerolls" },
   { key: "synergies", label: "Class bonuses", hint: "Full-row bonuses for one class" },
   { key: "upgrades", label: "Upgrades", hint: `A pick every 3 rounds` },
-  { key: "economy", label: "Gold economy", hint: "New: earn gold, buy cards, slots and income" },
+  { key: "economy", label: "Gold economy", hint: "Earn gold: buy cards, slots, income, upgrades, training, bans and heals" },
 ];
 
 /**

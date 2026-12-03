@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { MAX_LEVEL, STARTER, STARTER_UNITS, levelOf, rewardInfo, rewardsAt, type Reward } from "../game/progression";
-import { UNITS } from "../engine/units";
+import { MAX_LEVEL, STARTER, levelOf, rewardInfo, rewardsAt, type Reward } from "../game/progression";
 import { sfx } from "../game/sound";
 import { prefersReducedMotion } from "../board/anim";
-import { UnitPortrait } from "./UnitPortrait";
 import { claimTo, useProgress, type XpAward } from "../online/progress";
 
 // The progression track: levels 1 to MAX_LEVEL, each unlocking one upgrade,
@@ -111,7 +109,7 @@ export function RewardChip({ reward }: { reward: Reward }) {
   );
 }
 
-const KIND_LABEL = { upgrade: "Upgrade", unit: "New unit", style: "Battle style" } as const;
+const KIND_LABEL = { upgrade: "Upgrade", style: "Battle style" } as const;
 
 /** A reward on the track: what it is and what it does. */
 function RewardCard({ reward }: { reward: Reward }) {
@@ -120,7 +118,7 @@ function RewardCard({ reward }: { reward: Reward }) {
   return (
     <span className={`reward reward--${r.tone}`}>
       <span className="reward__icon" aria-hidden="true">
-        {reward.kind === "unit" ? <UnitPortrait unitKey={reward.id} side="player" size={26} /> : r.icon}
+        {r.icon}
       </span>
       <span className="reward__text">
         <span className="reward__name">
@@ -219,7 +217,6 @@ const SPARK_MS = 900;
 const TONE: Record<string, string> = {
   gold: "#e2b24a",
   prismatic: "#c99bff",
-  unit: "#8fbfff",
   style: "#ff9cc7",
   silver: "#d6dbe6",
 };
@@ -306,7 +303,7 @@ export function ClaimReveal({ rewards, onDone }: { rewards: Reward[]; onDone: ()
         <ClaimBurst tone={r.tone} />
         <span className="claim-card__label">Unlocked!</span>
         <span className="claim-card__icon" aria-hidden="true">
-          {reward.kind === "unit" ? <UnitPortrait unitKey={reward.id} side="player" size={84} pose="dance" /> : r.icon}
+          {r.icon}
         </span>
         <strong className="claim-card__name">{r.name}</strong>
         <span className="claim-card__kind">{reward.kind === "upgrade" ? `${r.tone} upgrade` : KIND_LABEL[reward.kind]}</span>
@@ -431,7 +428,7 @@ export function ProgressPanel({ onClose, onSignIn }: { onClose: () => void; onSi
             <span className="progress-level__num">1</span>
             <span className="progress-level__rewards">
               <span className="progress-level__starter">
-                {STARTER_UNITS.map((k) => UNITS[k].name).join(", ")} and {STARTER.length} starting upgrades
+                Every unit and {STARTER.length} starting upgrades
               </span>
             </span>
           </li>

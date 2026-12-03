@@ -25,6 +25,17 @@ export const PATCH_NOTES: Release[] = [
     notes: [],
   },
   {
+    version: "1.14.0",
+    date: "Dec 2, 2026",
+    notes: [
+      "🥀 New gold upgrade, Grievous wounds: a unit your blows damage heals half as much for the rest of the round, from Medics' Mends and lifesteal alike. It takes Hawk eye's place at level 32.",
+      "👁️ Hawk eye is gone: making every blow land switched Skirmishers off entirely. Its level-32 unlock is now Grievous wounds.",
+      "🪙 More to buy in a gold match: 🏋️ Train a unit (tap it: +1⚔ +2♥ for good, 4🪙), ⬆ an extra upgrade once a round (12🪙), 🚫 Ban a unit type from your opponent's offers (8🪙, up to 2 a match) and ♥ Heal your health (3🪙, up to twice a round). The CPU uses them too.",
+      "🧭 Tactician no longer shows a 4th upgrade card: instead each card can be rerolled three times (was twice).",
+      "⚙️ New Graphics setting (High, Medium, Low) in ☰ and the match settings. Medium and Low draw fewer effects at a lower resolution, for phones that stutter or get hot.",
+    ],
+  },
+  {
     version: "1.13.0",
     date: "Nov 30, 2026",
     notes: [

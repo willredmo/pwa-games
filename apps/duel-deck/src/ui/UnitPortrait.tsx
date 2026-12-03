@@ -3,6 +3,7 @@ import type { Side } from "../engine/types";
 import { drawCharacter } from "../board/characters";
 import { prefersReducedMotion, type Pose } from "../board/anim";
 import { overlayOpen } from "./overlayOpen";
+import { maxFps } from "../game/graphics";
 
 // Small idle-animated character, for offer cards and the drag ghost.
 
@@ -53,7 +54,7 @@ function tick(now: number) {
   for (const p of live.values()) {
     if (!p.seen || (covered && !p.inOverlay)) continue;
     // A little under the interval, so a 60 Hz screen doesn't skip every other frame.
-    if (now - p.last < p.interval - 4) continue;
+    if (now - p.last < Math.max(p.interval, 1000 / maxFps()) - 4) continue;
     p.last = now;
     p.draw(now);
   }

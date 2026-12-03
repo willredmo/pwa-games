@@ -22,7 +22,7 @@ import type { Side, Unit } from "../src/engine/types";
 import { ENEMY, LEVEL_CAP_OPTIONS, PLAYER, chargeNewUpgrades, newBoard, refreshForRound } from "../src/game/match";
 import { OFFERED_AUGMENTS as AUGMENTS, aiTarget, applyTarget, createAugmentState, takeAugment, type AugmentState } from "../src/game/augments";
 import { settleRound } from "../src/game/roundEnd";
-import { ECON, earnRound, econOf } from "../src/game/economy";
+import { ECON, buyHeal, earnRound, econOf } from "../src/game/economy";
 import { packCommit, unpackCommit, type Commit } from "../src/online/room";
 
 const MATCHES = Number(process.argv[2]) || 200;
@@ -47,6 +47,8 @@ function assemble(mine: Unit[], myAug: AugmentState, theirs: Commit, view: View,
   // As in Game's resolveOnline: an upgrade with a pool cost (Bloodpact) is
   // charged here when the opponent's commit first shows it.
   chargeNewUpgrades(board, ENEMY, view.theirUpgrades, aug.active);
+  // As in Game's resolveOnline: a gold match adopts the sender's own pool.
+  if (aug.econ?.pool !== undefined) board.hp.enemy = aug.econ.pool;
   view.theirUpgrades = [...aug.active];
   refreshForRound(board, myAug, aug);
   return board;
@@ -101,8 +103,10 @@ for (let m = 0; m < MATCHES; m++) {
   // paid for) travels on the augment state and must arrive intact.
   const economy = m % 2 === 1;
   const rowFor = (aug: AugmentState) => (economy ? econOf(aug).slots : 5);
-  const spend = (aug: AugmentState) => {
+  const spend = (aug: AugmentState, view: View) => {
     const e = econOf(aug);
+    // Heals change a pool both devices track: the gain must arrive with the commit.
+    if (Math.random() < 0.4) view.mine += buyHeal(e, view.mine, 200);
     if (e.slots < ECON.maxSlots && e.gold >= ECON.slot && Math.random() < 0.3) {
       e.gold -= ECON.slot;
       e.slots++;
@@ -115,8 +119,8 @@ for (let m = 0; m < MATCHES; m++) {
     if (economy) {
       earnRound(aAug);
       earnRound(bAug);
-      spend(aAug);
-      spend(bAug);
+      spend(aAug, viewA);
+      spend(bAug, viewB);
     }
     for (let i = 0; i < 2; i++) {
       if (aRow.length < rowFor(aAug)) aRow.push(grown(pick(KEYS), cap));
@@ -136,6 +140,10 @@ for (let m = 0; m < MATCHES; m++) {
       bRow = land(bAug, ib, bRow, cap);
     }
 
+    if (economy) {
+      econOf(aAug).pool = viewA.mine;
+      econOf(bAug).pool = viewB.mine;
+    }
     const aCommit = wire(packCommit(round, [aRow.map((u) => ({ ...u }))], aAug));
     const bCommit = wire(packCommit(round, [bRow.map((u) => ({ ...u }))], bAug));
     const aBoard = assemble(aRow.map((u) => ({ ...u })), aAug, bCommit, viewA, cap, economy);

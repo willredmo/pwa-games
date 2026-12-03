@@ -16,8 +16,8 @@ import {
   writeLane,
 } from "../engine/board";
 import { resolveRound } from "../engine/combat";
-import { ARCHETYPES, SYNERGIES, UNITS, isMastered, levelOf, synergyOf } from "../engine/units";
-import type { Archetype, Board, RoundResult, Unit } from "../engine/types";
+import { ARCHETYPES, OFFER_KEYS, SYNERGIES, UNITS, isMastered, levelOf, synergyOf } from "../engine/units";
+import type { Archetype, Board, RoundResult, Side, Unit } from "../engine/types";
 import {
   AUGMENT_EVERY,
   augmentOfferCount,
@@ -32,6 +32,7 @@ import {
   rowMaxed,
   type AiTrace,
   aiEconomyCommit,
+  syncBans,
   type Difficulty,
   isAugmentRound,
   knightAt,
@@ -58,6 +59,7 @@ import {
   rerollAugment,
   rollRarity,
   takeAugment,
+  trainUnit,
   transferGrant,
   type AugmentDef,
   type AugmentState,
@@ -67,7 +69,7 @@ import { growthSince, permanentStats, settleRound, type Growth } from "../game/r
 /** Badge glyph for an augment id — "✦" if an id ever outlives its definition. */
 const auraIcon = (id: string) =>
   getAugment(id)?.icon ??
-  (id === "herald" ? "📯" : id === "warden" ? "🔰" : id === "acolyte" ? "💞" : id === "drill" ? "🎯" : id.startsWith("syn-") ? (SYNERGIES[id.slice(4) as Archetype]?.icon ?? "✦") : "✦");
+  (id === "herald" ? "📯" : id === "warden" ? "🔰" : id === "acolyte" ? "💞" : id === "drill" ? "🎯" : id === "train" ? "🏋️" : id.startsWith("syn-") ? (SYNERGIES[id.slice(4) as Archetype]?.icon ?? "✦") : "✦");
 import { cellCenter, pixelToCell, unitCenter, type Cell } from "../board/render";
 import { POSE_MS, prefersReducedMotion, type Pose, type PoseState } from "../board/anim";
 import { FxLayer, type FxKind } from "../board/fx";
@@ -76,6 +78,7 @@ import { HpBar } from "./HpBar";
 import { EmoteBar } from "./EmoteBar";
 import { Tutorial } from "./Tutorial";
 import { HP_BAR_BLAST_MS, HpBarBlast } from "./HpBarBlast";
+import { decorScale, type Graphics } from "../game/graphics";
 import { RoundBanner, type BannerTone } from "./RoundBanner";
 import { PatchNotes } from "./PatchNotes";
 import { UnitPortrait } from "./UnitPortrait";
@@ -84,8 +87,8 @@ import {
   AugmentPanel,
   AugmentsView,
   ConfirmPanel,
-  GrowthCard,
   GrowthPanel,
+  BanPanel,
   HelpPanel,
   RoundStatsPanel,
   ResultPanel,
@@ -100,9 +103,10 @@ import { askRematch, matchOf, packCommit, sendCommit, unpackCommit, type Commit,
 import { UpdatePrompt } from "./UpdatePrompt";
 import { displayName, isKawaii, kawaiiName, uwu, uwuWords } from "../game/kawaii";
 import { MenuPanel } from "./MenuPanel";
-import { awardMatch, unlockedUnits, unlockedUpgrades, type XpAward } from "../online/progress";
-import { challengeRound, grownUnit, type Challenge } from "../game/challenge";
-import { ECON, affordable, cardPrice, earnRound, earnings, econOf, incomeCost, sellValue, type Econ } from "../game/economy";
+import { awardMatch, unlockedUpgrades, type XpAward } from "../online/progress";
+import { challengeRound, grownUnit, type Challenge, type ChallengeResult } from "../game/challenge";
+import { ChallengeOutcome, type ChOutcome } from "./game/ChallengeOutcome";
+import { ECON, affordable, buyHeal, canBan, canBuyUpgrade, canHeal, cardPrice, earnRound, earnings, econOf, healAmount, incomeCost, sellValue, type Econ } from "../game/economy";
 import { SidePanels } from "./SidePanels";
 import {
   dropAction,
@@ -126,11 +130,6 @@ import { useTimeouts } from "./game/useTimeouts";
 import { RESULT_MS, buildFrames, statText, type Frame } from "./game/frames";
 import { playBattle, type FeedPart, type FeedTone, type FxExtra, type PlaybackStage, type PlaybackTimers } from "./game/playback";
 
-/** How long the units-upgraded card stays up: reading time, so not scaled by battle speed. */
-const GROWTH_MS = 2400;
-/** More for each further unit that grew, up to `GROWTH_MAX_MS`. */
-const GROWTH_PER_ROW_MS = 500;
-const GROWTH_MAX_MS = 4000;
 /** Matches the phone breakpoint in App.css. */
 const COMPACT_QUERY = "(max-width: 44.99rem)";
 const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: "Easy", normal: "Normal", hard: "Hard" };
@@ -218,6 +217,8 @@ export interface GameProps {
   onMusic: (on: boolean) => void;
   look: Look;
   onLook: (look: Look) => void;
+  graphics: Graphics;
+  onGraphics: (g: Graphics) => void;
   battleLog: boolean;
   onBattleLog: (on: boolean) => void;
   /** Back to the title screen (New match, or leaving a finished one). */
@@ -245,12 +246,24 @@ export interface GameProps {
    * placed; you take the day's upgrades (`pickUpgrades` choices from its
    * cards, no rerolls), then place the day's units (the offer, at their
    * levels; up to `slots` picks, no merging a card in, no rerolls or freezing)
-   * and Battle. Reports the result. Never saved, logged or awarded XP.
+   * and Battle. Never saved, logged or awarded XP.
+   *
+   * A try ends on the board, not the calendar: a result card says how close
+   * it was, and Try again keeps the row and upgrades (2026-11-12 review: a
+   * retry used to start from nothing, 17 taps each time).
    */
-  challenge?: { ch: Challenge; onDone: (won: boolean) => void };
+  challenge?: {
+    ch: Challenge;
+    /** A try was played: record it, and return the day's record. */
+    onTry: (won: boolean) => ChallengeResult;
+    /** Back to the calendar, with the last try's result if there was one. */
+    onExit: (last?: boolean) => void;
+    /** The day again from an empty row. */
+    onRestart: () => void;
+  };
 }
 
-export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, sound, onSound, music, onMusic, look, onLook, battleLog, onBattleLog, onExit, online, tutorial, rules: startRules, onRematch, onPlayAgain, onFeedback, onProgress, challenge }: GameProps) {
+export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, sound, onSound, music, onMusic, look, onLook, graphics, onGraphics, battleLog, onBattleLog, onExit, online, tutorial, rules: startRules, onRematch, onPlayAgain, onFeedback, onProgress, challenge }: GameProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   /** The match being resumed, if any; resuming always lands in the pick phase. */
@@ -274,7 +287,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         ? challenge.ch.units.map((u) => u.key)
         : tutorial
           ? TUTORIAL_OFFERS[1].slice()
-          : rollOffer(OFFER_COUNT, saved?.player, unlockedUnits())),
+          : rollOffer(OFFER_COUNT, saved?.player)),
   );
   // In a gold match, "picks" are the cards this round's gold can still buy.
   const [picksLeft, setPicksLeft] = useState(
@@ -344,12 +357,6 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   /** The win's slow-motion HP-bar explosion is playing (and the bar stays gone). */
   const [barBlast, setBarBlast] = useState(false);
   const [phase, setPhase] = useState<Phase>(saved?.augmentPending ? "augment" : "pick");
-  /**
-   * Permanent gains your units just got at pick time (a choose-a-unit
-   * upgrade, Last stand), shown on a card over the board that goes by itself
-   * (`showGrowth`).
-   */
-  const [growth, setGrowth] = useState<{ list: Growth[]; nonce: number } | null>(null);
   /**
    * Everything gained since the last fight began (Veteran and Fortify from it,
    * pick-time gains after it), behind the ⬆ Gains button. A round's gains
@@ -434,7 +441,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
    */
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null);
   /** Offer card under the pointer, for its unit's ability card. */
-  const [offerInfo, setOfferInfo] = useState<{ key: string; x: number; y: number } | null>(null);
+  const [offerInfo, setOfferInfo] = useState<{ key: string; index: number; x: number; y: number } | null>(null);
   /** Unit under the pointer while nothing is in hand, for the stat breakdown. */
   const [info, setInfo] = useState<{ unit: Unit; x: number; y: number } | null>(null);
   const [dropCell, setDropCell] = useState<Cell | null>(null);
@@ -447,7 +454,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
    * its numbers through merges and battle rather than freezing a snapshot.
    */
   const [pinned, setPinned] = useState<
-    { kind: "unit"; id: string; x: number; y: number } | { kind: "offer"; key: string; x: number; y: number } | null
+    { kind: "unit"; id: string; x: number; y: number } | { kind: "offer"; key: string; index: number; x: number; y: number } | null
   >(null);
   /**
    * Battle feed: a running account of the round, shown where the offer cards
@@ -551,12 +558,6 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     }
   };
 
-  /** How long the units-upgraded card stays up for these gains. */
-  const growthHold = (list: Growth[]) =>
-    Math.min(GROWTH_MAX_MS, GROWTH_MS + (new Set(list.map((g) => g.unit)).size - 1) * GROWTH_PER_ROW_MS);
-
-  const growthTimer = useRef(0);
-  useEffect(() => () => window.clearTimeout(growthTimer.current), []);
   /** One-off delays (a sound after a blow, a staggered burst), cleared if the match is left. */
   const timeout = useTimeouts();
   /** Each permanent gain flashes on its unit. */
@@ -569,14 +570,13 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     }
   };
 
-  /** Pick-time gains: they flash, and the card lists them, then goes by itself (nothing to tap). */
+  /**
+   * Pick-time gains: they flash, and the units keep a green "⬆" tag and glow
+   * (`gainedTags`) until the next battle. No card: the user found one too much.
+   */
   const showGrowth = (b: Board, list: Growth[]) => {
     flashGrowth(b, list);
-    const hold = growthHold(list);
-    setGrowth((cur) => ({ list, nonce: (cur?.nonce ?? 0) + 1 }));
     setGains((cur) => [...cur, ...list]);
-    window.clearTimeout(growthTimer.current);
-    growthTimer.current = window.setTimeout(() => setGrowth(null), hold);
   };
 
   /**
@@ -699,6 +699,17 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   // Battle view: set while rendering, so effects placed this tick (`cellCenter`)
   // use the same layout the board will be drawn with.
   setBattleView(phase === "battle");
+  // Each unit's permanent gains since the last fight began, summed, as its tag on the board.
+  const gainedTags = useMemo(() => {
+    const sum = new Map<string, { atk: number; hp: number; levels: number }>();
+    for (const g of gains) {
+      const t = sum.get(g.unit) ?? { atk: 0, hp: 0, levels: 0 };
+      sum.set(g.unit, { atk: t.atk + g.atk, hp: t.hp + g.hp, levels: t.levels + (g.levels ?? 0) });
+    }
+    const out: Record<string, string> = {};
+    for (const [id, t] of sum) out[id] = [t.levels ? `+${t.levels} Lv` : "", statText(t.atk, t.hp)].filter(Boolean).join(" ");
+    return out;
+  }, [gains]);
   viewRef.current = {
     board,
     validTargets,
@@ -717,6 +728,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     classIcon: (u: Unit) => ARCHETYPES[UNITS[u.key]?.archetype]?.icon,
     promoteIn: squireToGo,
     battle: phase === "battle",
+    gained: phase === "pick" || phase === "augment" ? gainedTags : undefined,
   };
 
   useBoardLoop(canvasRef, viewRef, posesRef, fxRef);
@@ -732,6 +744,12 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   // Opening (or resumed) round announcement. The opponent is already chosen on
   // the title screen, so this fires for a fresh match too.
   useEffect(() => {
+    // A challenge is one round, so "Round 1" says nothing: name the day instead.
+    if (challenge) {
+      const level = challenge.ch.difficulty;
+      showBanner("Daily challenge", "neutral", `${level[0].toUpperCase()}${level.slice(1)} · beat the enemy row`);
+      return;
+    }
     const changed = rulesSummary(rules);
     showBanner(`Round ${round}`, "neutral", changed.length > 0 ? changed.join(" · ") : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -762,10 +780,12 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         earnRound(playerAug.current);
         earnRound(enemyAug.current);
       }
+      // The opponent's bans (gold economy) come out of this round's offer.
+      syncBans(playerAug.current, enemyAug.current);
       // Frozen cards keep their slot; the rest are dealt fresh.
       const keep = frozenRef.current;
       const prevOffer = offerRef.current;
-      const dealt = tutorial && TUTORIAL_OFFERS[roundNum] ? TUTORIAL_OFFERS[roundNum].slice() : rollOffer(OFFER_COUNT, playerAug.current, unlockedUnits());
+      const dealt = tutorial && TUTORIAL_OFFERS[roundNum] ? TUTORIAL_OFFERS[roundNum].slice() : rollOffer(OFFER_COUNT, playerAug.current);
       const nextOffer = dealt.map((k, i) => (keep.includes(i) && prevOffer[i] ? prevOffer[i] : k));
       // Fallen units respawn with the same ids, so a held `dying` pose (its last
       // frame is fully faded) would leave them invisible. Replay their entrance.
@@ -841,12 +861,55 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   /** The last round's unit-by-unit breakdown is open. */
   const [showRoundStats, setShowRoundStats] = useState(false);
 
+  /** A challenge try's result card, over the restored row. */
+  const [chOutcome, setChOutcome] = useState<ChOutcome | null>(null);
+  /** The last try's result, for the calendar. */
+  const chLast = useRef<boolean | undefined>(undefined);
+  /** The challenge fight has been settled (by playback's end or Skip), so it's recorded once. */
+  const chSettled = useRef(true);
+  /**
+   * A challenge try is over: record it, put the row back as it was committed
+   * (upgrades and all, so a retry changes only what the player changes), and
+   * show the result card.
+   */
+  const settleChallenge = (res: RoundResult) => {
+    const ch = challengeRef.current;
+    if (!ch || chSettled.current) return;
+    chSettled.current = true;
+    const won = res.roundWinner === PLAYER;
+    chLast.current = won;
+    const record = ch.onTry(won);
+    const standing = (side: Side) => sideUnits(res.board, side).filter((u) => u.hp > 0);
+    posesRef.current = {};
+    fxRef.current?.clear();
+    setBoard(refreshed(committedRef.current ?? res.board));
+    setResult(null);
+    setSelected(null);
+    setPhase("pick");
+    setChOutcome({
+      won,
+      draw: !res.roundWinner,
+      foes: standing(ENEMY).map((u) => ({ id: u.id, key: u.key, name: u.name, hp: u.hp, maxHp: u.maxHp, merges: u.merges })),
+      mine: standing(PLAYER).length,
+      record,
+    });
+  };
+  const settleChallengeRef = useRef(settleChallenge);
+  settleChallengeRef.current = settleChallenge;
+  /** Skip: straight to the result card (the fight is already decided). */
+  const skipChallengeFight = () => {
+    if (!result || replayFrom.current) return;
+    sfx(result.roundWinner === PLAYER ? "victory" : "defeat");
+    settleChallenge(result);
+  };
+
   /** Start playback of a fully-assembled round (both rows final, stats applied). */
   const playRound = useCallback((committed: Board) => {
     // resolveRound clones its input, so `committed` keeps the full roster.
     const res = resolveRound(committed);
     lastFight.current = { committed, result: res, round: roundRef.current };
     committedRef.current = committed;
+    chSettled.current = false;
     setBoard(committed);
     setResult(res);
     setFrames(buildFrames(committed, res.ticks, res.opening));
@@ -868,6 +931,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         writeLane(committed, ENEMY, lane, lanes[lane]);
       }
       chargeNewUpgrades(committed, ENEMY, enemyAug.current.active, aug.active);
+      // Gold economy: their pool as it stood at their Battle, heals and costs included.
+      if (aug.econ?.pool !== undefined) committed.hp.enemy = aug.econ.pool;
       enemyAug.current = aug;
       refreshForRound(committed, playerAug.current, enemyAug.current);
       playRound(committed);
@@ -885,6 +950,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         // opponent's arrives, so there is nothing to show but the wait.
         const mine = cloneBoard(current);
         pendingCommit.current = mine;
+        if (rules.economy) econOf(playerAug.current).pool = mine.hp.player;
         void sendCommit(
           online,
           packCommit(
@@ -912,7 +978,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       };
       const gold = committed.rules?.economy === true;
       const aiPicked = gold
-        ? aiEconomyCommit(committed, ENEMY, enemyAug.current, roundRef.current, aiOpts)
+        ? (syncBans(playerAug.current, enemyAug.current),
+          aiEconomyCommit(committed, ENEMY, enemyAug.current, roundRef.current, aiOpts, rules.upgrades ? rarityFor(roundRef.current) : undefined))
         : aiCommit(committed, ENEMY, enemyAug.current, aiOpts);
       aiPicks.current = aiPicked;
       enemyAug.current.drill = gold ? 0 : drillFor(committed, ENEMY, PICK_COUNT - aiPicked.length);
@@ -1426,7 +1493,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     }
     // Easy mode: the reroll goes on the undo stack like any other action.
     if (rules.easy) pushUndo();
-    const fresh = rollOffer(OFFER_COUNT, playerAug.current, unlockedUnits());
+    syncBans(playerAug.current, enemyAug.current);
+    const fresh = rollOffer(OFFER_COUNT, playerAug.current);
     setOffer(offer.map((k, i) => (frozen.includes(i) ? k : fresh[i])));
     setUsedOffers([]);
     if (!paid) setUnitRerolls(unitRerolls - 1);
@@ -1465,6 +1533,77 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     setSelected(null);
     setPicksLeft(affordable(e));
     setEconTick((n) => n + 1);
+  };
+
+  /** Gold: train a placed unit, +1⚔ +2♥ for good. Undoable. */
+  const trainPlaced = (g: UnitGrab) => {
+    const e = econOf(playerAug.current);
+    const unit = sideUnits(board, PLAYER).find((u) => u.id === g.unitId);
+    if (phase !== "pick" || !unit || e.gold < ECON.train) return;
+    pushUndo();
+    e.gold -= ECON.train;
+    const next = cloneBoard(board);
+    const target = sideUnits(next, PLAYER).find((u) => u.id === unit.id)!;
+    trainUnit(playerAug.current, target, ECON.trainAtk, ECON.trainHp);
+    refreshForRound(next, playerAug.current, enemyAug.current);
+    sfx("upgrade");
+    setBoard(next);
+    setPicksLeft(affordable(e));
+    setEconTick((n) => n + 1);
+  };
+
+  /** Gold: heal the HP pool. Undoable (the board carries the pool). */
+  const healPool = () => {
+    const e = econOf(playerAug.current);
+    if (phase !== "pick") return;
+    const before = { ...e };
+    const gain = buyHeal(e, board.hp.player, startHpOf(board));
+    if (!gain) return;
+    // pushUndo snapshots the purse as it is now, so put it back for the snapshot.
+    const after = { ...e };
+    Object.assign(e, before);
+    pushUndo();
+    Object.assign(e, after);
+    const next = cloneBoard(board);
+    next.hp.player += gain;
+    sfx("upgrade");
+    setBoard(next);
+    setPicksLeft(affordable(e));
+    setEconTick((n) => n + 1);
+  };
+
+  /** Gold: ban a unit type from the opponent's offers. Undoable until Battle. */
+  const [banOpen, setBanOpen] = useState(false);
+  const banType = (key: string) => {
+    const e = econOf(playerAug.current);
+    setBanOpen(false);
+    if (phase !== "pick" || !canBan(e) || e.bans?.includes(key)) return;
+    pushUndo();
+    e.gold -= ECON.ban;
+    e.bans = [...(e.bans ?? []), key];
+    sfx("upgrade");
+    setPicksLeft(affordable(e));
+    setEconTick((n) => n + 1);
+  };
+
+  /**
+   * Gold: an extra upgrade choice, once a round. Paid when a card is taken
+   * (`onPickAugment`), so backing out or reloading costs nothing; not undoable
+   * once taken, like any upgrade.
+   */
+  const boughtUpgrade = useRef(false);
+  const buyUpgrade = () => {
+    const e = econOf(playerAug.current);
+    if (phase !== "pick" || !rules.upgrades || !canBuyUpgrade(e, round)) return;
+    const augs = offerAugments(playerAug.current, augmentOfferCount(playerAug.current), rarityFor(round), { board, side: PLAYER, allowed: unlockedUpgrades() });
+    if (augs.length === 0) return;
+    boughtUpgrade.current = true;
+    setAugOffers(augs);
+    setAugRerolls(augs.map(() => augmentRerollsFor(playerAug.current)));
+    augSeen.current = augs.map((a) => a.id);
+    roundLog.current.augRr = 0;
+    setSelected(null);
+    setPhase("augment");
   };
 
   /** Freeze or unfreeze an untaken offer card. Saved at once, so a reload keeps it. */
@@ -1519,6 +1658,16 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       } else setPhase("pick");
       return;
     }
+    const bought = boughtUpgrade.current;
+    boughtUpgrade.current = false;
+    const rerollsBefore = unitRerollsFor(playerAug.current);
+    if (bought) {
+      const e = econOf(playerAug.current);
+      e.gold -= ECON.upgrade;
+      e.upgradeAt = round;
+      // The undo stack would put back a purse from before the purchase.
+      setHistory([]);
+    }
     const units = sideUnits(board, PLAYER);
     const before = permanentStats(units, playerAug.current);
     // Hard chooses against your upgrades as they were: the two choices are simultaneous.
@@ -1535,7 +1684,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     // at the same time on their own device; their pick reaches us with their
     // commit, so there's nothing to do here but take ours.
     const enemyHad = enemyAug.current.active.length;
-    if (!online) aiTakeAugment(next, ENEMY, enemyAug.current, rarityFor(round), difficultyRef.current, playerHad, aiTrace.current);
+    // A bought upgrade is this side's alone: the CPU buys its own with gold.
+    if (!online && !bought) aiTakeAugment(next, ENEMY, enemyAug.current, rarityFor(round), difficultyRef.current, playerHad, aiTrace.current);
     matchLog.augment(round, {
       o: augOffers.map((a) => a.id),
       t: id,
@@ -1548,8 +1698,13 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     save({ board: next, round, offer, player: playerAug.current, enemy: enemyAug.current, difficulty: difficultyRef.current, stats: statsRef.current, frozen });
     setBoard(next);
     setPeeking(false);
-    // Scout taken just now applies to this round's picks.
-    setUnitRerolls(unitRerollsFor(playerAug.current));
+    // Scout taken just now applies to this round's picks; a bought upgrade
+    // mid-picks only adds what it gives, keeping rerolls already spent.
+    if (bought) {
+      setUnitRerolls((n) => n + unitRerollsFor(playerAug.current) - rerollsBefore);
+      setPicksLeft(affordable(econOf(playerAug.current)));
+      setEconTick((n) => n + 1);
+    } else setUnitRerolls(unitRerollsFor(playerAug.current));
     setPhase("pick");
   };
 
@@ -1577,13 +1732,12 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         t.after(() => endReplayRef.current(), scaled(RESULT_MS));
         return;
       }
-      // A daily challenge is one round: say how it went, then hand back.
+      // A daily challenge is one round: say how it went, then the result card.
       if (challengeRef.current) {
         const won = result.roundWinner === PLAYER;
         showBanner(won ? "Challenge complete!" : result.roundWinner ? "Defeated" : "Both rows fall", won ? "win" : "lose");
         sfx(won ? "victory" : "defeat");
-        const done = challengeRef.current.onDone;
-        t.after(() => done(won), scaled(RESULT_MS) + 400);
+        t.after(() => settleChallengeRef.current(result), scaled(RESULT_MS));
         return;
       }
       // Momentum, rally, Veteran etc. — before the respawn snapshot is used.
@@ -1665,7 +1819,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       // blows up the enemy's HP bar, in slow motion. Neither follows the battle
       // speed: they happen once, at the very end.
       const boom = result.matchWinner === ENEMY;
-      const blast = result.matchWinner === PLAYER;
+      // Low graphics has no blast, so no wait for one either.
+      const blast = result.matchWinner === PLAYER && decorScale() > 0;
       if (blast) timeout(() => setBarBlast(true), BAR_BLAST_DELAY_MS);
       if (boom) t.later(EXPLOSION_DELAY_MS, () => explodeRow(committed));
       // Let the result banner land before the next round deals.
@@ -1736,13 +1891,16 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
 
   /** The player's purse, in a gold match, and the unit a Sell button would sell. */
   const purse = rules.economy ? econOf(playerAug.current) : null;
+  /** The tapped unit, in a gold match: Train, and Sell unless it's the last one. */
   const sellable = (() => {
     if (!purse || selected?.kind !== "unit") return null;
     const unit = sideUnits(board, PLAYER).find((u) => u.id === selected.unitId);
-    return unit && sideUnits(board, PLAYER).length > 1 ? { grab: selected, name: unit.name, merges: unit.merges } : null;
+    return unit ? { grab: selected, name: unit.name, merges: unit.merges, canSell: sideUnits(board, PLAYER).length > 1 } : null;
   })();
   /** A challenge plays units first: its upgrades are taken before Battle. */
   const chUpgradesDue = !!challenge && playerAug.current.active.length < challenge.ch.pickUpgrades;
+  /** A challenge's fight can be skipped: one round, and every retry would play it again. */
+  const chSkip = !!challenge && phase === "battle" && !replaying && !!result;
 
   /** Gains grouped by unit, in row order, for the units-upgraded step. */
   const growthRows = (list: Growth[]) =>
@@ -1838,7 +1996,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         )}
       </header>
 
-      <HpBar side={ENEMY} label="Enemy" hp={Math.max(0, board.hp.enemy)} max={startHpOf(board)} blown={barBlast} />
+      {/* A challenge is one round: the health pools never move, so they're hidden. */}
+      {!challenge && <HpBar side={ENEMY} label="Enemy" hp={Math.max(0, board.hp.enemy)} max={startHpOf(board)} blown={barBlast} />}
 
       <div className="app__stage" ref={stageRef}>
         <canvas
@@ -1851,7 +2010,6 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           onContextMenu={(e) => e.preventDefault()}
         />
         <RoundBanner message={banner.message} tone={banner.tone} nonce={banner.nonce} sub={banner.sub} />
-        {growth && <GrowthCard key={growth.nonce} rows={growthRows(growth.list)} hold={growthHold(growth.list)} />}
         {online && phase !== "over" && <EmoteBar session={online} />}
         {barBlast && <HpBarBlast selector=".hpbar--enemy" side="enemy" />}
         {tutorial && phase !== "over" && (
@@ -1880,6 +2038,15 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             peeking={peeking}
             onPeek={() => setPeeking((p) => !p)}
             onBack={challenge ? resetChallengeUpgrades : undefined}
+            onCancel={
+              boughtUpgrade.current
+                ? () => {
+                    boughtUpgrade.current = false;
+                    setPeeking(false);
+                    setPhase("pick");
+                  }
+                : undefined
+            }
             rerollsLeft={augRerolls}
             onReroll={rerollAugmentCard}
             units={sideUnits(board, PLAYER)}
@@ -1933,6 +2100,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             </span>
           </div>
         )}
+        {banOpen && purse && (
+          <BanPanel
+            keys={OFFER_KEYS.filter((k) => !purse.bans?.includes(k) && !playerAug.current.banned?.includes(k))}
+            price={ECON.ban}
+            onBan={banType}
+            onClose={() => setBanOpen(false)}
+          />
+        )}
         {showMenu && (
           <MenuPanel
             onClose={() => setShowMenu(false)}
@@ -1974,6 +2149,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             onMusic={onMusic}
             look={look}
             onLook={onLook}
+            graphics={graphics}
+            onGraphics={onGraphics}
             battleLog={battleLog}
             onBattleLog={onBattleLog}
             difficultyLabel={DIFFICULTY_LABEL[difficulty]}
@@ -1994,6 +2171,18 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         {showHelp && <HelpPanel onClose={() => setShowHelp(false)} />}
         {showUnits && <CodexView onClose={() => setShowUnits(false)} />}
         {showNotes && <PatchNotes onClose={() => setShowNotes(false)} />}
+        {chOutcome && challenge && phase === "pick" && (
+          <ChallengeOutcome
+            outcome={chOutcome}
+            onRetry={() => setChOutcome(null)}
+            onReplay={() => {
+              setChOutcome(null);
+              startReplay();
+            }}
+            onRestart={challenge.onRestart}
+            onCalendar={() => challenge.onExit(chLast.current)}
+          />
+        )}
         {confirmCommit && phase === "pick" && (
           <ConfirmPanel
             title="Battle with picks left?"
@@ -2039,7 +2228,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         )}
       </div>
 
-      <HpBar side={PLAYER} label="You" hp={Math.max(0, board.hp.player)} max={startHpOf(board)} />
+      {!challenge && <HpBar side={PLAYER} label="You" hp={Math.max(0, board.hp.player)} max={startHpOf(board)} />}
 
       {/* Always rendered: the board fills the space left over, so rows that came
           and went would resize it between phases. */}
@@ -2077,15 +2266,17 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           // Unspent picks are almost always a misclick, not a plan — ask first.
           // (A maxed row's unspent picks aren't a misclick: they're Drill.)
           onClick={() =>
-            chUpgradesDue
-              ? setPhase("augment")
-              : picksLeft > 0 && !rowMaxed(board, PLAYER) && !challenge && !rules.economy
-                ? setConfirmCommit(true)
-                : finishPicks(board)
+            chSkip
+              ? skipChallengeFight()
+              : chUpgradesDue
+                ? setPhase("augment")
+                : picksLeft > 0 && !rowMaxed(board, PLAYER) && !challenge && !rules.economy
+                  ? setConfirmCommit(true)
+                  : finishPicks(board)
           }
-          disabled={phase !== "pick" || (chUpgradesDue && sideUnits(board, PLAYER).length === 0)}
+          disabled={!chSkip && (phase !== "pick" || (chUpgradesDue && sideUnits(board, PLAYER).length === 0))}
         >
-          {chUpgradesDue ? "⬆ Choose upgrades" : "⚔ Battle"}
+          {chSkip ? "⏭ Skip to result" : chUpgradesDue ? "⬆ Choose upgrades" : "⚔ Battle"}
         </button>
         <button
           className={`ghost-btn${speed > 1 ? " ghost-btn--on" : ""}`}
@@ -2147,12 +2338,25 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             🪙 {purse.gold}
             <small>+{earnings(purse)}</small>
           </span>
+          {(purse.bans?.length || playerAug.current.banned?.length) ? (
+            <span className="econ-bar__bans" title="Banned unit types: yours against the opponent, and theirs against you">
+              {purse.bans?.map((k) => <span key={`b-${k}`} className="econ-ban econ-ban--mine">🚫 {kawaiiName(k, UNITS[k].name)}</span>)}
+              {playerAug.current.banned?.map((k) => <span key={`t-${k}`} className="econ-ban econ-ban--theirs">⛔ {kawaiiName(k, UNITS[k].name)}</span>)}
+            </span>
+          ) : null}
           {sellable ? (
-            <button className="econ-btn econ-btn--sell" onClick={() => sellUnit(sellable.grab)}>
-              Sell {sellable.name} +{sellValue(sellable.merges)}🪙
-            </button>
-          ) : (
             <>
+              <button className="econ-btn" disabled={purse.gold < ECON.train} onClick={() => trainPlaced(sellable.grab)} title={`+${ECON.trainAtk} attack and +${ECON.trainHp} health for good`}>
+                🏋️ Train +{ECON.trainAtk}⚔+{ECON.trainHp}♥ <b>{ECON.train}</b>
+              </button>
+              {sellable.canSell && (
+                <button className="econ-btn econ-btn--sell" onClick={() => sellUnit(sellable.grab)}>
+                  Sell +{sellValue(sellable.merges)}🪙
+                </button>
+              )}
+            </>
+          ) : (
+            <span className="econ-bar__shop">
               {purse.slots < ECON.maxSlots && (
                 <button className="econ-btn" disabled={purse.gold < ECON.slot} onClick={() => buy(ECON.slot, (e) => void e.slots++)}>
                   Slot <b>{ECON.slot}</b>
@@ -2168,7 +2372,23 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                   Lv2 cards <b>{ECON.tier2}</b>
                 </button>
               )}
-            </>
+              {rules.upgrades && purse.upgradeAt !== round && (
+                <button className="econ-btn" disabled={!canBuyUpgrade(purse, round)} onClick={buyUpgrade} title="An extra upgrade choice, once a round">
+                  ⬆ Upgrade <b>{ECON.upgrade}</b>
+                </button>
+              )}
+              {(purse.bans?.length ?? 0) < ECON.maxBans && (
+                <button className="econ-btn" disabled={!canBan(purse)} onClick={() => setBanOpen(true)} title="Stop a unit type being offered to your opponent">
+                  🚫 Ban <b>{ECON.ban}</b>
+                </button>
+              )}
+              {board.hp.player < startHpOf(board) && (purse.heals ?? 0) < ECON.healsPerRound && (
+                <button className="econ-btn" disabled={!canHeal(purse)} onClick={healPool} title={`Restore ${healAmount(startHpOf(board))} health, up to ${ECON.healsPerRound} a round`}>
+                  ♥ Heal +{Math.min(healAmount(startHpOf(board)), startHpOf(board) - board.hp.player)} <b>{ECON.heal}</b>
+                </button>
+              )}
+              {rowMaxed(board, PLAYER) && <span className="econ-bar__tip">Tap a unit to train it</span>}
+            </span>
           )}
         </div>
       )}
@@ -2228,14 +2448,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                 onPointerDown={(e) => {
                   const r = e.currentTarget.getBoundingClientRect();
                   armLongPress(e, () =>
-                    setPinned({ kind: "offer", key, x: r.left + r.width / 2, y: r.top }),
+                    setPinned({ kind: "offer", key, index: i, x: r.left + r.width / 2, y: r.top }),
                   );
                   if (!spent) beginPress({ kind: "offer", index: i, key }, e);
                 }}
                 onPointerEnter={(e) => {
                   if (e.pointerType !== "mouse") return;
                   const r = e.currentTarget.getBoundingClientRect();
-                  setOfferInfo({ key, x: r.left + r.width / 2, y: r.top });
+                  setOfferInfo({ key, index: i, x: r.left + r.width / 2, y: r.top });
                 }}
                 onPointerLeave={() => setOfferInfo(null)}
                 onContextMenu={(e) => e.preventDefault()}
@@ -2357,15 +2577,19 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             ? grabHint
             : picksLeft <= 0
               ? "Drag or click your units to reorder — onto a matching unit's left half to merge"
-              : boardFull
-                ? "Row full — merge an offer into a unit of the same type"
-                : "Drag or click: empty slot to place, matching unit to merge"}
+              : challenge
+                ? boardFull
+                  ? "Row full — drag your units to reorder"
+                  : "Drag or click a card onto a slot"
+                : boardFull
+                  ? "Row full — merge an offer into a unit of the same type"
+                  : "Drag or click: empty slot to place, matching unit to merge"}
       </p>
       </div>
 
       {/* A hovered offer card's unit: stats and its innate ability. */}
       {offerInfo && !drag && !selected && phase === "pick" && (
-        <OfferInfo unitKey={offerInfo.key} x={offerInfo.x} y={offerInfo.y} cap={levelCapOf(board)} />
+        <OfferInfo unitKey={offerInfo.key} x={offerInfo.x} y={offerInfo.y} cap={levelCapOf(board)} grown={chPool?.[offerInfo.index]} />
       )}
 
       {/* What's making a hovered unit's numbers what they are. */}
@@ -2377,7 +2601,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       {selected && !drag && phase === "pick" && !pinned && (() => {
         const dock = dockFor();
         if (!dock) return null;
-        if (selected.kind === "offer") return <OfferInfo unitKey={selected.key} dock={dock} />;
+        if (selected.kind === "offer") return <OfferInfo unitKey={selected.key} dock={dock} grown={chPool?.[selected.index]} />;
         const unit = board.slots.player[selected.lane]?.[selected.from];
         return unit && unit.id === selected.unitId ? <UnitInfo unit={unit} dock={dock} toKnight={squireToGo(unit)} cap={levelCapOf(board)} /> : null;
       })()}
@@ -2385,7 +2609,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       {/* Touch: the long-pressed (or tapped) unit or offer, until the next tap. */}
       {pinnedUnit && pinned && <UnitInfo unit={pinnedUnit} x={pinned.x} y={pinned.y} pinned toKnight={squireToGo(pinnedUnit)} cap={levelCapOf(board)} />}
       {pinned?.kind === "offer" && phase === "pick" && (
-        <OfferInfo unitKey={pinned.key} x={pinned.x} y={pinned.y} cap={levelCapOf(board)} />
+        <OfferInfo unitKey={pinned.key} x={pinned.x} y={pinned.y} cap={levelCapOf(board)} grown={chPool?.[pinned.index]} />
       )}
 
       {/* Ghost of the unit in hand, following the pointer. */}
