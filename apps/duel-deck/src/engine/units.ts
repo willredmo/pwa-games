@@ -191,6 +191,65 @@ export const UNITS: Record<string, UnitStats> = {
     mastery: "Armour 2: takes 2 less damage per hit.",
     offered: false,
   },
+  // --- Trade (2026-12-03, the user's call): units that earn, hold or bend
+  // gold. Weak bodies, so gold costs fighting power. Their gold is worked out
+  // at round end (`settleTrade` in game/roundEnd.ts) and paid with the next
+  // round's income; the Hoarder's stats in `applyAugments`, the Golem's in `levelUp`.
+  merchant: {
+    name: "Merchant",
+    atk: 1,
+    maxHp: 6,
+    shape: "pouch",
+    classes: ["merchant", "trade"],
+    archetype: "trade",
+    role: "Trade: earns gold every round",
+    ability: { name: "Trade", trigger: "Round end", text: "Earns +1 gold next round while it's on your row, and +1 more if it's still standing when the round ends.", scaling: "+1 gold every 4 levels" },
+    mastery: "Earns twice as much.",
+  },
+  hoarder: {
+    name: "Hoarder",
+    atk: 2,
+    maxHp: 5,
+    shape: "chest",
+    classes: ["hoarder", "trade"],
+    archetype: "trade",
+    role: "Trade: grows with the gold you save",
+    ability: { name: "Hoard", trigger: "Always", text: "+1 attack and +2 health for every 5 gold you're holding, up to +4 attack.", scaling: "The limit rises by 1 attack every 2 levels" },
+    mastery: "Every 4 gold instead of 5.",
+  },
+  bounty: {
+    name: "Bounty hunter",
+    atk: 4,
+    maxHp: 4,
+    shape: "badge",
+    classes: ["bounty", "trade"],
+    archetype: "trade",
+    role: "Trade: a fighter whose kills pay gold",
+    ability: { name: "Bounty", trigger: "On kill", text: "Each enemy it defeats pays +1 gold next round, up to 3 a round.", scaling: "+1 to the limit every 3 levels" },
+    mastery: "+2 gold a kill.",
+  },
+  taxman: {
+    name: "Tax collector",
+    atk: 2,
+    maxHp: 7,
+    shape: "ledger",
+    classes: ["taxman", "trade"],
+    archetype: "trade",
+    role: "Trade: takes gold from the enemy",
+    ability: { name: "Levy", trigger: "Round end", text: "If it's still standing when the round ends, the enemy earns 1 less gold next round and you earn 1 more.", scaling: "+1 every 4 levels" },
+    mastery: "Levies 3 more.",
+  },
+  golem: {
+    name: "Golden golem",
+    atk: 3,
+    maxHp: 8,
+    shape: "golem",
+    classes: ["golem", "trade"],
+    archetype: "trade",
+    role: "Trade: gets the most from gold levels",
+    ability: { name: "Gilded", trigger: "Gold level-up", text: "A level bought with gold gives it twice the stats a level normally does.", scaling: "Merges grow it as usual" },
+    mastery: "Gold levels give it three times the stats.",
+  },
 };
 
 
@@ -199,10 +258,11 @@ export const ARCHETYPES: Record<Archetype, { icon: string; name: string }> = {
   attack: { icon: "⚔", name: "Attack" },
   defense: { icon: "🛡", name: "Defense" },
   support: { icon: "✚", name: "Support" },
+  trade: { icon: "💰", name: "Trade" },
 };
 
 /**
- * Full-row synergies: when every slot of a side's row (5, or 6 with
+ * Class synergies (5 units of one class since 2026-12-03; it was every slot of a side's row: 5, or 6 with
  * Reinforcements) holds one class, the whole row gets that class's bonus for
  * the round, no upgrade needed. Applied in `applyAugments`, so it's recomputed
  * each round, badged, itemised and deterministic online.
@@ -215,20 +275,27 @@ export const SYNERGIES: Record<Archetype, { name: string; icon: string; text: st
     icon: "🕊",
     text: "Every support ability counts twice: rally, mend, barrier and lifebond are doubled (before any Beacon amplifies them).",
   },
+  trade: { name: "Trade Guild", icon: "🏦", text: "+2 gold every round, and interest goes up to +3 instead of +2." },
 };
 /** Smallest row a synergy needs: a single unit (Ascendant) is no "row of one class". */
 export const SYNERGY_MIN = 5;
 
 /**
- * The class every unit on the row shares, once there are at least
- * SYNERGY_MIN of them, or null. Not "every slot": rows grow past 5 as units
- * reach the level cap, and an earned slot shouldn't break a bonus. A row with
- * room for fewer than SYNERGY_MIN (Ascendant's one) never qualifies.
+ * The class with at least SYNERGY_MIN units on the row, or null. Since
+ * 2026-12-03 (the user's call) the rest of the row can be anything: it used to
+ * need every unit to share the class. A row holds at most 8, so only one class
+ * can reach 5. A row with room for fewer than SYNERGY_MIN (Ascendant's one)
+ * never qualifies.
  */
 export function synergyOf(units: { key: string }[], capacity: number): Archetype | null {
   if (capacity < SYNERGY_MIN || units.length < SYNERGY_MIN) return null;
-  const first = UNITS[units[0].key]?.archetype;
-  return first && units.every((u) => UNITS[u.key]?.archetype === first) ? first : null;
+  const counts = new Map<Archetype, number>();
+  for (const u of units) {
+    const a = UNITS[u.key]?.archetype;
+    if (a) counts.set(a, (counts.get(a) ?? 0) + 1);
+  }
+  for (const [a, n] of counts) if (n >= SYNERGY_MIN) return a;
+  return null;
 }
 /** Every unit type, including ones that are earned rather than offered. */
 export const UNIT_KEYS = Object.keys(UNITS);

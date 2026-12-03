@@ -73,9 +73,9 @@ export function augmentOfferCount(_state: AugmentState): number {
   return AUGMENT_OFFER_COUNT;
 }
 
-/** Rerolls each upgrade card gets (Tactician gives two more). */
+/** Rerolls each upgrade card gets (Tactician gives one more: 2, the user's call 2026-12-03; it was 3). */
 export function augmentRerollsFor(state: AugmentState): number {
-  return AUGMENT_REROLLS + (hasAugment(state, "tactician") ? 2 : 0);
+  return AUGMENT_REROLLS + (hasAugment(state, "tactician") ? 1 : 0);
 }
 
 /** Which upgrade choice this is (1 for round 3, 2 for round 6, ...): sets the rarity odds. */

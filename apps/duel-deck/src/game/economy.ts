@@ -69,6 +69,12 @@ export interface Econ {
   healed?: number;
   /** Gold for winning the last round, paid with the next round's income (`settleRound` sets it, `earnRound` pays and clears it). */
   winBonus?: number;
+  /** Trade units' gold from the last round (Merchants, bounties, the Levy, the Trade Guild), paid with the next income (`settleTrade`). */
+  trade?: number;
+  /** Gold the enemy's Tax collectors levied: taken off the next income. */
+  taxed?: number;
+  /** The last round's row was a Trade Guild: interest goes up to `interestCap` + 1 this payday. */
+  guild?: boolean;
   /**
    * Online: this side's own HP pool as it stood at Battle. The other device
    * adopts it, because heals (capped at the start) and Bloodpact's cost
@@ -82,10 +88,33 @@ export function econOf(state: AugmentState): Econ {
   return (state.econ ??= { gold: 0, slots: ECON.startSlots, incomes: 0, tier: 1 });
 }
 
-export const interestOf = (gold: number) => Math.min(ECON.interestCap, Math.floor(gold / ECON.interestPer));
+export const interestOf = (gold: number, guild = false) => Math.min(ECON.interestCap + (guild ? 1 : 0), Math.floor(gold / ECON.interestPer));
 
-/** What a side will earn next round, as things stand (a round won since adds `winGold`). */
-export const earnings = (e: Econ) => ECON.income + e.incomes + interestOf(e.gold) + (e.winBonus ?? 0);
+/** What a side will earn next round, as things stand (a round won since adds `winGold`; Trade gold and levies too). Never below 0. */
+export const earnings = (e: Econ) =>
+  Math.max(0, ECON.income + e.incomes + interestOf(e.gold, e.guild) + (e.winBonus ?? 0) + (e.trade ?? 0) - (e.taxed ?? 0));
+
+// --- Trade units (2026-12-03) ---------------------------------------------
+/** The Trade Guild (5 Trade units on the row): this much gold a round, and interest up to one more. */
+export const GUILD_GOLD = 2;
+const lv = (merges: number) => merges + 1;
+/** A Merchant's gold: on the row, and as much again if it was standing at the end (twice at Mastery). */
+export const merchantGold = (merges: number, standing: boolean, mastered: boolean) => {
+  const a = 1 + Math.floor((lv(merges) - 1) / 4);
+  return (standing ? 2 * a : a) * (mastered ? 2 : 1);
+};
+/** A Hoarder's bonus from gold held: +1 attack (and +2 health) per 5 gold (4 mastered), up to 4 + a level every 2. */
+export const hoardOf = (merges: number, gold: number, mastered: boolean) => {
+  const atk = Math.min(4 + Math.floor(merges / 2), Math.floor(gold / (mastered ? 4 : 5)));
+  return { atk, hp: atk * 2 };
+};
+/** A Bounty hunter's gold for its kills: 1 a kill (2 mastered), up to 3 kills a round + 1 every 3 levels. */
+export const bountyGold = (merges: number, kills: number, mastered: boolean) =>
+  Math.min(kills, 3 + Math.floor(merges / 3)) * (mastered ? 2 : 1);
+/** A standing Tax collector's levy: 1, +1 every 4 levels, +3 at Mastery. */
+export const levyOf = (merges: number, mastered: boolean) => 1 + Math.floor((lv(merges) - 1) / 4) + (mastered ? 3 : 0);
+/** How many times a level's stats a gold level gives a Golden golem. */
+export const golemGoldMultiplier = (mastered: boolean) => (mastered ? 3 : 2);
 
 /** What a round paid, piece by piece (the round stats' Gold tab). */
 export interface Earned {
@@ -95,17 +124,23 @@ export interface Earned {
   income: number;
   interest: number;
   win: number;
+  /** Trade units' gold, and what the enemy's levy took. */
+  trade: number;
+  taxed: number;
   total: number;
 }
 
 /** A new round's gold, interest on what was kept included. Returns the breakdown. */
 export function earnRound(state: AugmentState): Earned {
   const e = econOf(state);
-  const paid: Earned = { held: e.gold, base: ECON.income, income: e.incomes, interest: interestOf(e.gold), win: e.winBonus ?? 0, total: earnings(e) };
+  const paid: Earned = { held: e.gold, base: ECON.income, income: e.incomes, interest: interestOf(e.gold, e.guild), win: e.winBonus ?? 0, trade: e.trade ?? 0, taxed: e.taxed ?? 0, total: earnings(e) };
   // No limit on gold held (the user's call, 2026-12-03; it was 30, then 40).
   // Interest stops at `interestCap`, so saving still tops out.
   e.gold += paid.total;
   e.winBonus = 0;
+  e.trade = 0;
+  e.taxed = 0;
+  e.guild = false;
   e.heals = 0;
   e.healed = 0;
   return paid;

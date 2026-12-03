@@ -86,12 +86,12 @@ function m(c: RGB): string {
 }
 
 /** Top (most forward) extent of each body, in units of R — used for crowns. */
-const TOP: Record<string, number> = { guard: 0.82, striker: 1, skirmisher: 1, bulwark: 0.87, berserker: 1, squire: 0.66, knight: 0.86, herald: 0.98, lancer: 1, medic: 0.88, warden: 0.88, acolyte: 1, beacon: 1, sentinel: 0.95 };
+const TOP: Record<string, number> = { guard: 0.82, striker: 1, skirmisher: 1, bulwark: 0.87, berserker: 1, squire: 0.66, knight: 0.86, herald: 0.98, lancer: 1, medic: 0.88, warden: 0.88, acolyte: 1, beacon: 1, sentinel: 0.95, merchant: 0.95, hoarder: 0.92, bounty: 0.75, taxman: 0.95, golem: 0.87 };
 /** Lowest (rearmost) extent of each body in local space, in R — where legs go. */
-const BOTTOM: Record<string, number> = { guard: 0.82, striker: 0.8, skirmisher: 1, bulwark: 0.87, berserker: 0.9, squire: 0.78, knight: 0.92, herald: 0.79, lancer: 0.85, medic: 0.88, warden: 0.88, acolyte: 0.86, beacon: 0.78, sentinel: 0.9 };
+const BOTTOM: Record<string, number> = { guard: 0.82, striker: 0.8, skirmisher: 1, bulwark: 0.87, berserker: 0.9, squire: 0.78, knight: 0.92, herald: 0.79, lancer: 0.85, medic: 0.88, warden: 0.88, acolyte: 0.86, beacon: 0.78, sentinel: 0.9, merchant: 0.86, hoarder: 0.8, bounty: 0.92, taxman: 0.9, golem: 0.85 };
 /** Eye line (local y, in R) and half-spacing. */
-const EYE_Y: Record<string, number> = { guard: -0.1, striker: 0.16, skirmisher: 0.02, bulwark: -0.04, berserker: -0.06, squire: -0.06, knight: -0.12, herald: 0.02, lancer: 0.02, medic: -0.04, warden: -0.06, acolyte: 0.18, beacon: 0.12, sentinel: -0.12 };
-const EYE_X: Record<string, number> = { guard: 0.3, striker: 0.24, skirmisher: 0.27, bulwark: 0.25, berserker: 0.32, squire: 0.24, knight: 0.26, herald: 0.17, lancer: 0.24, medic: 0.19, warden: 0.28, acolyte: 0.24, beacon: 0.22, sentinel: 0.26 };
+const EYE_Y: Record<string, number> = { guard: -0.1, striker: 0.16, skirmisher: 0.02, bulwark: -0.04, berserker: -0.06, squire: -0.06, knight: -0.12, herald: 0.02, lancer: 0.02, medic: -0.04, warden: -0.06, acolyte: 0.18, beacon: 0.12, sentinel: -0.12, merchant: 0.12, hoarder: 0.2, bounty: -0.1, taxman: -0.2, golem: -0.05 };
+const EYE_X: Record<string, number> = { guard: 0.3, striker: 0.24, skirmisher: 0.27, bulwark: 0.25, berserker: 0.32, squire: 0.24, knight: 0.26, herald: 0.17, lancer: 0.24, medic: 0.19, warden: 0.28, acolyte: 0.24, beacon: 0.22, sentinel: 0.26, merchant: 0.26, hoarder: 0.3, bounty: 0.26, taxman: 0.22, golem: 0.3 };
 
 const enum Eye {
   Open,
@@ -233,10 +233,81 @@ function bodyPath(ctx: CanvasRenderingContext2D, key: string, R: number): void {
       ctx.bezierCurveTo(-R * 0.86, -R * 0.05, -R * 0.35, -R * 0.55, 0, -R);
       break;
     }
+    case "merchant": {
+      // A money pouch: a round sack, cinched near the top, a tuft above.
+      ctx.moveTo(-R * 0.3, -R * 0.62);
+      ctx.quadraticCurveTo(-R * 0.42, -R * 0.95, -R * 0.12, -R * 0.82);
+      ctx.quadraticCurveTo(0, -R * 1.0, R * 0.12, -R * 0.82);
+      ctx.quadraticCurveTo(R * 0.42, -R * 0.95, R * 0.3, -R * 0.62);
+      ctx.bezierCurveTo(R * 1.0, -R * 0.4, R * 1.0, R * 0.85, 0, R * 0.86);
+      ctx.bezierCurveTo(-R * 1.0, R * 0.85, -R * 1.0, -R * 0.4, -R * 0.3, -R * 0.62);
+      break;
+    }
+    case "hoarder": {
+      // A treasure chest: a box under a domed lid.
+      const hw = R * 0.86;
+      ctx.moveTo(-hw, -R * 0.2);
+      ctx.quadraticCurveTo(-hw, -R * 0.92, 0, -R * 0.92);
+      ctx.quadraticCurveTo(hw, -R * 0.92, hw, -R * 0.2);
+      ctx.lineTo(hw, R * 0.8);
+      ctx.lineTo(-hw, R * 0.8);
+      break;
+    }
+    case "bounty": {
+      // A sheriff's badge: a rounded pentagon, point down.
+      for (let i = 0; i < 5; i++) {
+        const a = Math.PI / 2 + (i * 2 * Math.PI) / 5;
+        const x = Math.cos(a) * R * 0.95;
+        const y = Math.sin(a) * R * 0.92;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      break;
+    }
+    case "taxman": {
+      // A ledger: a tall, upright book with rounded corners.
+      const w = R * 0.62;
+      const r = R * 0.16;
+      ctx.moveTo(-w + r, -R * 0.95);
+      ctx.arcTo(w, -R * 0.95, w, R * 0.9, r);
+      ctx.arcTo(w, R * 0.9, -w, R * 0.9, r);
+      ctx.arcTo(-w, R * 0.9, -w, -R * 0.95, r);
+      ctx.arcTo(-w, -R * 0.95, w, -R * 0.95, r);
+      break;
+    }
+    case "golem": {
+      // A chunky boulder: a lumpy, uneven many-sided rock.
+      const pts = [0.92, 0.8, 0.97, 0.84, 0.95, 0.78, 0.9, 0.86, 0.96];
+      pts.forEach((k, i) => {
+        const a = -Math.PI / 2 + (i * 2 * Math.PI) / pts.length;
+        const x = Math.cos(a) * R * k;
+        const y = Math.sin(a) * R * k * 0.95;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      break;
+    }
     default:
       ctx.arc(0, 0, R * 0.9, 0, Math.PI * 2);
   }
   ctx.closePath();
+}
+
+/** A gold coin with a rim and a shine, centred at (x, y). */
+function coin(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, lw: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = m(GOLD);
+  ctx.fill();
+  ctx.strokeStyle = m([0xb5, 0x8a, 0x1a]);
+  ctx.lineWidth = lw * 0.6;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.28, 0, Math.PI * 2);
+  ctx.fillStyle = m(WHITE);
+  ctx.globalAlpha *= 0.6;
+  ctx.fill();
+  ctx.globalAlpha /= 0.6;
 }
 
 function trail(ctx: CanvasRenderingContext2D, px: number, py: number, L: number, ang: number, sgn: number, a: number, lw: number): void {
@@ -287,6 +358,65 @@ function weapon(
 ): void {
   ctx.lineJoin = "round";
   switch (key) {
+    case "merchant": {
+      // Holds up a coin on the right; it bobs higher on an "attack".
+      coin(ctx, R * 0.88, R * 0.05 - Math.max(0, w) * R * 0.35 + sway * R * 0.2, R * 0.24, lw);
+      break;
+    }
+    case "hoarder": {
+      // A stack of coins at its side, and a lock on the lid.
+      for (let i = 0; i < 3; i++) coin(ctx, R * 0.98, R * 0.62 - i * R * 0.16, R * 0.2, lw);
+      ctx.fillStyle = m(GOLD);
+      ctx.fillRect(-R * 0.1, -R * 0.3, R * 0.2, R * 0.22);
+      break;
+    }
+    case "bounty": {
+      // A short knife, right.
+      const ang = -w * 1.1 + sway * 0.6 + 0.35;
+      trail(ctx, R * 0.82, R * 0.15, R * 0.7, ang, 1, str, lw);
+      ctx.save();
+      ctx.translate(R * 0.82, R * 0.15);
+      ctx.rotate(ang);
+      ctx.fillStyle = m(WOOD);
+      ctx.fillRect(-R * 0.05, -R * 0.02, R * 0.1, R * 0.26);
+      blade(ctx, R * 0.62, R * 0.08, lw * 0.7);
+      ctx.restore();
+      break;
+    }
+    case "taxman": {
+      // A quill, right: it scratches down on an "attack".
+      const ang = 0.5 - w * 0.6 + sway * 0.4;
+      ctx.save();
+      ctx.translate(R * 0.72, R * 0.25);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(0, R * 0.1);
+      ctx.quadraticCurveTo(R * 0.22, -R * 0.45, 0, -R * 0.95);
+      ctx.quadraticCurveTo(-R * 0.12, -R * 0.45, 0, R * 0.1);
+      ctx.fillStyle = m(WHITE);
+      ctx.strokeStyle = m(STEEL_D);
+      ctx.lineWidth = lw * 0.6;
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case "golem": {
+      // Gold veins across the rock (no weapon: it hits with itself).
+      ctx.strokeStyle = m(GOLD);
+      ctx.lineWidth = lw * 1.1;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-R * 0.55, R * 0.45);
+      ctx.lineTo(-R * 0.2, R * 0.2);
+      ctx.lineTo(-R * 0.3, -R * 0.1);
+      ctx.moveTo(R * 0.6, R * 0.35);
+      ctx.lineTo(R * 0.3, R * 0.5);
+      ctx.moveTo(R * 0.15, -R * 0.55);
+      ctx.lineTo(R * 0.4, -R * 0.3);
+      ctx.stroke();
+      break;
+    }
     case "lancer": {
       // A long lance couched on the right: it thrusts well past the body on an
       // attack (it reaches the unit behind, after all), with a small pennon.

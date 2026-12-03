@@ -1,7 +1,8 @@
 import type { Econ } from "./economy";
 import type { Archetype, AuraDetail, SideMods, Side, Unit, UnitTraits } from "../engine/types";
-import { KNIGHT_LEVEL, MAX_LEVEL, SYNERGIES, UNITS, UNIT_KEYS, innateTraits } from "../engine/units";
-import { firstEmptySpot, makeUnit, mergeGain, place, sideUnits } from "../engine/board";
+import { KNIGHT_LEVEL, MAX_LEVEL, SYNERGIES, UNITS, UNIT_KEYS, innateTraits, isMastered } from "../engine/units";
+import { firstEmptySpot, levelCapOf, makeUnit, mergeGain, place, sideUnits } from "../engine/board";
+import { golemGoldMultiplier, hoardOf } from "./economy";
 import type { Board } from "../engine/types";
 
 // Persistent upgrades ("augments") — the tracker doc's separate offer track.
@@ -212,8 +213,10 @@ export function levelUp(unit: Unit, n: number, ctx: TargetContext): number {
   let given = 0;
   while (given < n) {
     const gain = mergeGain(unit.key === "knight" ? "squire" : unit.key, ratio, unit.merges);
-    unit.baseAtk += gain.atk;
-    unit.baseMaxHp += gain.hp;
+    // Golden golem: a level bought with gold gives it 2× the stats (3× mastered).
+    const k = ctx.id === "gold" && unit.key === "golem" ? golemGoldMultiplier(isMastered(unit.merges, levelCapOf(ctx.board))) : 1;
+    unit.baseAtk += gain.atk * k;
+    unit.baseMaxHp += gain.hp * k;
     unit.merges++;
     given++;
   }
@@ -692,7 +695,7 @@ export const AUGMENTS: AugmentDef[] = [
     id: "tactician",
     icon: "🧭",
     name: "Tactician",
-    description: "Each upgrade card can be rerolled three times instead of once.",
+    description: "Each upgrade card can be rerolled twice instead of once.",
     category: "strategy",
     rarity: "gold",
     // Retuned 2026-11-02 (taken 11% as the 4th card alone): 4 cards and two
@@ -1656,16 +1659,30 @@ export function applyAugments(
         // as the shield bar, so the line visibly holds.
         t.shield = (t.shield ?? 0) + IRON_LINE_SHIELD;
         gained.shield = IRON_LINE_SHIELD;
-      } else {
+      } else if (synergy === "support") {
         // Sanctuary: every support ability counts twice.
         doubleSupport(t, gained);
       }
+      // Trade Guild: gold, not stats (settleTrade); badged here like the rest.
       u.atk += atk;
       u.maxHp += hp;
       u.hp = u.maxHp;
       if (!u.auras.includes(id)) u.auras.push(id);
       u.auraDetails = [...(u.auraDetails ?? []), { id, label: `${syn.icon} ${syn.name}`, atk, hp, traits: gained }];
     });
+  }
+
+  // Hoarder: +attack and +health from the gold this side holds right now
+  // (the purse travels in an online commit, so both devices agree).
+  const held = state.econ?.gold ?? 0;
+  for (const u of units) {
+    if (u.key !== "hoarder") continue;
+    const h = hoardOf(u.merges, held, isMastered(u.merges, levelCap));
+    if (h.atk <= 0) continue;
+    u.atk += h.atk;
+    u.maxHp += h.hp;
+    u.hp = u.maxHp;
+    u.auraDetails = [...(u.auraDetails ?? []), { id: "hoard", label: "💰 Hoard", atk: h.atk, hp: h.hp }];
   }
 
   // Drill: a maxed row's unspent picks, as attack for this round only.

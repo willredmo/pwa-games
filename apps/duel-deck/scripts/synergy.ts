@@ -39,7 +39,7 @@ function roundWon(rowKeys: string[], level: number, withSynergy: boolean): boole
   return resolveRound(board).roundWinner === "player";
 }
 
-for (const cls of ["attack", "defense", "support"] as Archetype[]) {
+for (const cls of ["attack", "defense", "support", "trade"] as Archetype[]) {
   const keys = OFFER_KEYS.filter((k) => UNITS[k].archetype === cls);
   for (const level of levels) {
     let on = 0;

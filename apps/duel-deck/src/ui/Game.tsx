@@ -63,7 +63,7 @@ import {
   type AugmentDef,
   type AugmentState,
 } from "../game/augments";
-import { growthSince, permanentStats, settleRound, type Growth } from "../game/roundEnd";
+import { growthSince, permanentStats, settleRound, settleTrade, type Growth } from "../game/roundEnd";
 
 /** Badge glyph for an augment id — "✦" if an id ever outlives its definition. */
 const auraIcon = (id: string) =>
@@ -366,6 +366,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const [gains, setGains] = useState<Growth[]>([]);
   /** What the latest round paid you, for the round stats' Gold tab. */
   const lastEarned = useRef<Earned | null>(null);
+  /** The class bonus last announced (round banner or picking), so a kept one isn't announced every round. */
+  const announcedSyn = useRef<Archetype | null>(null);
   const [showGains, setShowGains] = useState(false);
   // Calm music while planning, the driving loop in battle (a replay too), none on the result screen.
   useEffect(() => setMusic(phase === "battle" ? "battle" : phase === "over" ? null : "plan"), [phase]);
@@ -846,7 +848,10 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       setPeeking(false);
       // A full row of one class announces its synergy with the round.
       const syn = synergyOf(sideUnits(next, PLAYER), capacityOf(next, PLAYER));
-      const synNote = syn ? ` · ${SYNERGIES[syn].icon} ${SYNERGIES[syn].name}!` : "";
+      // Only when it's newly on: the row keeps its class bonus from round to
+      // round, and the banner named it every round (a player's report, 2026-12-03).
+      const synNote = syn && syn !== announcedSyn.current ? ` · ${SYNERGIES[syn].icon} ${SYNERGIES[syn].name}!` : "";
+      announcedSyn.current = syn;
       showBanner(augs.length > 0 ? `Round ${roundNum} · Upgrade!${synNote}` : `Round ${roundNum}${synNote}`, "neutral");
       setPhase(augs.length > 0 ? "augment" : "pick");
     },
@@ -1133,6 +1138,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     const prev = synergySeen.current;
     synergySeen.current = { phase, syn: synergyNow };
     if (phase !== "pick" || prev.phase !== "pick" || prev.syn === synergyNow) return;
+    announcedSyn.current = synergyNow;
     if (synergyNow) {
       const syn = SYNERGIES[synergyNow];
       showBanner(`${syn.icon} ${syn.name}!`, "win", syn.text);
@@ -1142,7 +1148,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         if (cell) fxAt(board, cell, "bounty");
       }
     } else if (prev.syn) {
-      showBanner(`${SYNERGIES[prev.syn].icon} ${SYNERGIES[prev.syn].name} lost`, "neutral", "Your row isn't all one class any more");
+      showBanner(`${SYNERGIES[prev.syn].icon} ${SYNERGIES[prev.syn].name} lost`, "neutral", "Fewer than 5 of that class on your row now");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, synergyNow]);
@@ -1775,6 +1781,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       const grew: Growth[] = [];
       const healed = settleRound(result, PLAYER, playerAug.current, committed, grew);
       const enemyHealed = settleRound(result, ENEMY, enemyAug.current, committed);
+      // Trade units' gold, both sides at once (paid with the next round's income).
+      if (!challenge) settleTrade(result, committed, playerAug.current, enemyAug.current);
       recordRound(statsRef.current, result, committed, PLAYER, healed);
       const log = roundLog.current;
       matchLog.round(round, {

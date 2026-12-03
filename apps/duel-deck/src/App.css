@@ -1781,6 +1781,7 @@ button.menu-item:hover { border-color: #5a5180; }
 .syn-meter--attack { --syn: #ff7a45; }
 .syn-meter--defense { --syn: #6fb2ff; }
 .syn-meter--support { --syn: #7bd88f; }
+.syn-meter--trade { --syn: #f0b429; }
 .syn-meter--done .syn-meter__text { color: #ffd666; text-shadow: 0 0 8px rgba(255, 214, 102, 0.6); }
 .syn-meter--done .syn-pip--match { box-shadow: 0 0 6px var(--syn); }
 @media (prefers-reduced-motion: no-preference) {

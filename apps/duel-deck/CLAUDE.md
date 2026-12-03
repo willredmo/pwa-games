@@ -4,6 +4,18 @@
 section "1. 1v1 Game — Duel Deck". Read that first — this file only records how
 the code maps onto it and where the two intentionally differ.
 
+## How to work here (the user's rule, 2026-12-03: faster changes, fewer tokens)
+- **After every change: `pnpm quick`** (~10 s, ~7 lines): typecheck, `pnpm
+  upgrades` (pass/fail only), a 120-match netcheck and a 1500-match sim with
+  `--brief` (units and upgrades outside 40-62%, class bonuses). Read only that.
+  Don't run the full sim or read its tables unless something there is new.
+- **`pnpm balance` only when the user asks for balance work.** It runs the big
+  sims (16000 random-pick, Normal vs Hard, gold buys vs none, `pnpm synergy`)
+  into `node_modules/.cache/balance.txt` and prints the brief summary; read
+  the file only for the parts the task needs.
+- Keep edits small and batched; don't re-read files already in context, and
+  pipe long command output through `tail`/`grep`.
+
 ## Implemented (matches the tracker)
 
 - **Single shared row.** Both sides queue up facing each other across a centre
@@ -1142,6 +1154,46 @@ screen, and a third ☰ action (Main menu · Play again · New match, the last
 two behind "Abandon this match?"). It clears the save and App mounts a fresh
 Game with the finished match's difficulty and rules (`rulesOf(board)`, so a
 resumed match replays its own settings, not the title screen's).
+
+### Trade class (2026-12-03, the user's call; `PROTOCOL` 28)
+A fourth class, 💰 Trade (`Archetype` "trade"), five offered units, weak
+bodies (gold costs fighting power), each with its own art (characters.ts:
+pouch, chest, badge, ledger, boulder; a coin, coin stack, knife, quill, gold
+veins):
+- **Merchant** 1/6: +1 gold next round on your row, +1 more if standing; +1
+  every 4 levels; ×2 mastered (`merchantGold`).
+- **Hoarder** 2/5: +1⚔ +2♥ per 5 gold held (4 mastered), up to 4 + a level
+  every 2 (`hoardOf`, applied in `applyAugments` from `state.econ.gold`; the
+  purse travels in the commit, so online agrees).
+- **Bounty hunter** 4/4: each kill (the last damaging hit on a unit that
+  fell) +1 gold, up to 3 a round + 1 every 3 levels; 2 a kill mastered.
+- **Tax collector** 2/7: standing at round end, the enemy earns `levyOf`
+  less next round and you earn that much more (1, +1 every 4 levels, +3
+  mastered). A cut to the next income, never gold taken from the purse, so
+  the order sides are settled in can't matter.
+- **Golden golem** 3/8: a gold level-up gives 2× a level's stats (3×
+  mastered), in `levelUp` when `ctx.id === "gold"`.
+- **Trade Guild** (🏦, the class bonus): +`GUILD_GOLD` 2 a round and interest up
+  to +3 (`econ.guild`). No stats.
+`settleTrade` (roundEnd.ts) does all of it for both sides at once, from the
+committed rows and the result (a unit counts as fallen if it started the
+round and isn't standing at the end: the result's lanes may drop the dead),
+setting `econ.trade`, `econ.taxed`, `econ.guild`; `earnRound` pays and clears
+them (`earnings` never below 0), and the round stats' Gold tab lists them.
+Game, the sim and netcheck call it (netcheck's rows include the Trade
+units). The CPU picks them by stats like any unit (no gold planning yet).
+Sim (12000): Golem 54.5%, Tax collector 52.3, Bounty hunter 52.0, Merchant
+51.1, Hoarder 41.8; Trade Guilds in 0.1% of rows.
+
+**Class bonuses need 5 of a class, not the whole row** (same day, the user's
+call): `synergyOf` returns the class with 5+ units on the row (only one can,
+at 8 slots); the bonus still lands on every unit. The meter counts toward 5.
+Side effects to tune: Iron Line in 10.4% of sim rows, holders winning
+69.4% (Full Assault 83% on n=159), and Squires fell to 17.8% fielded.
+**Banner fix:** the round banner named a kept class bonus every round
+(`announcedSyn` now holds the last one announced, by either banner).
+**Tactician** 2 rerolls a card (was 3); every ↻ shows a count badge
+(`.aug-reroll__n`).
 
 ### A prismatic for every unit (2026-12-03, the user's call)
 Only the Bulwark had a prismatic (Living fortress). Twelve more, each pushing

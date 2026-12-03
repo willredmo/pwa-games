@@ -25,6 +25,18 @@ export const PATCH_NOTES: Release[] = [
     notes: [],
   },
   {
+    version: "1.17.0",
+    date: "Dec 3, 2026",
+    notes: [
+      "💰 New class, Trade, with five units: the Merchant earns gold every round, the Hoarder grows with the gold you save, the Bounty hunter's kills pay gold, the Tax collector takes gold from the enemy's next income, and the Golden golem gets twice the stats from gold levels.",
+      "🏦 Trade Guild: 5 Trade units on your row pay +2 gold a round and raise interest to +3.",
+      "Class bonuses now need 5 units of a class anywhere on your row, not a whole row of one class.",
+      "The round banner names a class bonus only when you gain it, not every round you keep it.",
+      "🧭 Tactician gives each upgrade card 2 rerolls (was 3), and every ↻ button shows how many rerolls it has left.",
+      "📊 The Gold tab in round stats shows Trade gold and what the enemy's Tax collectors took.",
+    ],
+  },
+  {
     version: "1.16.0",
     date: "Dec 3, 2026",
     notes: [

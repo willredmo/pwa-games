@@ -18,7 +18,7 @@ import { synergyOf } from "../src/engine/units";
 import type { Side } from "../src/engine/types";
 import { newBoard, aiCommit, aiEconomyCommit, humanCommit, HARD_TUNING, drillFor, PICK_COUNT, type Difficulty, aiPickAugment, aiTakeAugment, isAugmentRound, refreshForRound, upgradeTier, augmentOfferCount } from "../src/game/match";
 import { createAugmentState, offerAugments, takeAugment, OFFERED_AUGMENTS as AUGMENTS, aiTarget, applyTarget, newUpgradeSeed, rollRarity } from "../src/game/augments";
-import { settleRound } from "../src/game/roundEnd";
+import { settleRound, settleTrade } from "../src/game/roundEnd";
 
 type DrawRule = "none" | "more-damage" | "both";
 const args = process.argv.slice(2);
@@ -73,8 +73,8 @@ const MAXR = 10; // rounds >= MAXR bucketed together
 const byRound = Array.from({ length: MAXR + 1 }, () => ({ n: 0, draws: 0, dmg: 0 }));
 const augWin: Record<string, [number, number]> = {};
 // Full-row synergies: rounds they fired, and [won, n] for sides holding one in the final round.
-const synRounds: Record<string, number> = { attack: 0, defense: 0, support: 0 };
-const synWin: Record<string, [number, number]> = { attack: [0, 0], defense: [0, 0], support: [0, 0] };
+const synRounds: Record<string, number> = { attack: 0, defense: 0, support: 0, trade: 0 };
+const synWin: Record<string, [number, number]> = { attack: [0, 0], defense: [0, 0], support: [0, 0], trade: [0, 0] };
 // Unit levels (merges + 1) on each row at match end, and each row's highest.
 const endLevels: number[] = [];
 // Per unit type: [matches won, matches] for sides fielding it at match end.
@@ -149,6 +149,7 @@ for (let i = 0; i < N; i++) {
     // Same round-end bookkeeping as the app (Momentum, Rally, kills, Veteran,
     // Field medic) — before reading HP, since Field medic heals the result.
     for (const s of SIDES) settleRound(res, s, aug[s], c);
+    settleTrade(res, c, aug.player, aug.enemy);
     const hp = { ...res.board.hp };
     let applied = res.hpLoss, isDraw = !res.roundWinner, mw = res.matchWinner;
     if (isDraw && rule !== "none") {
@@ -210,6 +211,23 @@ for (let i = 0; i < N; i++) {
 rounds.sort((a, b) => a - b);
 const pct = (p: number) => rounds[Math.min(rounds.length - 1, Math.floor(p * rounds.length))];
 const f = (x: number, d = 1) => x.toFixed(d);
+// --brief (`pnpm quick`): a few lines, only what's out of line. Units and
+// upgrades outside BRIEF_BAND with at least BRIEF_N samples, and class bonuses.
+if (args.includes("--brief")) {
+  const BRIEF_BAND = [40, 62];
+  const BRIEF_N = 150;
+  const out = (rates: Record<string, [number, number]>) =>
+    Object.entries(rates)
+      .filter(([, [w, n]]) => n >= BRIEF_N && (100 * w / n < BRIEF_BAND[0] || 100 * w / n > BRIEF_BAND[1]))
+      .sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1])
+      .map(([k, [w, n]]) => `${k} ${f(100 * w / n, 0)}%`)
+      .join(", ") || "none";
+  console.log(`sim ${N}: ${diff.player} ${f(100 * sideWins.player / N)}% vs ${diff.enemy} ${f(100 * sideWins.enemy / N)}% · rounds median ${pct(0.5)} p90 ${pct(0.9)} max ${rounds[rounds.length - 1]} · cap hits ${capHits}`);
+  console.log(`units outside ${BRIEF_BAND.join("-")}%: ${out(unitWin)}`);
+  console.log(`upgrades outside ${BRIEF_BAND.join("-")}%: ${out(augWin)}`);
+  console.log(`class bonuses: ${Object.entries(synWin).filter(([, [, n]]) => n).map(([a, [w, n]]) => `${a} ${f(100 * w / n, 0)}% (n=${n})`).join(", ") || "none"}`);
+  process.exit(0);
+}
 console.log(`draw rule: ${rule}   matches: ${N}   cap: ${CAP}`);
 console.log(`player (${diff.player}) wins ${f(100 * sideWins.player / N)}%   enemy (${diff.enemy}) wins ${f(100 * sideWins.enemy / N)}%`);
 console.log(`rounds/match: p10 ${pct(0.1)} median ${pct(0.5)} p90 ${pct(0.9)} max ${rounds[rounds.length - 1]}   mean ${f(totRounds / N)}`);

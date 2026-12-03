@@ -1,7 +1,9 @@
 import type { Board, RoundResult, Side, Unit } from "../engine/types";
 import { countBerserkerDeaths, getAugment, hasAugment, type AugmentState } from "./augments";
 import { startHpOf } from "./match";
-import { ECON } from "./economy";
+import { ECON, GUILD_GOLD, bountyGold, levyOf, merchantGold } from "./economy";
+import { capacityOf, levelCapOf, sideUnits } from "../engine/board";
+import { isMastered, synergyOf } from "../engine/units";
 
 // Round-end bookkeeping for one side's augments (Momentum stacks, Rally deaths,
 // Overwhelm kills, Veteran growth). Shared by App and the balance sim so the two
@@ -134,4 +136,57 @@ export function growthSince(
     if (g.atk > 0 || g.hp > 0 || g.levels) out.push(g);
   }
   return out;
+}
+
+/**
+ * Trade units' gold for both sides at once (2026-12-03): Merchants, Bounty
+ * hunters' kills, the Tax collector's levy and the Trade Guild. Paid with the
+ * next round's income (`earnRound`). Both sides together, from the same
+ * result, so every device works out the same numbers in the same order: a
+ * levy is a cut to the other side's next income, never gold taken from what
+ * it holds (that would depend on which side was settled first).
+ */
+export function settleTrade(result: RoundResult, committed: Board, player: AugmentState, enemy: AugmentState): void {
+  const cap = levelCapOf(committed);
+  const events = result.ticks.flatMap((t) => t.events);
+  // Who landed the blow that left each unit dead (the last damaging hit on it).
+  const lastHit = new Map<string, string>();
+  for (const e of events) if (e.type === "attack" && e.damage > 0) lastHit.set(e.target, e.attacker);
+  const standing = new Set(
+    (["player", "enemy"] as Side[]).flatMap((s) => sideUnits(result.board, s).filter((u) => u.hp > 0).map((u) => u.id)),
+  );
+  // Fallen units may be gone from the result's lanes: a unit that started the
+  // round (the committed rows) and isn't standing at the end fell.
+  const dead = new Set(
+    (["player", "enemy"] as Side[]).flatMap((s) => sideUnits(committed, s).filter((u) => !standing.has(u.id)).map((u) => u.id)),
+  );
+  const state = { player, enemy } as const;
+  const gain: Record<Side, number> = { player: 0, enemy: 0 };
+  const levy: Record<Side, number> = { player: 0, enemy: 0 };
+  const guild: Record<Side, boolean> = { player: false, enemy: false };
+  for (const side of ["player", "enemy"] as Side[]) {
+    if (!state[side].econ) continue;
+    const row = sideUnits(committed, side);
+    for (const u of row) {
+      const mastered = isMastered(u.merges, cap);
+      if (u.key === "merchant") gain[side] += merchantGold(u.merges, standing.has(u.id), mastered);
+      else if (u.key === "bounty") {
+        let kills = 0;
+        for (const [target, by] of lastHit) if (by === u.id && dead.has(target)) kills++;
+        gain[side] += bountyGold(u.merges, kills, mastered);
+      } else if (u.key === "taxman" && standing.has(u.id)) levy[side] += levyOf(u.merges, mastered);
+    }
+    if (synergyOf(row, capacityOf(committed, side)) === "trade") {
+      guild[side] = true;
+      gain[side] += GUILD_GOLD;
+    }
+  }
+  for (const side of ["player", "enemy"] as Side[]) {
+    const e = state[side].econ;
+    if (!e) continue;
+    const other: Side = side === "player" ? "enemy" : "player";
+    e.trade = gain[side] + levy[side];
+    e.taxed = state[other].econ ? levy[other] : 0;
+    e.guild = guild[side];
+  }
 }

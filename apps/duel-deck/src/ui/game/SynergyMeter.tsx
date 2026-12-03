@@ -29,7 +29,7 @@ export function SynergyMeter({ goal }: { goal: SynergyGoal }) {
   const short = goal.done ? `${syn.name}!` : goal.swap > 0 ? `swap ${goal.swap}` : `${need} more`;
   const title = goal.done
     ? `${syn.name} is on: ${syn.text}`
-    : `${syn.name}: at least ${goal.cap} units, all ${cls}. ${goal.have}/${goal.cap}${
+    : `${syn.name}: ${goal.cap} ${cls} units on your row. ${goal.have}/${goal.cap}${
         goal.swap > 0 ? `; replace ${goal.swap} unit${goal.swap > 1 ? "s" : ""} of another class` : `; ${need} more to go`
       }. ${syn.text}`;
   return (
@@ -62,10 +62,11 @@ export function synergyGoalOf(board: Board): SynergyGoal | null {
   const cls = done ?? [...counts].sort((a, b) => b[1] - a[1] || (a[0] === front ? -1 : b[0] === front ? 1 : 0))[0][0];
   const have = counts.get(cls) ?? 0;
   if (!done && have < 2) return null;
-  const target = Math.max(SYNERGY_MIN, units.length);
-  const pips = Array.from({ length: target }, (_, i): SynergyPip => {
-    const u = units[i];
-    return !u ? "empty" : UNITS[u.key].archetype === cls ? "match" : "other";
-  });
-  return { cls, done: !!done, have, cap: target, swap: units.length - have, pips };
+  // Five of the class anywhere in the row (2026-12-03): the pips count toward
+  // five; a full row with too few means swapping some out.
+  const need = Math.max(0, SYNERGY_MIN - have);
+  const room = Math.max(0, cap - units.length);
+  const swap = Math.max(0, need - room);
+  const pips = Array.from({ length: SYNERGY_MIN }, (_, i): SynergyPip => (i < have ? "match" : i < have + Math.min(need, room) ? "empty" : "other"));
+  return { cls, done: !!done, have: Math.min(have, SYNERGY_MIN), cap: SYNERGY_MIN, swap, pips };
 }

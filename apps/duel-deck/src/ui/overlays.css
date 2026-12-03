@@ -641,6 +641,7 @@
 .class-card--attack { border-left-color: #ff7a45; }
 .class-card--defense { border-left-color: #6fb2ff; }
 .class-card--support { border-left-color: #7bd88f; }
+.class-card--trade { border-left-color: #f0b429; }
 .class-card__head { display: flex; align-items: center; gap: 0.4rem; }
 .class-card__head h3 { margin: 0; font-size: 1rem; }
 .class-card__icon { font-size: 1.1rem; }
@@ -665,6 +666,7 @@
 .codex-class--attack { border-color: #ff7a45; }
 .codex-class--defense { border-color: #6fb2ff; }
 .codex-class--support { border-color: #7bd88f; }
+.codex-class--trade { border-color: #f0b429; }
 .codex-anchor { scroll-margin-top: 5.5rem; }
 button.unit-entry__aug {
   border: 1px solid transparent;
@@ -955,6 +957,7 @@ button.unit-entry__aug:hover, button.unit-entry__aug:focus-visible { border-colo
 }
 
 .aug-reroll {
+  position: relative;
   display: grid;
   place-items: center;
   width: 2.6rem;
@@ -1402,3 +1405,21 @@ button.econ-bar__gold:hover { border-color: #e2b24a; }
 
 /* Draft patch notes, shown on preview builds only (ui/PatchNotes.tsx). */
 .notes__release--draft { border: 1px dashed rgba(79, 155, 255, 0.6); border-radius: 10px; padding: 0 0.7rem 0.2rem; background: rgba(79, 155, 255, 0.06); }
+
+/* Rerolls left on an upgrade card (1, or 2 with Tactician). */
+.aug-reroll__n {
+  position: absolute;
+  top: -0.45rem;
+  right: -0.45rem;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  padding: 0 0.2rem;
+  border-radius: 999px;
+  background: #f0b429;
+  color: #2a1f05;
+  font-size: 0.66rem;
+  font-weight: 900;
+  line-height: 1.05rem;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}

@@ -306,7 +306,7 @@ export function OfferInfo({
       </div>
       <div className="unit-info__base">{u.role}</div>
       <div className="unit-info__class">
-        {ARCHETYPES[u.archetype].icon} {ARCHETYPES[u.archetype].name} class · a full row of one class gets{" "}
+        {ARCHETYPES[u.archetype].icon} {ARCHETYPES[u.archetype].name} class · 5 of this class on your row get{" "}
         <strong>
           {SYNERGIES[u.archetype].icon} {SYNERGIES[u.archetype].name}
         </strong>

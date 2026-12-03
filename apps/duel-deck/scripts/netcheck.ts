@@ -21,13 +21,13 @@ import { resolveRound } from "../src/engine/combat";
 import type { Side, Unit } from "../src/engine/types";
 import { ENEMY, LEVEL_CAP_OPTIONS, PLAYER, chargeNewUpgrades, newBoard, refreshForRound } from "../src/game/match";
 import { OFFERED_AUGMENTS as AUGMENTS, aiTarget, applyTarget, createAugmentState, takeAugment, type AugmentState } from "../src/game/augments";
-import { settleRound } from "../src/game/roundEnd";
+import { settleRound, settleTrade } from "../src/game/roundEnd";
 import { buyHeal, earnRound, econOf, slotCost } from "../src/game/economy";
 import { packCommit, unpackCommit, type Commit } from "../src/online/room";
 
 const MATCHES = Number(process.argv[2]) || 200;
 const ROUND_CAP = 14;
-const KEYS = ["guard", "striker", "skirmisher", "bulwark", "berserker", "squire", "herald", "lancer", "medic", "warden", "acolyte"];
+const KEYS = ["guard", "striker", "skirmisher", "bulwark", "berserker", "squire", "herald", "lancer", "medic", "warden", "acolyte", "merchant", "hoarder", "bounty", "taxman", "golem"];
 const pick = <T,>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
 const flip = (s: Side | null) => (s === "player" ? "enemy" : s === "enemy" ? "player" : null);
 
@@ -179,6 +179,10 @@ for (let m = 0; m < MATCHES; m++) {
     viewB.theirs = rb.board.hp.enemy;
     settleRound(ra, PLAYER, aAug, aBoard);
     settleRound(rb, PLAYER, bAug, bBoard);
+    // Each device settles Trade gold for both sides; only its own purse counts
+    // (the other's arrives in their next commit), so a copy stands in for it.
+    settleTrade(ra, aBoard, aAug, structuredClone(bAug));
+    settleTrade(rb, bBoard, bAug, structuredClone(aAug));
     // Fallen units respawn, carrying any Fortify growth, as in the app.
     aRow = occupants(aBoard, PLAYER, 0).map((u) => ({ ...u }));
     bRow = occupants(bBoard, PLAYER, 0).map((u) => ({ ...u }));

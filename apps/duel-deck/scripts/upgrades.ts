@@ -11,7 +11,7 @@ import { canMerge, cloneBoard, insertUnit, levelCapOf, makeUnit, mergeGain, occu
 import { resolveRound } from "../src/engine/combat";
 import { readFileSync } from "node:fs";
 import { CHALLENGE_UPGRADES, CH_GOLD, CH_START_SLOTS, CH_UPGRADE, ENEMY_ROW, answerCost, answerWins, challengeRound, dailyChallenge, pastDays } from "../src/game/challenge";
-import { KNIGHT_AT, OFFER_KEYS, UNITS, isMastered } from "../src/engine/units";
+import { KNIGHT_AT, OFFER_KEYS, UNITS, isMastered, synergyOf } from "../src/engine/units";
 import type { UnitTraits, AttackEvent, BattleEvent, Board, BuffEvent, HealEvent, RoundResult, Side, Unit } from "../src/engine/types";
 import {
   OFFERED_AUGMENTS,
@@ -42,8 +42,8 @@ import {
   type MatchRules,
   rollOffer,
 } from "../src/game/match";
-import { settleRound } from "../src/game/roundEnd";
-import { ECON, earnRound, econOf, incomeCost, levelCost, slotCost } from "../src/game/economy";
+import { settleRound, settleTrade } from "../src/game/roundEnd";
+import { ECON, earnRound, earnings, econOf, incomeCost, interestOf, levelCost, slotCost } from "../src/game/economy";
 import { MAX_LEVEL as PROGRESSION_MAX, MAX_MATCH_XP, STARTER, TRACK, levelOf, matchXp, unlockedAt, xpToNext } from "../src/game/progression";
 
 // --- Harness ---------------------------------------------------------------
@@ -1003,7 +1003,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
 {
   const st = createAugmentState();
   takeAugment(st, "tactician", []);
-  check("tactician", "3 cards, each rerolled three times", augmentOfferCount(st) === 3 && augmentRerollsFor(st) === 3, [augmentOfferCount(st), augmentRerollsFor(st)]);
+  check("tactician", "3 cards, each rerolled twice", augmentOfferCount(st) === 3 && augmentRerollsFor(st) === 2, [augmentOfferCount(st), augmentRerollsFor(st)]);
 }
 
 // --- Daily challenge -----------------------------------------------------------
@@ -1070,6 +1070,43 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("lighthouse", "Beacons relay ×1 more, +3 attack, +10 health", bc.d("relay") === 100 && bc.on.atk - bc.off.atk === 3 && bc.on.maxHp - bc.off.maxHp === 10 && bc.guardSame);
   const kn = pair({ key: "knight", merges: KNIGHT_AT }, "order-of-the-realm");
   check("order-of-the-realm", "Knights +6 attack, +12 health, 1 more armour", kn.on.atk - kn.off.atk === 6 && kn.on.maxHp - kn.off.maxHp === 12 && kn.d("damageReduction") === 1 && kn.guardSame);
+}
+
+// --- Trade units and class bonuses (2026-12-03) -------------------------------
+{
+  // Class bonus: 5 of one class, whatever else is on the row.
+  check("synergy", "5 Defense units beside 2 others is Iron Line", synergyOf([{ key: "guard" }, { key: "bulwark" }, { key: "guard" }, { key: "striker" }, { key: "sentinel" }, { key: "medic" }, { key: "guard" }], 8) === "defense");
+  check("synergy", "4 of a class isn't", synergyOf([{ key: "guard" }, { key: "bulwark" }, { key: "guard" }, { key: "striker" }, { key: "sentinel" }], 8) === null);
+  // Hoarder: stats from gold held.
+  const rich = setup(["hoarder"], ["guard"], [], { aug: { econ: { gold: 15, slots: 5, incomes: 0, tier: 1 } } });
+  const poor = setup(["hoarder"], ["guard"]);
+  check("hoarder", "+1 attack and +2 health per 5 gold held", rich.p[0].atk - poor.p[0].atk === 3 && rich.p[0].maxHp - poor.p[0].maxHp === 6, [rich.p[0].atk, poor.p[0].atk]);
+  // Golden golem: a gold level gives it twice a level's stats.
+  const g = setup(["golem", "guard"], ["guard"]);
+  const golemBefore = g.p[0].baseAtk;
+  const guardBefore = g.p[1].baseAtk;
+  levelUp(g.p[0], 1, { state: g.pAug, board: g.board, side: PLAYER, id: "gold" });
+  levelUp(g.p[1], 1, { state: g.pAug, board: g.board, side: PLAYER, id: "gold" });
+  const gg = mergeGain("golem", mergeRatioFor(createAugmentState()), 0);
+  check("golem", "a gold level gives the Golem twice a level's stats, a Guard once", g.p[0].baseAtk - golemBefore === 2 * gg.atk && g.p[1].baseAtk - guardBefore === mergeGain("guard", mergeRatioFor(createAugmentState()), 0).atk);
+  // Round-end gold: Merchants, the Levy, the Trade Guild.
+  const trade = (mine: U[], theirs: U[]) => {
+    const s = setup(mine, theirs, [], { aug: { econ: { gold: 0, slots: 5, incomes: 0, tier: 1 } } });
+    econOf(s.eAug);
+    const r = resolveRound(s.board);
+    settleTrade(r, s.board, s.pAug, s.eAug);
+    return { p: econOf(s.pAug), e: econOf(s.eAug), r };
+  };
+  const m = trade([{ key: "guard", hp: 99, atk: 20 }, "merchant"], ["guard"]);
+  check("merchant", "a standing Merchant earns 2 next round", m.p.trade === 2, m.p.trade);
+  const t = trade([{ key: "guard", hp: 99, atk: 20 }, "taxman"], ["guard"]);
+  check("taxman", "a standing Tax collector: +1 for you, −1 for them", t.p.trade === 1 && t.e.taxed === 1, [t.p.trade, t.e.taxed]);
+  const before = earnings(t.e);
+  check("taxman", "the levy comes off their next income", before === ECON.income - 1, before);
+  const guild = trade([{ key: "merchant", hp: 99, atk: 20 }, "merchant", "hoarder", "golem", "taxman"], ["guard"]);
+  check("guild", "a Trade Guild: +2 gold and interest up to +3", guild.p.guild === true && (guild.p.trade ?? 0) >= 2 + 2 + 1 && interestOf(30, true) === 3 && interestOf(30) === 2, guild.p);
+  const b = trade([{ key: "bounty", atk: 30, hp: 99 }], ["guard", "guard", "guard", "guard", "guard"]);
+  check("bounty", "kills pay 1 each, up to 3 a round", b.p.trade === 3, b.p.trade);
 }
 
 // --- Coverage ----------------------------------------------------------------

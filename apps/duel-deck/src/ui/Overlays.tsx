@@ -235,10 +235,11 @@ export function AugmentPanel({
                       className="aug-reroll"
                       onClick={() => onReroll(i)}
                       disabled={(rerollsLeft[i] ?? 0) <= 0 || peeking || !!picked}
-                      aria-label={`Reroll ${a.name}`}
-                      title={(rerollsLeft[i] ?? 0) > 0 ? "Reroll this card" : "Already rerolled"}
+                      aria-label={`Reroll ${a.name}: ${rerollsLeft[i] ?? 0} left`}
+                      title={(rerollsLeft[i] ?? 0) > 0 ? `Reroll this card (${rerollsLeft[i]} left)` : "No rerolls left"}
                     >
                       ↻
+                      {(rerollsLeft[i] ?? 0) > 0 && <span className="aug-reroll__n">{rerollsLeft[i]}</span>}
                     </button>
                   )}
                 </div>
@@ -842,7 +843,7 @@ export function ResultPanel({ winner, round, stats, hp, startHp, upgrades, oppon
 }
 
 type CodexTab = "units" | "upgrades";
-const CLASS_ORDER = ["attack", "defense", "support"] as const;
+const CLASS_ORDER = ["attack", "defense", "support", "trade"] as const;
 const unitAnchor = (key: string) => `codex-unit-${key}`;
 const augAnchor = (id: string) => `codex-aug-${id}`;
 /** The upgrades built around a unit (not the ones that touch every unit). */
@@ -913,7 +914,7 @@ function CodexUnits({ onUnit, onAug }: { onUnit: (key: string) => void; onAug: (
       {/* Classes first: they decide which units belong together. */}
       <section className="class-guide" aria-label="Classes">
         <p className="class-guide__intro">
-          Every unit has a class. Field <strong>5 or more units, all of one class</strong>, and the whole row gets
+          Every unit has a class. Field <strong>5 units of one class</strong> (the rest of the row can be anything), and the whole row gets
           that class's bonus each round. Tap a unit to jump to it.
         </p>
         <div className="class-guide__list">
@@ -1176,13 +1177,15 @@ export function RoundStatsPanel({ round, stats, winner, cap, earned, gold, growt
               ["Income bought", earned.income, undefined],
               ["Interest", earned.interest, `on the ${earned.held}🪙 you held: +1 per ${ECON.interestPer}, up to +${ECON.interestCap}`],
               ["Round won", earned.win, earned.win ? "you won the round before" : "win a round for +" + ECON.winGold],
+              ...(earned.trade ? [["💰 Trade units", earned.trade, "Merchants, bounties, levies and the Trade Guild"]] : []),
+              ...(earned.taxed ? [["Levied by the enemy", -earned.taxed, "their Tax collectors"]] : []),
             ].map(([label, n, note]) => (
               <li key={label as string} className="gold-panel__row">
                 <span>
                   {label}
                   {note && <small>{note}</small>}
                 </span>
-                <b>+{n as number}🪙</b>
+                <b>{(n as number) < 0 ? "−" : "+"}{Math.abs(n as number)}🪙</b>
               </li>
             ))}
             <li className="gold-panel__row gold-panel__row--total">
@@ -1423,8 +1426,8 @@ export function HelpPanel({ onClose }: HelpPanelProps) {
           <li><strong>Merging</strong> adds half the card's stats and a level, the cheap way to grow. At the level cap (MAX, {MAX_LEVEL} unless the match settings change it) a unit's ability gets stronger, merging stops, and only gold levels take it further.</li>
           <li><strong>Upgrades</strong>: every {AUGMENT_EVERY} rounds, pick one that lasts the whole match.</li>
           <li>
-            <strong>Classes</strong>: field 5 or more units, all one class, for a bonus each round:{" "}
-            {(["attack", "defense", "support"] as const).map((a, i) => (
+            <strong>Classes</strong>: field 5 units of one class (any others beside them) for a bonus each round:{" "}
+            {(["attack", "defense", "support", "trade"] as const).map((a, i) => (
               <span key={a}>
                 {i ? ", " : ""}
                 {ARCHETYPES[a].icon} {SYNERGIES[a].name}

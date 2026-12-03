@@ -8,14 +8,14 @@ export function otherSide(side: Side): Side {
   return side === "player" ? "enemy" : "player";
 }
 
-export type Shape = "circle" | "square" | "triangle" | "diamond" | "hexagon" | "shield" | "star" | "kite" | "cross" | "octagon" | "drop" | "lantern" | "pillar";
+export type Shape = "circle" | "square" | "triangle" | "diamond" | "hexagon" | "shield" | "star" | "kite" | "cross" | "octagon" | "drop" | "lantern" | "pillar" | "pouch" | "chest" | "badge" | "ledger" | "golem";
 
 /**
  * A unit's class. A row whose every slot holds one class gets that class's
  * synergy (`SYNERGIES` in engine/units.ts). Separate from `classes`, which are
  * the tags upgrades target.
  */
-export type Archetype = "attack" | "defense" | "support";
+export type Archetype = "attack" | "defense" | "support" | "trade";
 
 /** A unit definition (the pool-level template). */
 export interface UnitStats {
