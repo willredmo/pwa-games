@@ -1,11 +1,11 @@
 import { levelOf } from "../engine/units";
 import type { AugmentState } from "./augments";
 
-// The gold economy, a match setting (MatchRules.economy; off by default).
-// Instead of two free picks a round, each side earns gold and spends it:
-// cards, extra rerolls, a fifth slot, more income, level-2 cards. Numbers from
-// `pnpm economy` (scripts/economy.ts), where bots play these rules through the
-// real engine; see "Economy prototype" in CLAUDE.md.
+// The gold economy: every match since 2026-12-03 (the user's call; it was a
+// match setting, MatchRules.economy, and pick-2 the default). Each side earns
+// gold and spends it: cards, rerolls, slots, income, level-2 cards, levels,
+// upgrades, bans, heals. First numbers from `pnpm economy`; see "Gold
+// economy" in CLAUDE.md.
 
 export const ECON = {
   income: 4,
@@ -17,22 +17,30 @@ export const ECON = {
   /** +1 gold a round per this many held, up to `interestCap`. */
   interestPer: 6,
   interestCap: 2,
-  holdCap: 30,
+  /** Most gold held (raised 30 → 40 with the dearer slots, income and levels). */
+  holdCap: 40,
+  /** A row starts with this many slots and can be bought up to `maxSlots` (maxed units no longer earn slots). */
   startSlots: 4,
-  maxSlots: 5,
-  slot: 2,
-  /** What each income upgrade costs; each adds 1 gold a round. */
-  incomeCosts: [5, 8],
+  maxSlots: 8,
+  /** The first bought slot costs this, each after it `slotStep` more (3, 5, 7, 9). */
+  slot: 3,
+  slotStep: 2,
+  /** The first +1 income costs this; each after it costs `incomeStep` more than the last, plus one more each time (5, 8, 12, 17, 23 …), no limit. */
+  income1: 5,
+  incomeStep: 3,
   tier2: 10,
   /** Selling pays this, plus a gold per 2 levels. */
   sell: 2,
   // Late-game sinks (2026-12-02, feedback 2026-11-23-82xfbwxi: "more things
   // to do with extra money"): once the slot, income and Lv2 cards are bought
   // and the row is maxed, gold had nothing left to buy.
-  /** Train a placed unit: +`trainAtk`/+`trainHp` for good, as many times as gold allows. */
-  train: 4,
-  trainAtk: 1,
-  trainHp: 2,
+  /**
+   * Level up a placed unit by one (as a merge of its own type would), past
+   * the level cap too: the only way past it, since merges stop there. Costs
+   * `levelBase` + the unit's level, so a card's merge (2🪙) stays the cheap
+   * way to grow below the cap. Replaced Train (+1⚔ +2♥, 4🪙) on 2026-12-03.
+   */
+  levelBase: 3,
   /** An extra upgrade choice, once a round. */
   upgrade: 12,
   /** Take a unit type out of your own offers for the rest of the match, up to `maxBans`. */
@@ -112,7 +120,18 @@ export const cardPrice = (e: Econ) => ECON.unit + (e.tier - 1) * ECON.tierExtra;
 /** Cards this purse can buy. */
 export const affordable = (e: Econ) => Math.floor(e.gold / cardPrice(e));
 
-/** The next income upgrade's price, or null with both bought. */
-export const incomeCost = (e: Econ): number | null => ECON.incomeCosts[e.incomes] ?? null;
+/** The next +1 income's price: 5, 8, 12, 17, 23 … (each step one more than the last). */
+export function incomeCost(e: Econ): number {
+  let cost = ECON.income1;
+  for (let i = 0; i < e.incomes; i++) cost += ECON.incomeStep + i;
+  return cost;
+}
+
+/** The next slot's price (3, 5, 7, 9), or null at `maxSlots`. */
+export const slotCost = (e: Econ): number | null =>
+  e.slots >= ECON.maxSlots ? null : ECON.slot + (e.slots - ECON.startSlots) * ECON.slotStep;
+
+/** Gold to level up a unit with this many merges by one. */
+export const levelCost = (merges: number) => ECON.levelBase + levelOf(merges);
 
 export const sellValue = (merges: number) => ECON.sell + Math.floor(levelOf(merges) / 2);

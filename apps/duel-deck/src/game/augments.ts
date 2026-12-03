@@ -228,11 +228,6 @@ export function createAugmentState(): AugmentState {
   return { active: [], momentum: 0, rally: 0, kills: 0, grants: {} };
 }
 
-/** Gold economy: train a unit, +1⚔ +2♥ for good (a grant, so it travels online on the unit). */
-export function trainUnit(state: AugmentState, unit: Unit, atk: number, hp: number): void {
-  grant(state, unit, "train", { atk, hp });
-}
-
 const has = (u: Unit, cls: string) => u.classes.includes(cls);
 /** Most attack Berserker's rally can grant: with full rows Berserkers die every round. */
 export const RALLY_CAP = 3;

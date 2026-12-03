@@ -58,7 +58,7 @@ import {
   rerollAugment,
   rollRarity,
   takeAugment,
-  trainUnit,
+  levelUp,
   transferGrant,
   type AugmentDef,
   type AugmentState,
@@ -103,9 +103,9 @@ import { UpdatePrompt } from "./UpdatePrompt";
 import { displayName, isKawaii, kawaiiName, uwu, uwuWords } from "../game/kawaii";
 import { MenuPanel } from "./MenuPanel";
 import { awardMatch, unlockedUpgrades, type XpAward } from "../online/progress";
-import { challengeRound, grownUnit, type Challenge, type ChallengeResult } from "../game/challenge";
+import { CH_UPGRADE, chSlotCost, challengeRound, grownUnit, type Challenge, type ChallengeResult } from "../game/challenge";
 import { ChallengeOutcome, type ChOutcome } from "./game/ChallengeOutcome";
-import { ECON, affordable, buyHeal, canBan, canBuyUpgrade, canHeal, cardPrice, earnRound, earnings, econOf, healAmount, incomeCost, sellValue, type Econ } from "../game/economy";
+import { ECON, affordable, buyHeal, canBan, canBuyUpgrade, canHeal, cardPrice, earnRound, earnings, econOf, healAmount, incomeCost, levelCost, sellValue, slotCost, type Econ } from "../game/economy";
 import { SidePanels } from "./SidePanels";
 import {
   dropAction,
@@ -288,10 +288,11 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           ? TUTORIAL_OFFERS[1].slice()
           : rollOffer(OFFER_COUNT, saved?.player)),
   );
-  // In a gold match, "picks" are the cards this round's gold can still buy.
+  // In a gold match, "picks" are the cards this round's gold can still buy;
+  // in a challenge, the day's units still to place (they're free).
   const [picksLeft, setPicksLeft] = useState(
     challenge
-      ? challenge.ch.slots
+      ? challenge.ch.units.length
       : board.rules?.economy
         ? saved
           ? affordable(econOf(saved.player))
@@ -636,8 +637,21 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     if (rules.economy) earnRound(state);
     return state;
   };
-  const playerAug = useRef<AugmentState>(saved?.player ?? startAug());
-  const enemyAug = useRef<AugmentState>(saved?.enemy ?? chStart?.enemy ?? startAug());
+  /** A challenge's purse: the day's gold and starting slots. */
+  const chAug = () => {
+    const state = chStart!.player;
+    const e = econOf(state);
+    e.gold = challenge!.ch.gold;
+    e.slots = challenge!.ch.slots;
+    return state;
+  };
+  // Built once (useState's initialiser): a `useRef(expr)` re-evaluates expr on
+  // every render, and chAug() resets the challenge's shared purse, so gold
+  // spent there came straight back (found 2026-12-03).
+  const [startPlayer] = useState<AugmentState>(() => saved?.player ?? (chStart ? chAug() : startAug()));
+  const [startEnemy] = useState<AugmentState>(() => saved?.enemy ?? chStart?.enemy ?? startAug());
+  const playerAug = useRef<AugmentState>(startPlayer);
+  const enemyAug = useRef<AugmentState>(startEnemy);
   /**
    * The board as committed, before any blows land — every unit alive and in
    * queue order. Fallen units respawn at the end of the round, so this snapshot
@@ -941,7 +955,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     (current: Board, unusedPicks = 0) => {
       // Drill: a maxed row turns its unspent picks into attack for this round.
       // On the augment state, so it travels with an online commit.
-      playerAug.current.drill = drillFor(current, PLAYER, unusedPicks);
+      // A gold match has no Drill: unspent gold stays gold (and gold buys levels past the cap).
+      playerAug.current.drill = rules.economy ? 0 : drillFor(current, PLAYER, unusedPicks);
       if (online) {
         // Lock the row in and publish it. The round can't be built until the
         // opponent's arrives, so there is nothing to show but the wait.
@@ -1170,7 +1185,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
               : false;
       if (!ok) return;
       pushUndo();
-      const purse = rules.economy ? econOf(playerAug.current) : null;
+      // A challenge's units are free: its gold is for levels, upgrades and slots.
+      const purse = rules.economy && !challengeRef.current ? econOf(playerAug.current) : null;
       // A level-2 card: one more level, as a merge of its own kind.
       if (purse && purse.tier > 1) upgradeUnit(next, PLAYER, cell.lane, cell.spot, key, mergeRatioFor(playerAug.current));
       if (purse) purse.gold -= cardPrice(purse);
@@ -1530,16 +1546,16 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     setEconTick((n) => n + 1);
   };
 
-  /** Gold: train a placed unit, +1⚔ +2♥ for good. Undoable. */
-  const trainPlaced = (g: UnitGrab) => {
+  /** Gold: level a placed unit up by one, past the cap too (3 + its level). Undoable. */
+  const levelPlaced = (g: UnitGrab) => {
     const e = econOf(playerAug.current);
     const unit = sideUnits(board, PLAYER).find((u) => u.id === g.unitId);
-    if (phase !== "pick" || !unit || e.gold < ECON.train) return;
+    if (phase !== "pick" || !unit || e.gold < levelCost(unit.merges)) return;
     pushUndo();
-    e.gold -= ECON.train;
+    e.gold -= levelCost(unit.merges);
     const next = cloneBoard(board);
     const target = sideUnits(next, PLAYER).find((u) => u.id === unit.id)!;
-    trainUnit(playerAug.current, target, ECON.trainAtk, ECON.trainHp);
+    levelUp(target, 1, { state: playerAug.current, board: next, side: PLAYER, id: "gold" });
     refreshForRound(next, playerAug.current, enemyAug.current);
     sfx("upgrade");
     setBoard(next);
@@ -1622,35 +1638,38 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   };
 
   /** Take an upgrade; `unitId` is the unit a choose-a-unit upgrade lands on. */
-  /** A challenge's upgrades go back in the day's offer, and it's back to the row. */
-  const resetChallengeUpgrades = () => {
-    const ch = challengeRef.current?.ch;
-    if (!ch) return;
-    playerAug.current = createAugmentState();
-    const cards = ch.upgrades.map(getAugment).filter((a): a is AugmentDef => !!a);
-    setAugOffers(cards);
-    setAugRerolls(cards.map(() => 0));
-    setBoard(refreshed(board));
-    setPeeking(false);
-    setPhase("pick");
+  /** A challenge: buy one of the day's upgrades (opens the cards still on offer). */
+  const chUnowned = () => (challenge?.ch.upgrades ?? []).filter((id) => !playerAug.current.active.includes(id)).map(getAugment).filter((a): a is AugmentDef => !!a);
+  const openChallengeUpgrades = () => {
+    const left = chUnowned();
+    if (phase !== "pick" || left.length === 0) return;
+    if (econOf(playerAug.current).gold < CH_UPGRADE) {
+      setShowChUpgrades(true);
+      return;
+    }
+    setAugOffers(left);
+    setAugRerolls(left.map(() => 0));
+    setSelected(null);
+    setPhase("augment");
   };
 
   const onPickAugment = (id: string, unitId?: string) => {
     sfx("upgrade");
     const ch = challengeRef.current?.ch;
     if (ch) {
-      // A challenge: take the card, then the next choice from what's left.
-      // Back on the row after the last one, to reorder with them applied.
+      // A challenge: a bought card (CH_UPGRADE gold), then back to the row.
+      const e = econOf(playerAug.current);
+      if (e.gold < CH_UPGRADE || playerAug.current.active.includes(id)) return;
+      e.gold -= CH_UPGRADE;
       takeAugment(playerAug.current, id, sideUnits(board, PLAYER));
+      // Undo can't take an upgrade back: the stack would restore the gold alone.
+      setHistory([]);
       const next = cloneBoard(board);
       refreshForRound(next, playerAug.current, enemyAug.current);
       setBoard(next);
       setPeeking(false);
-      if (playerAug.current.active.length < ch.pickUpgrades) {
-        const left = augOffers.filter((a) => a.id !== id);
-        setAugOffers(left);
-        setAugRerolls(left.map(() => 0));
-      } else setPhase("pick");
+      setEconTick((n) => n + 1);
+      setPhase("pick");
       return;
     }
     const bought = boughtUpgrade.current;
@@ -1893,7 +1912,6 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     return unit ? { grab: selected, name: unit.name, merges: unit.merges, canSell: sideUnits(board, PLAYER).length > 1 } : null;
   })();
   /** A challenge plays units first: its upgrades are taken before Battle. */
-  const chUpgradesDue = !!challenge && playerAug.current.active.length < challenge.ch.pickUpgrades;
   /** A challenge's fight can be skipped: one round, and every retry would play it again. */
   const chSkip = !!challenge && phase === "battle" && !replaying && !!result;
 
@@ -2020,21 +2038,18 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         )}
         {phase === "augment" && (
           <AugmentPanel
-            // A challenge deals its choices one after another: a fresh panel for each.
+            // A challenge: a fresh panel for each purchase.
             key={challenge ? `challenge-${playerAug.current.active.length}` : undefined}
-            hint={
-              challenge
-                ? `Daily challenge · upgrade ${playerAug.current.active.length + 1} of ${challenge.ch.pickUpgrades}`
-                : undefined
-            }
+            hint={challenge ? `Daily challenge · ${CH_UPGRADE}🪙 each · you have ${econOf(playerAug.current).gold}🪙` : undefined}
+            hideRerolls={!!challenge}
             round={round}
             offers={augOffers}
             onPick={onPickAugment}
             peeking={peeking}
             onPeek={() => setPeeking((p) => !p)}
-            onBack={challenge ? resetChallengeUpgrades : undefined}
+            onBack={undefined}
             onCancel={
-              boughtUpgrade.current
+              boughtUpgrade.current || challenge
                 ? () => {
                     boughtUpgrade.current = false;
                     setPeeking(false);
@@ -2051,9 +2066,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         {showChUpgrades && phase === "pick" && challenge && (
           <AugmentPanel
             preview
-            hint={`Take ${challenge.ch.pickUpgrades} once your units are placed`}
+            hint={`Today's upgrades: ${CH_UPGRADE}🪙 each, and you have ${econOf(playerAug.current).gold}🪙`}
             round={round}
-            offers={augOffers}
+            offers={challenge.ch.upgrades.map(getAugment).filter((a): a is AugmentDef => !!a)}
             onPick={() => {}}
             peeking={false}
             onPeek={() => {}}
@@ -2264,15 +2279,13 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           onClick={() =>
             chSkip
               ? skipChallengeFight()
-              : chUpgradesDue
-                ? setPhase("augment")
-                : picksLeft > 0 && !rowMaxed(board, PLAYER) && !challenge && !rules.economy
+              : picksLeft > 0 && !rowMaxed(board, PLAYER) && !challenge && !rules.economy
                   ? setConfirmCommit(true)
                   : finishPicks(board)
           }
-          disabled={!chSkip && (phase !== "pick" || (chUpgradesDue && sideUnits(board, PLAYER).length === 0))}
+          disabled={!chSkip && (phase !== "pick" || (!!challenge && sideUnits(board, PLAYER).length === 0))}
         >
-          {chSkip ? "⏭ Skip to result" : chUpgradesDue ? "⬆ Choose upgrades" : "⚔ Battle"}
+          {chSkip ? "⏭ Skip to result" : "⚔ Battle"}
         </button>
         <button
           className={`ghost-btn${speed > 1 ? " ghost-btn--on" : ""}`}
@@ -2297,38 +2310,53 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         </button>
       </div>
 
-      {challenge && phase === "pick" && (
+      {challenge && phase === "pick" && purse && (
         <div className="ch-upgrades">
-          {chUpgradesDue ? (
-            <button className="ch-upgrades__row" onClick={() => setShowChUpgrades(true)} title="Read today's upgrades">
-              {augOffers.map((a) => (
-                <span key={a.id} className={`ch-upgrade ch-upgrade--${rarityOf(a)}`}>
-                  <span aria-hidden="true">{a.icon}</span> <span className="ch-upgrade__name">{a.name}</span>
-                </span>
-              ))}
-            </button>
-          ) : (
-            <>
-              <button className="ch-upgrades__row ch-upgrades__row--taken" onClick={() => setShowAugments(true)} title="Your upgrades">
-                {playerAug.current.active.map((id) => {
-                  const a = getAugment(id);
-                  return (
-                    a && (
-                      <span key={id} className={`ch-upgrade ch-upgrade--taken ch-upgrade--${rarityOf(a)}`}>
-                        <span aria-hidden="true">{a.icon}</span> <span className="ch-upgrade__name">{a.name}</span>
-                      </span>
-                    )
-                  );
-                })}
-              </button>
-              <button className="link-btn replay-btn" onClick={resetChallengeUpgrades}>
-                Change
-              </button>
-            </>
-          )}
+          {/* The day's upgrades: bought ones lit, the rest tap to buy. */}
+          <button className="ch-upgrades__row" onClick={openChallengeUpgrades} title={`Buy an upgrade: ${CH_UPGRADE}🪙 each`}>
+            {challenge.ch.upgrades.map((id) => {
+              const a = getAugment(id);
+              const owned = playerAug.current.active.includes(id);
+              return (
+                a && (
+                  <span key={id} className={`ch-upgrade ch-upgrade--${rarityOf(a)}${owned ? " ch-upgrade--taken" : ""}`}>
+                    <span aria-hidden="true">{owned ? "✓" : a.icon}</span> <span className="ch-upgrade__name">{a.name}</span>
+                  </span>
+                )
+              );
+            })}
+          </button>
         </div>
       )}
-      {purse && phase === "pick" && (
+      {challenge && purse && phase === "pick" && (
+        <div className="econ-bar">
+          <span className="econ-bar__gold" title="Today's gold: levels, upgrades and slots">
+            🪙 {purse.gold}
+          </span>
+          <span className="econ-bar__shop">
+            {sellable ? (
+              <button className="econ-btn" disabled={purse.gold < levelCost(sellable.merges)} onClick={() => levelPlaced(sellable.grab)} title="One more level for this unit">
+                ⬆ Level {levelOf(sellable.merges)}→{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges)}</b>
+              </button>
+            ) : (
+              <>
+                {chSlotCost(purse.slots) !== null && (
+                  <button className="econ-btn" disabled={purse.gold < chSlotCost(purse.slots)!} onClick={() => buy(chSlotCost(purse.slots)!, (e) => void e.slots++)} title="One more slot in your row">
+                    Slot {purse.slots + 1} <b>{chSlotCost(purse.slots)}</b>
+                  </button>
+                )}
+                {chUnowned().length > 0 && (
+                  <button className="econ-btn" disabled={purse.gold < CH_UPGRADE} onClick={openChallengeUpgrades} title="Buy one of today's upgrades">
+                    ⬆ Upgrade <b>{CH_UPGRADE}</b>
+                  </button>
+                )}
+                <span className="econ-bar__tip">Tap a unit to level it up</span>
+              </>
+            )}
+          </span>
+        </div>
+      )}
+      {purse && !challenge && phase === "pick" && (
         <div className="econ-bar">
           <span className="econ-bar__gold" title="Gold now, and what you'll earn next round">
             🪙 {purse.gold}
@@ -2341,8 +2369,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           ) : null}
           {sellable ? (
             <>
-              <button className="econ-btn" disabled={purse.gold < ECON.train} onClick={() => trainPlaced(sellable.grab)} title={`+${ECON.trainAtk} attack and +${ECON.trainHp} health for good`}>
-                🏋️ Train +{ECON.trainAtk}⚔+{ECON.trainHp}♥ <b>{ECON.train}</b>
+              <button className="econ-btn" disabled={purse.gold < levelCost(sellable.merges)} onClick={() => levelPlaced(sellable.grab)} title="One more level, past the level cap too. Merging a card is cheaper below the cap.">
+                ⬆ Level {levelOf(sellable.merges)}→{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges)}</b>
               </button>
               {sellable.canSell && (
                 <button className="econ-btn econ-btn--sell" onClick={() => sellUnit(sellable.grab)}>
@@ -2352,16 +2380,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             </>
           ) : (
             <span className="econ-bar__shop">
-              {purse.slots < ECON.maxSlots && (
-                <button className="econ-btn" disabled={purse.gold < ECON.slot} onClick={() => buy(ECON.slot, (e) => void e.slots++)}>
-                  Slot <b>{ECON.slot}</b>
+              {slotCost(purse) !== null && (
+                <button className="econ-btn" disabled={purse.gold < slotCost(purse)!} onClick={() => buy(slotCost(purse)!, (e) => void e.slots++)} title={`Slot ${purse.slots + 1} of ${ECON.maxSlots}: each costs more than the last`}>
+                  Slot {purse.slots + 1} <b>{slotCost(purse)}</b>
                 </button>
               )}
-              {incomeCost(purse) !== null && (
-                <button className="econ-btn" disabled={purse.gold < incomeCost(purse)!} onClick={() => buy(incomeCost(purse)!, (e) => void e.incomes++)}>
-                  +1 income <b>{incomeCost(purse)}</b>
-                </button>
-              )}
+              <button className="econ-btn" disabled={purse.gold < incomeCost(purse)} onClick={() => buy(incomeCost(purse), (e) => void e.incomes++)} title="+1 gold every round; each costs more than the last">
+                +1 income <b>{incomeCost(purse)}</b>
+              </button>
               {purse.tier === 1 && (
                 <button className="econ-btn" disabled={purse.gold < ECON.tier2} onClick={() => buy(ECON.tier2, (e) => void (e.tier = 2))}>
                   Lv2 cards <b>{ECON.tier2}</b>
@@ -2382,7 +2408,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                   ♥ Heal +{Math.min(healAmount(startHpOf(board)), startHpOf(board) - board.hp.player)} <b>{ECON.heal}</b>
                 </button>
               )}
-              {rowMaxed(board, PLAYER) && <span className="econ-bar__tip">Tap a unit to train it</span>}
+              {rowMaxed(board, PLAYER) && <span className="econ-bar__tip">Tap a unit to level it past the cap</span>}
             </span>
           )}
         </div>
@@ -2394,7 +2420,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         >
           {synergyGoal && <SynergyMeter goal={synergyGoal} />}
           {/* Phones get the short form: the label shares one line with Reroll. */}
-          {purse ? (
+          {challenge && purse ? (
+            <LongShort long={`Units are free · ${sideUnits(board, PLAYER).length}/${purse.slots} slots filled`} short={`Free · ${sideUnits(board, PLAYER).length}/${purse.slots} slots`} />
+          ) : purse ? (
             <LongShort long={`Cards ${cardPrice(purse)}🪙 each · can buy ${picksLeft}`} short={`${cardPrice(purse)}🪙 a card · ${picksLeft}`} />
           ) : picksLeft > 0 && rowMaxed(board, PLAYER) ? (
             <LongShort long={`Row maxed · unused picks → 🎯 Drill +${picksLeft}⚔`} short={`🎯 Drill +${picksLeft}⚔ if unused`} />

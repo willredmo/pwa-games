@@ -22,7 +22,7 @@ import type { Side, Unit } from "../src/engine/types";
 import { ENEMY, LEVEL_CAP_OPTIONS, PLAYER, chargeNewUpgrades, newBoard, refreshForRound } from "../src/game/match";
 import { OFFERED_AUGMENTS as AUGMENTS, aiTarget, applyTarget, createAugmentState, takeAugment, type AugmentState } from "../src/game/augments";
 import { settleRound } from "../src/game/roundEnd";
-import { ECON, buyHeal, earnRound, econOf } from "../src/game/economy";
+import { buyHeal, earnRound, econOf, slotCost } from "../src/game/economy";
 import { packCommit, unpackCommit, type Commit } from "../src/online/room";
 
 const MATCHES = Number(process.argv[2]) || 200;
@@ -99,16 +99,17 @@ for (let m = 0; m < MATCHES; m++) {
   const viewA: View = { mine: 200, theirs: 200, theirUpgrades: [] };
   const viewB: View = { mine: 200, theirs: 200, theirUpgrades: [] };
   const cap = pick(LEVEL_CAP_OPTIONS);
-  // Every other match is a gold match: each purse (and the row size it has
-  // paid for) travels on the augment state and must arrive intact.
-  const economy = m % 2 === 1;
+  // Every match is a gold match (2026-12-03): each purse (and the row size it
+  // has paid for) travels on the augment state and must arrive intact.
+  const economy = true;
   const rowFor = (aug: AugmentState) => (economy ? econOf(aug).slots : 5);
   const spend = (aug: AugmentState, view: View) => {
     const e = econOf(aug);
     // Heals change a pool both devices track: the gain must arrive with the commit.
     if (Math.random() < 0.4) view.mine += buyHeal(e, view.mine, 200);
-    if (e.slots < ECON.maxSlots && e.gold >= ECON.slot && Math.random() < 0.3) {
-      e.gold -= ECON.slot;
+    const slot = slotCost(e);
+    if (slot !== null && e.gold >= slot && Math.random() < 0.3) {
+      e.gold -= slot;
       e.slots++;
     }
     e.gold = Math.max(0, e.gold - Math.floor(Math.random() * 5));

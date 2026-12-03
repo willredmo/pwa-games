@@ -83,8 +83,8 @@ export function ChallengeScreen({ day, last, onDay, onPlay, onClose }: Challenge
           </button>
         </div>
         <p className="panel__hint">
-          One round, the same for everyone each day. Place five of the day's units, take two of its upgrades, and beat
-          the enemy row. Every unit and upgrade is available. {won > 0 && <b>{won} completed.</b>}
+          One round, the same for everyone each day. The day's units are level 1 and free to place; spend its gold on levels,
+          its upgrades and more slots, then beat the enemy row. {won > 0 && <b>{won} completed.</b>}
         </p>
 
         <div className="cal">

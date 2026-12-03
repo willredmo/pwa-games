@@ -45,8 +45,8 @@ const STEPS: Step[] = [
     title: "Welcome to Duel Deck",
     text: (
       <>
-        You and the enemy each build a <strong>row of up to 5 units</strong>. Yours is the blue half at the bottom, theirs the
-        red half at the top. Each round the rows clash, front to front.
+        You and the enemy each build a <strong>row of units</strong>: 4 slots to start, more bought with gold. Yours is the
+        blue half at the bottom, theirs the red half at the top. Each round the rows clash, front to front.
       </>
     ),
     spot: ".app__stage",
@@ -58,8 +58,8 @@ const STEPS: Step[] = [
     title: "Pick a unit",
     text: (
       <>
-        Each round you're dealt 5 cards and take <strong>2</strong>. Tap a card, then tap the first empty slot of your row (or
-        drag it there).
+        Each round you earn <strong>gold 🪙</strong> and are dealt 5 cards at <strong>2🪙</strong> each: this round buys 2. Tap a
+        card, then tap the first empty slot of your row (or drag it there).
       </>
     ),
     spot: ".hand",
@@ -69,8 +69,8 @@ const STEPS: Step[] = [
     title: "Take a second",
     text: (
       <>
-        Slot 1 is your <strong>front</strong>: it meets the enemy first. Take one more card. You can drag placed units to
-        reorder them, and ↶ Undo takes a move back.
+        Slot 1 is your <strong>front</strong>: it meets the enemy first. Buy one more card. You can drag placed units to
+        reorder them, and ↶ Undo takes a move back. Later, gold also buys slots, income and levels.
       </>
     ),
     spot: ".hand",

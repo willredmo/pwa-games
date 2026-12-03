@@ -10,7 +10,7 @@
 import { canMerge, cloneBoard, insertUnit, levelCapOf, makeUnit, mergeGain, occupants, upgradeUnit } from "../src/engine/board";
 import { resolveRound } from "../src/engine/combat";
 import { readFileSync } from "node:fs";
-import { CHALLENGE_UPGRADES, answerWins, dailyChallenge, pastDays } from "../src/game/challenge";
+import { CHALLENGE_UPGRADES, CH_GOLD, CH_START_SLOTS, CH_UPGRADE, ENEMY_ROW, answerCost, answerWins, challengeRound, dailyChallenge, pastDays } from "../src/game/challenge";
 import { KNIGHT_AT, OFFER_KEYS, UNITS, isMastered } from "../src/engine/units";
 import type { AttackEvent, BattleEvent, Board, BuffEvent, HealEvent, RoundResult, Side, Unit } from "../src/engine/types";
 import {
@@ -24,6 +24,7 @@ import {
   rollRarity,
   mergeRatioFor,
   takeAugment,
+  levelUp,
   transferGrant,
   type AugmentState,
 } from "../src/game/augments";
@@ -42,6 +43,7 @@ import {
   rollOffer,
 } from "../src/game/match";
 import { settleRound } from "../src/game/roundEnd";
+import { ECON, econOf, incomeCost, levelCost, slotCost } from "../src/game/economy";
 import { MAX_LEVEL as PROGRESSION_MAX, MAX_MATCH_XP, STARTER, TRACK, levelOf, matchXp, unlockedAt, xpToNext } from "../src/game/progression";
 
 // --- Harness ---------------------------------------------------------------
@@ -94,10 +96,16 @@ function setup(
 ): Setup {
   const board = newBoard(opts.rules ?? {});
   if (opts.hp !== undefined) board.hp.player = opts.hp;
+  // Every board is a gold board (4 slots to start): give each side the 5
+  // slots these checks were written for, or as many as its row needs.
+  const slots = { player: Math.max(5, mine.length), enemy: Math.max(5, theirs.length) };
+  board.mods = { player: { capacity: slots.player }, enemy: { capacity: slots.enemy } };
   mine.forEach((u, i) => insertUnit(board, PLAYER, 0, i, mk(u, PLAYER)));
   theirs.forEach((u, i) => insertUnit(board, ENEMY, 0, i, mk(u, ENEMY)));
   const pAug = { ...createAugmentState(), ...opts.aug };
   const eAug = createAugmentState();
+  econOf(pAug).slots = Math.max(econOf(pAug).slots, slots.player);
+  econOf(eAug).slots = slots.enemy;
   for (const id of ups) takeAugment(pAug, id, occupants(board, PLAYER, 0));
   for (const id of opts.enemyUps ?? []) takeAugment(eAug, id, occupants(board, ENEMY, 0));
   refreshForRound(board, pAug, eAug);
@@ -118,6 +126,24 @@ const heals = (r: RoundResult) => events(r).filter((e): e is HealEvent => e.type
 
 const base = (key: string) => UNITS[key];
 
+// --- Gold economy prices (2026-12-03) ---------------------------------------
+{
+  const e = { gold: 0, slots: ECON.startSlots, incomes: 0, tier: 1 };
+  const slots: (number | null)[] = [];
+  for (let n = ECON.startSlots; n <= ECON.maxSlots; n++) slots.push(slotCost({ ...e, slots: n }));
+  check("economy", "slots 5-8 cost 3, 5, 7, 9; none past 8", slots.join() === "3,5,7,9,", slots);
+  const income = [0, 1, 2, 3, 4].map((n) => incomeCost({ ...e, incomes: n }));
+  check("economy", "income costs 5, 8, 12, 17, 23, no limit", income.join() === "5,8,12,17,23", income);
+  check("economy", "a gold level costs 3 + the level (Lv1 4, Lv10 13)", levelCost(0) === 4 && levelCost(9) === 13);
+  check("economy", "a card's merge is cheaper than a gold level", ECON.unit < levelCost(0));
+  // Gold levels go past the cap; merges don't.
+  const s = setup([{ key: "striker", merges: 9 }], ["guard"]);
+  const u = s.p[0];
+  const given = levelUp(u, 1, { state: s.pAug, board: s.board, side: PLAYER, id: "gold" });
+  check("economy", "a gold level takes a maxed unit past the cap", given === 1 && u.merges === 10, u.merges);
+  check("economy", "but a card still can't merge into it", !upgradeUnit(s.board, PLAYER, 0, 0, "striker"));
+}
+
 // --- Level cap ---------------------------------------------------------------
 
 for (const cap of [8, 10, 12, 15]) {
@@ -132,7 +158,8 @@ for (const cap of [8, 10, 12, 15]) {
   const lead = occupants(next, PLAYER, 0)[0];
   check("level-cap", `cap ${cap}: still mastered next round`, !!lead.traits?.chargeEach);
   check("level-cap", `cap ${cap}: merge cap is ${cap - 1} merges`, !upgradeUnit(next, PLAYER, 0, 0, "striker"));
-  check("level-cap", `cap ${cap}: earned slot at the cap`, next.earnedSlots?.player === 1, next.earnedSlots);
+  // Gold matches buy every slot: reaching the cap earns none (2026-12-03).
+  check("level-cap", `cap ${cap}: no earned slot at the cap`, !next.earnedSlots?.player && occupants(next, PLAYER, 0).length === 2 && next.mods?.player?.capacity === s.pAug.econ?.slots, [next.earnedSlots, next.mods?.player?.capacity]);
 }
 {
   const s = setup([{ key: "guard", merges: 9 }], ["guard"], [], { rules: { levelCap: 15 } });
@@ -513,9 +540,9 @@ for (const cap of [8, 10, 12, 15]) {
   const full = delta(["guard", "guard", "guard", "guard", "guard"], ["guard"], ["full-ranks"], 0);
   const four = delta(["guard", "guard", "guard", "guard"], ["guard"], ["full-ranks"], 0);
   check("full-ranks", "+1 attack with every slot filled, not with one empty", full.atk === 1 && four.atk === 0, [full.atk, four.atk]);
-  const earned: U[] = [{ key: "guard", merges: 9 }, "guard", "guard", "guard", "guard"];
-  const e = delta(earned, ["guard"], ["full-ranks"], 1);
-  check("full-ranks", "an earned 6th slot left empty doesn't count as full", e.atk === 0, e.atk);
+  // A bought 6th slot left empty: the row isn't full.
+  const six = setup(["guard", "guard", "guard", "guard", "guard"], ["guard"], ["full-ranks"], { aug: { econ: { gold: 0, slots: 6, incomes: 0, tier: 1 } } });
+  check("full-ranks", "a bought 6th slot left empty doesn't count as full", six.p[1].atk === base("guard").atk, six.p[1].atk);
 }
 
 // --- Unit upgrades -----------------------------------------------------------
@@ -973,9 +1000,16 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   const a = days.map((d) => JSON.stringify(dailyChallenge(d)));
   const sizes = days.every((d) => {
     const c = dailyChallenge(d);
-    return c.units.length === 7 && c.upgrades.length === 4 && c.enemy.row.length === 5 && c.winShare > 0;
+    return c.units.length === 7 && c.units.every((u) => u.level === 1) && c.upgrades.length === 4 && c.enemy.row.length === ENEMY_ROW && c.gold === CH_GOLD && c.slots === CH_START_SLOTS && c.winShare > 0;
   });
-  check("challenge", "12 days: full pools, a full enemy row, some answers win", sizes);
+  check("challenge", "12 days: 7 level-1 units, 4 upgrades, the gold and slots, a 4-unit enemy, some answers win", sizes);
+  // Gold-driven (2026-12-03): what an answer costs, and that levels and slots land.
+  const c0 = dailyChallenge(days[0]);
+  const spend = { row: [0, 1, 2, 3], levels: [2, 0, 1, 0], upgrades: [c0.upgrades[0]], slots: 4 };
+  check("challenge", "an answer's cost: a slot 3, an upgrade 8, levels 4+5 and 4", answerCost(c0, spend) === 3 + CH_UPGRADE + 4 + 5 + 4, answerCost(c0, spend));
+  const built = challengeRound(c0, spend);
+  const row = occupants(built.board, PLAYER, 0);
+  check("challenge", "the row holds its bought slot, and bought levels land", row.length === 4 && row[0].merges + 1 === 3 && row[2].merges + 1 === 2, row.map((u) => u.merges + 1));
   const again = days.map((d) => {
     const c = dailyChallenge(d);
     return answerWins(c, { row: [0, 1, 2], upgrades: c.upgrades.slice(0, 2) });

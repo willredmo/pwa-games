@@ -53,10 +53,11 @@ const commit = (b: Parameters<typeof aiCommit>[0], s: Side, opts: Parameters<typ
 };
 let aug: Record<Side, ReturnType<typeof createAugmentState>>;
 if (!["ai", "random"].includes(augMode)) throw new Error(`bad --aug=${augMode}`);
-// --eco: gold matches, both sides spending as the CPU does (aiEconomyCommit).
+// Every match is a gold match since 2026-12-03 (both sides spend as the CPU
+// does, aiEconomyCommit); --eco is kept as a no-op for old command lines.
 // --no-sinks=player|enemy|both: that side (or both) skips the late buys (upgrade, ban, train,
 // heal), to measure what they're worth.
-const eco = args.includes("--eco");
+const eco = true;
 const noSinks = flag("no-sinks");
 const pickAug = <T>(opts: T[]): T | null =>
   augMode === "random"

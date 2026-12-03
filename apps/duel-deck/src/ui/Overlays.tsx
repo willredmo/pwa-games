@@ -9,7 +9,7 @@ import { OFFERED_AUGMENTS as AUGMENTS, RALLY_CAP, RARITIES, RARITY_ODDS, getAugm
 import { ARCHETYPES, KNIGHT_LEVEL, MAX_LEVEL, SYNERGIES, UNITS, UNIT_KEYS, levelOf } from "../engine/units";
 import { levelLabel, levelTier } from "../board/render";
 import type { Unit } from "../engine/types";
-import { AUGMENT_EVERY, PICK_COUNT } from "../game/match";
+import { AUGMENT_EVERY } from "../game/match";
 import { mvpOf, roundsPlayed, type MatchStats, type UnitTally } from "../game/stats";
 import { prefersReducedMotion } from "../board/anim";
 import { UNIT_LORE } from "../game/lore";
@@ -47,6 +47,8 @@ interface AugmentPanelProps {
   preview?: boolean;
   /** A bought upgrade (gold economy): close without taking one, and without paying. */
   onCancel?: () => void;
+  /** No reroll buttons (a challenge's cards can't be rerolled). */
+  hideRerolls?: boolean;
 }
 
 /**
@@ -89,6 +91,7 @@ export function AugmentPanel({
   hint,
   onBack,
   onCancel,
+  hideRerolls,
   preview,
 }: AugmentPanelProps) {
   // Two steps, so one stray tap can't lock in an upgrade for the whole match:
@@ -226,7 +229,7 @@ export function AugmentPanel({
                       </span>
                     )}
                   </button>
-                  {!onBack && (
+                  {!onBack && !hideRerolls && (
                     <button
                       className="aug-reroll"
                       onClick={() => onReroll(i)}
@@ -1277,7 +1280,8 @@ export function HelpPanel({ onClose }: HelpPanelProps) {
 
         <h3>Each round</h3>
         <ul className="rules">
-          <li>Take {PICK_COUNT} of the 5 cards dealt. Drop one on an empty slot to add it, or on a unit of the <strong>same type</strong> to merge.</li>
+          <li>You earn <strong>gold 🪙</strong> every round (more if you save, or buy income). Cards cost 2🪙: drop one on an empty slot to add it, or on a unit of the <strong>same type</strong> to merge.</li>
+          <li>Gold also buys <strong>slots</strong> (4 to start, up to 8, each dearer), income, level-2 cards, upgrades, bans and heals. Tap a placed unit to level it up or sell it.</li>
           <li>Press <strong>⚔ Battle</strong>. Only the two <strong>front</strong> units fight; when one falls, the next steps up.</li>
           <li>The side still standing wins the round. Each of its survivors hits the loser's HP for its attack.</li>
           <li>Fallen units come back next round at full health. Your row only grows.</li>
@@ -1285,7 +1289,7 @@ export function HelpPanel({ onClose }: HelpPanelProps) {
 
         <h3>Getting stronger</h3>
         <ul className="rules">
-          <li><strong>Merging</strong> adds half the card's stats and a level. At the level cap (MAX, {MAX_LEVEL} unless the match settings change it) a unit's ability gets stronger.</li>
+          <li><strong>Merging</strong> adds half the card's stats and a level, the cheap way to grow. At the level cap (MAX, {MAX_LEVEL} unless the match settings change it) a unit's ability gets stronger, merging stops, and only gold levels take it further.</li>
           <li><strong>Upgrades</strong>: every {AUGMENT_EVERY} rounds, pick one that lasts the whole match.</li>
           <li>
             <strong>Classes</strong>: field 5 or more units, all one class, for a bonus each round:{" "}

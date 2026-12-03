@@ -25,6 +25,17 @@ export const PATCH_NOTES: Release[] = [
     notes: [],
   },
   {
+    version: "1.15.0",
+    date: "Dec 3, 2026",
+    notes: [
+      "🪙 Every match is a gold match now: no more free picks. Earn gold each round and spend it on cards (2🪙), slots, income, levels, upgrades, bans and heals.",
+      "⬆ Level up with gold: tap a placed unit to give it a level (3🪙 + its level). Merging a card is still the cheaper way to grow, but only gold takes a unit past the level cap.",
+      "▦ Slots are bought, not earned: start with 4 and buy up to 8, each dearer than the last (3, 5, 7, 9🪙). Maxed units no longer open slots.",
+      "💰 Income has no limit: each +1 gold a round costs more than the last (5, 8, 12, 17…🪙). You can hold up to 40🪙.",
+      "📅 Daily challenge runs on gold: the day's units are level 1 and free to place, and 30🪙 buys levels, the day's upgrades (8🪙 each, any of them) and more slots (3 to start). Every day's challenge is new, past days too.",
+    ],
+  },
+  {
     version: "1.14.2",
     date: "Dec 2, 2026",
     notes: [

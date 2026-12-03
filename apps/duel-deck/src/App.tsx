@@ -40,7 +40,8 @@ const rulesFrom = (s: Settings): MatchRules => ({
   synergies: s.synergies,
   upgrades: s.upgrades,
   levelCap: s.levelCap,
-  ...(s.economy ? { economy: true } : {}),
+  // Every match is a gold match (newBoard forces it); the old switch is ignored.
+  economy: true,
 });
 
 /** What `Game` was mounted with. `key` forces a remount when this changes. */

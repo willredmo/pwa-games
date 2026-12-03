@@ -31,14 +31,14 @@ import {
   rarityOf,
   sideModsFor,
   takeAugment,
-  trainUnit,
+  levelUp,
   unitsAffectedBy,
   type AugmentDef,
   type AugmentState,
   type Rarity,
   hpCostOf,
 } from "./augments";
-import { ECON, buyHeal, canBuyUpgrade, cardPrice, econOf, incomeCost } from "./economy";
+import { ECON, buyHeal, canBuyUpgrade, cardPrice, econOf, incomeCost, levelCost, slotCost } from "./economy";
 import learned from "./learned.json";
 
 // Match configuration and round flow, per the tracker doc's v1 scope.
@@ -145,7 +145,8 @@ export const DEFAULT_RULES: MatchRules = { startHp: START_HP, easy: false, syner
 export const LEVEL_CAP_OPTIONS = [8, 10, 12, 15] as const;
 
 export function newBoard(rules: Partial<MatchRules> = {}): Board {
-  const r = { ...DEFAULT_RULES, ...rules };
+  // Every match is a gold match since 2026-12-03: `economy` can't be turned off.
+  const r = { ...DEFAULT_RULES, ...rules, economy: true };
   const board = createBoard(LANES, DEPTH, r.startHp);
   if (r.levelCap && r.levelCap !== MAX_LEVEL) board.levelCap = r.levelCap;
   // Only the switches that differ from the defaults are stored.
@@ -182,7 +183,6 @@ export function rulesSummary(r: MatchRules): string[] {
     ...(!r.synergies ? ["No class bonuses"] : []),
     ...(!r.upgrades ? ["No upgrades"] : []),
     ...(r.levelCap && r.levelCap !== MAX_LEVEL ? [`Level cap ${r.levelCap}`] : []),
-    ...(r.economy ? ["Gold economy"] : []),
   ];
 }
 
@@ -923,8 +923,10 @@ const AI_INCOME_BY = 6;
  */
 /** The CPU heals below this share of its starting health. */
 const AI_HEAL_BELOW = 0.4;
-/** Most units the CPU trains a round. */
-const AI_TRAINS = 3;
+/** Most gold level-ups the CPU buys a round. */
+const AI_LEVEL_UPS = 3;
+/** +1 incomes the CPU buys (the first by `AI_INCOME_BY`, each next 4 rounds later). */
+const AI_INCOMES = 2;
 
 // No bans: a ban takes a type out of the side's own offers, and the CPU
 // banning its weakest unused types cost it ~7 points of win rate against the
@@ -952,13 +954,16 @@ export function aiEconomyCommit(
     }
   }
   if (difficulty !== "easy") {
+    // Income: the first by round 6, a second by round 10 (each dearer).
     const income = incomeCost(e);
-    if (e.incomes === 0 && round <= AI_INCOME_BY && income !== null && e.gold >= income) {
+    if (e.incomes < AI_INCOMES && round <= AI_INCOME_BY + e.incomes * 4 && e.gold >= income) {
       e.gold -= income;
       e.incomes++;
     }
-    if (e.slots < ECON.maxSlots && e.gold >= ECON.slot && !firstEmptySpot(board, side)) {
-      e.gold -= ECON.slot;
+    // A slot whenever the row is full and it can pay (3, 5, 7, 9).
+    const slot = slotCost(e);
+    if (slot !== null && e.gold >= slot && !firstEmptySpot(board, side)) {
+      e.gold -= slot;
       e.slots++;
       const mods = board.mods?.[side];
       if (mods) mods.capacity = (mods.capacity ?? ECON.startSlots) + 1;
@@ -983,7 +988,7 @@ export function aiEconomyCommit(
   return picked;
 }
 
-/** After cards: an extra upgrade, then training with what's left above `keep`. */
+/** After cards: an extra upgrade, then gold level-ups with what's left above `keep`. */
 function aiSpendRest(board: Board, side: Side, state: AugmentState, round: number, opts: AiOptions, keep: number, upgradeRarity?: Rarity): void {
   const e = econOf(state);
   if (upgradeRarity && board.rules?.upgrades !== false && canBuyUpgrade(e, round) && e.gold - ECON.upgrade >= keep) {
@@ -993,14 +998,18 @@ function aiSpendRest(board: Board, side: Side, state: AugmentState, round: numbe
       e.upgradeAt = round;
     }
   }
-  // Training only once the row can't grow by cards: before that, cards are better value.
-  if (!rowMaxed(board, side)) return;
-  const fighters = sideUnits(board, side)
-    .filter((u) => UNITS[u.key]?.archetype !== "support")
-    .sort((a, b) => Math.max(1, b.baseAtk) * b.baseMaxHp - Math.max(1, a.baseAtk) * a.baseMaxHp);
-  for (let i = 0; i < AI_TRAINS && fighters.length > 0 && e.gold - ECON.train >= keep; i++) {
-    e.gold -= ECON.train;
-    trainUnit(state, fighters[i % fighters.length], ECON.trainAtk, ECON.trainHp);
+  // Gold levels only for units merges can't grow (at the cap) or once the
+  // row is maxed: below the cap a card's merge is the cheaper level.
+  const cap = mergeCapFor(board, side);
+  const maxed = rowMaxed(board, side);
+  for (let i = 0; i < AI_LEVEL_UPS; i++) {
+    const fighters = sideUnits(board, side)
+      .filter((u) => UNITS[u.key]?.archetype !== "support" && (maxed || u.merges >= cap))
+      .sort((a, b) => Math.max(1, b.baseAtk) * b.baseMaxHp - Math.max(1, a.baseAtk) * a.baseMaxHp);
+    const u = fighters[0];
+    if (!u || e.gold - levelCost(u.merges) < keep) return;
+    e.gold -= levelCost(u.merges);
+    levelUp(u, 1, { state, board, side, id: "gold" });
   }
 }
 
@@ -1332,10 +1341,10 @@ export function refreshForRound(
   // Knighting first: a Knight reaching the cap earns a slot like anyone.
   promoteSquires(board, PLAYER, playerAug);
   promoteSquires(board, ENEMY, enemyAug);
-  // Every unit at the level cap opens one more slot for its side (kept even if
-  // that unit is later replaced), so a long match never stalls on a row of
-  // maxed units with nowhere to put a pick.
+  // Earned slots (a unit at the level cap opened a slot) only for a pick-2
+  // match saved before 2026-12-03: in a gold match every slot is bought.
   const earned = (side: Side) => {
+    if (board.rules?.economy) return 0;
     const now = Math.min(MAX_EARNED_SLOTS, sideUnits(board, side).filter((u) => isMastered(u.merges, levelCapOf(board))).length);
     return Math.max(board.earnedSlots?.[side] ?? 0, now);
   };

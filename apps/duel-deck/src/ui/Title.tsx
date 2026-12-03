@@ -260,11 +260,10 @@ function DockButton(p: { icon: string; label: string; onClick: () => void; dot?:
   );
 }
 
-const TOGGLES: { key: "easy" | "synergies" | "upgrades" | "economy"; label: string; hint: string }[] = [
+const TOGGLES: { key: "easy" | "synergies" | "upgrades"; label: string; hint: string }[] = [
   { key: "easy", label: "Easy mode", hint: "Undo also takes back rerolls" },
   { key: "synergies", label: "Class bonuses", hint: "Full-row bonuses for one class" },
   { key: "upgrades", label: "Upgrades", hint: `A pick every 3 rounds` },
-  { key: "economy", label: "Gold economy", hint: "Earn gold: buy cards, slots, income, upgrades, training, bans and heals" },
 ];
 
 /**

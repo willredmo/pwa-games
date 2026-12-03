@@ -1539,6 +1539,22 @@ Hard 71% (1000 matches), Normal 96% (was 85%; the 3-pick Hard 94%). Median
 match vs Normal 15 rounds. ~21 ms a commit on a desktop (p90 37), ~4 ms an
 upgrade choice. Online play is untouched (no `PROTOCOL` bump).
 
+### Daily challenge on gold (2026-12-03, the user's call)
+The day's 7 units are **level 1 and free to place**; the row starts with
+`CH_START_SLOTS` 3 (buy more up to `CH_MAX_SLOTS` 6 at `chSlotCost` 3, 5, 7);
+`CH_GOLD` 30 buys levels (`levelCost`, as in a match), the day's 4 upgrades
+(`CH_UPGRADE` 8 each, any of them, bought one at a time from the strip or the
+⬆ Upgrade button; "Cancel · keep your gold"; no rerolls) and slots. The
+enemy is `ENEMY_ROW` 4 units. `ChallengeAnswer` gained `levels` and `slots`;
+`answerCost` prices one; `randomAnswer` (the generator's sample) buys random
+slots, fills the row, then makes random affordable purchases. The upgrade
+check is now only "no dead card" (the pair spread went with the pairs). Bands
+held: 15 days measured all in band, 10-200 ms each. Buying an upgrade clears
+the undo stack. In Game, a challenge's cards are free (`placeFromOffer`
+charges no gold), `picksLeft` is the cards left to place, the pick label
+reads "Units are free · N/M slots", and the challenge has its own gold bar
+(Slot, Upgrade, Level). **Every day's content changed again.**
+
 ### Daily challenge (game/challenge.ts, ui/Challenge.tsx; 1.11.0)
 A player's idea: one round a day, the same for everyone. `dailyChallenge(day)`
 builds it from the UTC date alone (FNV-1a + mulberry32; the engine has no
@@ -1823,6 +1839,32 @@ abilities/rescale pass this is 3.9% of rounds overall (`pnpm sim 5000`,
 Normal vs Normal): 21% of round 1, 9% of round 2, then 2-4% from round 3 on.
 Early-round draws are accepted as fine, so the `--draw=more-damage|both` rules
 in the sim are not used in the game. Revisit only if late-round draws climb.
+
+### Gold everywhere (2026-12-03, the user's call; `PROTOCOL` 25)
+Every match is a gold match: `newBoard` forces `economy`, the title's switch
+is gone (an old `Settings.economy` is ignored), and the tutorial teaches gold
+(round 1's 4🪙 buys its two cards). The pick-2 code stays only for a match
+saved before this. Rules (`ECON`, all checked by `pnpm upgrades`):
+- **Level up with gold** (replaced Train): tap a placed unit, +1 level as a
+  merge of its own type would give (`levelUp`), **past the cap too**, for
+  `levelCost` = 3 + its level. A card's merge (2🪙) stays the cheap way to
+  grow below the cap (the user: merging cheaper, gold to pass the cap).
+- **Slots are bought, not earned:** start 4, up to `maxSlots` 8, `slotCost`
+  3, 5, 7, 9. Earned slots (a maxed unit opening one) apply only to an old
+  pick-2 save. `holdCap` 30 → 40.
+- **Income has no limit:** `incomeCost` 5, 8, 12, 17, 23 … (each step one
+  more than the last).
+- **No Drill** in a gold match (unspent gold stays gold).
+- **CPU:** income twice (by round 6, then 10), a slot whenever its row is full
+  and it can pay, and up to 3 gold levels a round on fighters at the cap (or
+  once the row is maxed). Sim (gold, 400): Hard beats Normal 76%; Normal vs
+  Normal median 21 rounds, row's top level median 8, max 18.
+- Checks and the sim build every board as gold: `pnpm upgrades`' `setup`
+  gives each side 5 slots (the size its checks were written for), the sim is
+  always gold (`--eco` kept as a no-op), netcheck too.
+- **Bug found while testing:** Game's `useRef(saved?.player ?? chAug())`
+  re-ran `chAug()` every render, resetting the challenge's purse, so gold came
+  back after every purchase. The start states are built once with `useState`.
 
 ### Gold economy (game/economy.ts; a match setting, 1.12.0)
 `MatchRules.economy`, off by default, a toggle in the CPU match sheet only
