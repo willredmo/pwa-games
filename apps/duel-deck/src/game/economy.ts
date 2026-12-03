@@ -35,7 +35,7 @@ export const ECON = {
   trainHp: 2,
   /** An extra upgrade choice, once a round. */
   upgrade: 12,
-  /** Take a unit type out of the opponent's offers for the rest of the match, up to `maxBans`. */
+  /** Take a unit type out of your own offers for the rest of the match, up to `maxBans`. */
   ban: 8,
   maxBans: 2,
   /** Heal the HP pool by `healShare` of the starting health (at least 5), up to `healsPerRound` a round. */
@@ -52,7 +52,7 @@ export interface Econ {
   incomes: number;
   /** Level of the cards it's dealt: 1, or 2 once bought. */
   tier: number;
-  /** Unit types this side has banned from the opponent's offers. */
+  /** Unit types this side has banned from its own offers (`offerWeight`). */
   bans?: string[];
   /** The round an extra upgrade was last bought (one a round). */
   upgradeAt?: number;

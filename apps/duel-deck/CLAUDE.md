@@ -1864,12 +1864,15 @@ maxed, and gold sat at the 30 cap. Prices in `ECON`:
   "Cancel · keep your gold" (`AugmentPanel.onCancel`) or a reload costs
   nothing; it clears the undo stack, gives the CPU nothing, and keeps the
   round's spent rerolls.
-- **Ban** (8🪙, up to 2 a match, `econ.bans`, `BanPanel`): a unit type the
-  opponent is never dealt again. Bans live on the banner's purse; `syncBans`
-  copies the other side's onto `AugmentState.banned` before any offer is
-  rolled, and `offerWeight` gives a banned type 0. Against the CPU a ban
-  applies to its picks that same Battle; online, from the next round (the
-  commit carries it). Chips in the gold bar: 🚫 yours, ⛔ theirs.
+- **Ban** (8🪙, up to 2 a match, `econ.bans`, `BanPanel`): a unit type
+  **you** are never dealt again, so the types you want come up more often
+  (`offerWeight` gives a type in the side's own `econ.bans` 0). Changed
+  2026-12-02 at the user's call: in 1.14.0 a ban hit the opponent's offers
+  (`syncBans` and `AugmentState.banned`, both gone). Each device rolls its
+  own offers, so nothing crosses the wire for it; `PROTOCOL` 24 only so a
+  1.14.0 device can't apply this side's bans to its own offers. The panel
+  marks types already on your row ("On your row": banning one stops its
+  merges). A 🚫 chip in the gold bar per ban.
 - **Heal** (3🪙, up to 2 a round): `healAmount` = 2.5% of the starting health
   (at least 5), never past the start (`buyHeal`). Undoable (the board holds the
   pool). **Online the pool travels:** a gold commit carries `econ.pool`, the
@@ -1880,10 +1883,11 @@ maxed, and gold sat at the 30 cap. Prices in `ECON`:
   rather than wrapping, and the bar is capped at the screen width (it had
   pushed the gold count off the left edge).
 - **CPU** (`aiEconomyCommit`/`aiSpendRest`, Normal and Hard): heals below 40%
-  health; with a maxed row buys only one card; then an upgrade, a ban from
-  round 5 (the opponent's type with the most levels below the cap, at least
-  3), and up to 3 trainings of its strongest fighters once its row is maxed,
-  all above its keep (Hard 6). Easy buys none.
+  health; with a maxed row buys only one card; then an upgrade, and up to 3
+  trainings of its strongest fighters once its row is maxed, all above its
+  keep (Hard 6). Easy buys none. **It doesn't ban:** banning its weakest
+  unused types (self-bans) took its sinks from 57.0% to 49.8% against the same
+  CPU without sinks (6000 each), so the gold is better as training.
 - **Sim:** `pnpm sim N --eco [--no-sinks=player|enemy|both]` plays gold
   matches through `aiEconomyCommit`. Normal vs Normal, 6000 each: with sinks
   vs without 57.6% / 42.4%; median match 20 rounds either way (longest 68 with

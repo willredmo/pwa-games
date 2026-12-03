@@ -38,7 +38,7 @@ import {
   type Rarity,
   hpCostOf,
 } from "./augments";
-import { ECON, buyHeal, canBan, canBuyUpgrade, cardPrice, econOf, incomeCost } from "./economy";
+import { ECON, buyHeal, canBuyUpgrade, cardPrice, econOf, incomeCost } from "./economy";
 import learned from "./learned.json";
 
 // Match configuration and round flow, per the tracker doc's v1 scope.
@@ -233,8 +233,8 @@ export function rollOffer(count = OFFER_COUNT, state?: AugmentState, keys: reado
 export const SQUIRE_WEIGHT = 1.3;
 export const SQUIRE_AUGMENT_WEIGHT = 0.2;
 export function offerWeight(key: string, state?: AugmentState): number {
-  // The opponent banned it (gold economy): never dealt.
-  if (state?.banned?.includes(key)) return 0;
+  // This side banned it (gold economy): never dealt to it again.
+  if (state?.econ?.bans?.includes(key)) return 0;
   if (key !== "squire") return 1;
   const backed = !!state && SQUIRE_AUGMENTS.some((id) => hasAugment(state, id));
   return SQUIRE_WEIGHT + (backed ? SQUIRE_AUGMENT_WEIGHT : 0);
@@ -921,44 +921,14 @@ const AI_INCOME_BY = 6;
  * filled row did well. Hard buys extra cards the Normal way first, since its
  * search takes two and arranges the row last. It doesn't buy level-2 cards yet.
  */
-/**
- * Gold economy: each side's offers leave out the unit types the other side
- * banned. Bans live on the banner's purse (so they travel in its commit);
- * call this before rolling either side's offer.
- */
-export function syncBans(a: AugmentState, b: AugmentState): void {
-  const copy = (from: AugmentState, to: AugmentState) => {
-    const bans = from.econ?.bans;
-    if (bans?.length) to.banned = [...bans];
-    else delete to.banned;
-  };
-  copy(b, a);
-  copy(a, b);
-}
-
 /** The CPU heals below this share of its starting health. */
 const AI_HEAL_BELOW = 0.4;
-/** The CPU bans from this round on (it needs to see what the opponent builds). */
-const AI_BAN_FROM = 5;
 /** Most units the CPU trains a round. */
 const AI_TRAINS = 3;
 
-/**
- * The type to ban against `opp`: the one holding the most levels below the cap,
- * which is what its merges would grow. Null if nothing is worth it.
- */
-function aiBanTarget(board: Board, opp: Side, already: string[]): string | null {
-  const cap = mergeCapFor(board, opp);
-  const levels = new Map<string, number>();
-  for (const u of sideUnits(board, opp)) {
-    const key = u.key === "knight" ? "squire" : u.key;
-    if (u.merges >= cap || already.includes(key) || !OFFER_KEYS.includes(key)) continue;
-    levels.set(key, (levels.get(key) ?? 0) + levelOf(u.merges));
-  }
-  let best: string | null = null;
-  for (const [k, v] of levels) if (v >= 3 && (!best || v > levels.get(best)!)) best = k;
-  return best;
-}
+// No bans: a ban takes a type out of the side's own offers, and the CPU
+// banning its weakest unused types cost it ~7 points of win rate against the
+// same CPU without (sim --eco, 2026-12-02): the 8 gold does more as training.
 
 export function aiEconomyCommit(
   board: Board,
@@ -1013,22 +983,14 @@ export function aiEconomyCommit(
   return picked;
 }
 
-/** After cards: an extra upgrade, a ban, then training with what's left above `keep`. */
+/** After cards: an extra upgrade, then training with what's left above `keep`. */
 function aiSpendRest(board: Board, side: Side, state: AugmentState, round: number, opts: AiOptions, keep: number, upgradeRarity?: Rarity): void {
   const e = econOf(state);
-  const opp: Side = side === PLAYER ? ENEMY : PLAYER;
   if (upgradeRarity && board.rules?.upgrades !== false && canBuyUpgrade(e, round) && e.gold - ECON.upgrade >= keep) {
     const took = aiTakeAugment(board, side, state, upgradeRarity, opts.difficulty, opts.oppAug, opts.trace);
     if (took) {
       e.gold -= ECON.upgrade;
       e.upgradeAt = round;
-    }
-  }
-  if (round >= AI_BAN_FROM && canBan(e) && e.gold - ECON.ban >= keep) {
-    const target = aiBanTarget(board, opp, e.bans ?? []);
-    if (target) {
-      e.gold -= ECON.ban;
-      e.bans = [...(e.bans ?? []), target];
     }
   }
   // Training only once the row can't grow by cards: before that, cards are better value.

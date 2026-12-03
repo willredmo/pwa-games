@@ -170,11 +170,6 @@ export interface AugmentState {
   drill?: number;
   /** The side's gold and what it's bought (game/economy.ts), in a gold match. */
   econ?: Econ;
-  /**
-   * Unit types this side can't be dealt: the opponent's bans (their
-   * `econ.bans`), copied here before an offer is rolled (`offerWeight`).
-   */
-  banned?: string[];
 }
 
 /**

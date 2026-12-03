@@ -1228,10 +1228,11 @@ export function GrowthPanel({ rows, onClose }: { rows: { unit: Unit; gains: Grow
 }
 
 /**
- * Gold economy: pick a unit type to ban from the opponent's offers for the
- * rest of the match. Types already banned (either way) aren't listed.
+ * Gold economy: pick a unit type to stop being offered for the rest of the
+ * match, so the types you want come up more often. Types already banned
+ * aren't listed; ones on your row are marked (banning them stops their merges).
  */
-export function BanPanel({ keys, price, onBan, onClose }: { keys: string[]; price: number; onBan: (key: string) => void; onClose: () => void }) {
+export function BanPanel({ keys, held, price, onBan, onClose }: { keys: string[]; held: Set<string>; price: number; onBan: (key: string) => void; onClose: () => void }) {
   return (
     <div className="overlay" onClick={onClose} onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <div className="panel panel--center panel--ban" role="dialog" aria-labelledby="ban-title" onClick={(e) => e.stopPropagation()}>
@@ -1239,12 +1240,13 @@ export function BanPanel({ keys, price, onBan, onClose }: { keys: string[]; pric
           <h2 id="ban-title">🚫 Ban a unit type · {price}🪙</h2>
           <button className="close-btn" onClick={onClose} aria-label="Close">✕</button>
         </div>
-        <p className="panel__hint">Your opponent won't be offered it again this match. Units they already have stay.</p>
+        <p className="panel__hint">You won't be offered it again this match, so the cards you want come up more often. Units you already have stay.</p>
         <div className="ban-grid">
           {keys.map((k) => (
             <button key={k} className="ban-opt" onClick={() => onBan(k)}>
               <UnitPortrait unitKey={k} side="enemy" size={34} />
               <span>{kawaiiName(k, UNITS[k].name)}</span>
+              {held.has(k) && <small className="ban-opt__held">On your row</small>}
             </button>
           ))}
         </div>

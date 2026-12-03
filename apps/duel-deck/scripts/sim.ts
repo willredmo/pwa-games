@@ -16,7 +16,7 @@ import { resolveRound } from "../src/engine/combat";
 import { earnRound } from "../src/game/economy";
 import { synergyOf } from "../src/engine/units";
 import type { Side } from "../src/engine/types";
-import { newBoard, aiCommit, aiEconomyCommit, syncBans, humanCommit, HARD_TUNING, drillFor, PICK_COUNT, type Difficulty, aiPickAugment, aiTakeAugment, isAugmentRound, refreshForRound, upgradeTier, augmentOfferCount } from "../src/game/match";
+import { newBoard, aiCommit, aiEconomyCommit, humanCommit, HARD_TUNING, drillFor, PICK_COUNT, type Difficulty, aiPickAugment, aiTakeAugment, isAugmentRound, refreshForRound, upgradeTier, augmentOfferCount } from "../src/game/match";
 import { createAugmentState, offerAugments, takeAugment, OFFERED_AUGMENTS as AUGMENTS, aiTarget, applyTarget, newUpgradeSeed, rollRarity } from "../src/game/augments";
 import { settleRound } from "../src/game/roundEnd";
 
@@ -122,7 +122,6 @@ for (let i = 0; i < N; i++) {
     const level = (s: Side) => { const d = diff[s]; return d === "human" ? undefined : d; };
     if (eco) {
       for (const s of SIDES) earnRound(aug[s]);
-      syncBans(aug.player, aug.enemy);
       for (const s of SIDES) {
         const d = level(s) ?? "normal";
         aiEconomyCommit(c, s, aug[s], r, { difficulty: d, oppAug: aug[other(s)], scout, sinks: noSinks !== s && noSinks !== "both" }, rarity);

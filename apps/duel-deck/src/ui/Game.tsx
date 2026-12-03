@@ -32,7 +32,6 @@ import {
   rowMaxed,
   type AiTrace,
   aiEconomyCommit,
-  syncBans,
   type Difficulty,
   isAugmentRound,
   knightAt,
@@ -780,8 +779,6 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         earnRound(playerAug.current);
         earnRound(enemyAug.current);
       }
-      // The opponent's bans (gold economy) come out of this round's offer.
-      syncBans(playerAug.current, enemyAug.current);
       // Frozen cards keep their slot; the rest are dealt fresh.
       const keep = frozenRef.current;
       const prevOffer = offerRef.current;
@@ -978,8 +975,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       };
       const gold = committed.rules?.economy === true;
       const aiPicked = gold
-        ? (syncBans(playerAug.current, enemyAug.current),
-          aiEconomyCommit(committed, ENEMY, enemyAug.current, roundRef.current, aiOpts, rules.upgrades ? rarityFor(roundRef.current) : undefined))
+        ? aiEconomyCommit(committed, ENEMY, enemyAug.current, roundRef.current, aiOpts, rules.upgrades ? rarityFor(roundRef.current) : undefined)
         : aiCommit(committed, ENEMY, enemyAug.current, aiOpts);
       aiPicks.current = aiPicked;
       enemyAug.current.drill = gold ? 0 : drillFor(committed, ENEMY, PICK_COUNT - aiPicked.length);
@@ -1493,7 +1489,6 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     }
     // Easy mode: the reroll goes on the undo stack like any other action.
     if (rules.easy) pushUndo();
-    syncBans(playerAug.current, enemyAug.current);
     const fresh = rollOffer(OFFER_COUNT, playerAug.current);
     setOffer(offer.map((k, i) => (frozen.includes(i) ? k : fresh[i])));
     setUsedOffers([]);
@@ -1572,7 +1567,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     setEconTick((n) => n + 1);
   };
 
-  /** Gold: ban a unit type from the opponent's offers. Undoable until Battle. */
+  /** Gold: ban a unit type from your own offers for the rest of the match. Undoable until Battle. */
   const [banOpen, setBanOpen] = useState(false);
   const banType = (key: string) => {
     const e = econOf(playerAug.current);
@@ -2102,7 +2097,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         )}
         {banOpen && purse && (
           <BanPanel
-            keys={OFFER_KEYS.filter((k) => !purse.bans?.includes(k) && !playerAug.current.banned?.includes(k))}
+            keys={OFFER_KEYS.filter((k) => !purse.bans?.includes(k))}
+            held={new Set(sideUnits(board, PLAYER).map((u) => (u.key === "knight" ? "squire" : u.key)))}
             price={ECON.ban}
             onBan={banType}
             onClose={() => setBanOpen(false)}
@@ -2338,10 +2334,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             🪙 {purse.gold}
             <small>+{earnings(purse)}</small>
           </span>
-          {(purse.bans?.length || playerAug.current.banned?.length) ? (
-            <span className="econ-bar__bans" title="Banned unit types: yours against the opponent, and theirs against you">
-              {purse.bans?.map((k) => <span key={`b-${k}`} className="econ-ban econ-ban--mine">🚫 {kawaiiName(k, UNITS[k].name)}</span>)}
-              {playerAug.current.banned?.map((k) => <span key={`t-${k}`} className="econ-ban econ-ban--theirs">⛔ {kawaiiName(k, UNITS[k].name)}</span>)}
+          {purse.bans?.length ? (
+            <span className="econ-bar__bans" title="Unit types you've banned from your own offers">
+              {purse.bans.map((k) => <span key={`b-${k}`} className="econ-ban econ-ban--mine">🚫 {kawaiiName(k, UNITS[k].name)}</span>)}
             </span>
           ) : null}
           {sellable ? (
@@ -2378,7 +2373,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                 </button>
               )}
               {(purse.bans?.length ?? 0) < ECON.maxBans && (
-                <button className="econ-btn" disabled={!canBan(purse)} onClick={() => setBanOpen(true)} title="Stop a unit type being offered to your opponent">
+                <button className="econ-btn" disabled={!canBan(purse)} onClick={() => setBanOpen(true)} title="Stop being offered a unit type, so the ones you want come up more">
                   🚫 Ban <b>{ECON.ban}</b>
                 </button>
               )}

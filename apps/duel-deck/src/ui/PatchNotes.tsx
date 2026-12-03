@@ -25,6 +25,13 @@ export const PATCH_NOTES: Release[] = [
     notes: [],
   },
   {
+    version: "1.14.1",
+    date: "Dec 2, 2026",
+    notes: [
+      "🚫 Ban now works on your own offers: pay 8🪙 to stop being dealt a unit type for the rest of the match, so the cards you want come up more often (up to 2). It no longer touches your opponent's offers, and the CPU doesn't ban.",
+    ],
+  },
+  {
     version: "1.14.0",
     date: "Dec 2, 2026",
     notes: [
