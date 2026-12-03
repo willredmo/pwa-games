@@ -1872,7 +1872,8 @@ maxed, and gold sat at the 30 cap. Prices in `ECON`:
   own offers, so nothing crosses the wire for it; `PROTOCOL` 24 only so a
   1.14.0 device can't apply this side's bans to its own offers. The panel
   marks types already on your row ("On your row": banning one stops its
-  merges). A 🚫 chip in the gold bar per ban.
+  merges). A 🚫 chip in the gold bar per ban. In your colours (1.14.2): blue
+  portraits, chips, hover and top edge; it was the enemy's red.
 - **Heal** (3🪙, up to 2 a round): `healAmount` = 2.5% of the starting health
   (at least 5), never past the start (`buyHeal`). Undoable (the board holds the
   pool). **Online the pool travels:** a gold commit carries `econ.pool`, the

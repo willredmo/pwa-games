@@ -25,6 +25,13 @@ export const PATCH_NOTES: Release[] = [
     notes: [],
   },
   {
+    version: "1.14.2",
+    date: "Dec 2, 2026",
+    notes: [
+      "🚫 The Ban screen now shows your own colours, since a ban is for your own offers.",
+    ],
+  },
+  {
     version: "1.14.1",
     date: "Dec 2, 2026",
     notes: [

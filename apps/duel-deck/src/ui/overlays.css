@@ -1106,7 +1106,7 @@ button.unit-entry__aug:hover, button.unit-entry__aug:focus-visible { border-colo
 .econ-bar__tip { flex: none; font-size: 0.68rem; color: var(--muted); white-space: nowrap; }
 .econ-bar__bans { display: inline-flex; gap: 0.2rem; flex: none; }
 .econ-ban { font-size: 0.66rem; font-weight: 700; padding: 0.1rem 0.35rem; border-radius: 999px; white-space: nowrap; }
-.econ-ban--mine { background: rgba(229, 72, 58, 0.16); color: #ff9b8f; }
+.econ-ban--mine { background: rgba(58, 134, 214, 0.18); color: #7db8ff; }
 /* Ban picker */
 .ban-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.4rem; margin-top: 0.6rem; }
 .ban-opt {
@@ -1114,7 +1114,9 @@ button.unit-entry__aug:hover, button.unit-entry__aug:focus-visible { border-colo
   padding: 0.4rem 0.3rem; border: 1px solid #3a3454; border-radius: 10px;
   background: #1f1b2e; color: inherit; font: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer;
 }
-.ban-opt:hover { border-color: #e5483a; }
+/* Your own offers, so your colour (it was the enemy's red while bans hit the opponent). */
+.overlay .panel.panel--ban { border-top: 3px solid #3a86d6; }
+.ban-opt:hover { border-color: #3a86d6; background: rgba(58, 134, 214, 0.12); }
 .ban-opt__held { font-size: 0.64rem; font-weight: 600; color: #ffd36b; }
 
 /* --- Progression (ui/Progress.tsx) --- */

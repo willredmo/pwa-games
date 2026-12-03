@@ -1244,7 +1244,7 @@ export function BanPanel({ keys, held, price, onBan, onClose }: { keys: string[]
         <div className="ban-grid">
           {keys.map((k) => (
             <button key={k} className="ban-opt" onClick={() => onBan(k)}>
-              <UnitPortrait unitKey={k} side="enemy" size={34} />
+              <UnitPortrait unitKey={k} side="player" size={34} />
               <span>{kawaiiName(k, UNITS[k].name)}</span>
               {held.has(k) && <small className="ban-opt__held">On your row</small>}
             </button>
