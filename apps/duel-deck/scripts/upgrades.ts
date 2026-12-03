@@ -12,7 +12,7 @@ import { resolveRound } from "../src/engine/combat";
 import { readFileSync } from "node:fs";
 import { CHALLENGE_UPGRADES, CH_GOLD, CH_START_SLOTS, CH_UPGRADE, ENEMY_ROW, answerCost, answerWins, challengeRound, dailyChallenge, pastDays } from "../src/game/challenge";
 import { KNIGHT_AT, OFFER_KEYS, UNITS, isMastered } from "../src/engine/units";
-import type { AttackEvent, BattleEvent, Board, BuffEvent, HealEvent, RoundResult, Side, Unit } from "../src/engine/types";
+import type { UnitTraits, AttackEvent, BattleEvent, Board, BuffEvent, HealEvent, RoundResult, Side, Unit } from "../src/engine/types";
 import {
   OFFERED_AUGMENTS,
   applyTarget,
@@ -43,7 +43,7 @@ import {
   rollOffer,
 } from "../src/game/match";
 import { settleRound } from "../src/game/roundEnd";
-import { ECON, econOf, incomeCost, levelCost, slotCost } from "../src/game/economy";
+import { ECON, earnRound, econOf, incomeCost, levelCost, slotCost } from "../src/game/economy";
 import { MAX_LEVEL as PROGRESSION_MAX, MAX_MATCH_XP, STARTER, TRACK, levelOf, matchXp, unlockedAt, xpToNext } from "../src/game/progression";
 
 // --- Harness ---------------------------------------------------------------
@@ -136,6 +136,21 @@ const base = (key: string) => UNITS[key];
   check("economy", "income costs 5, 8, 12, 17, 23, no limit", income.join() === "5,8,12,17,23", income);
   check("economy", "a gold level costs 3 + the level (Lv1 4, Lv10 13)", levelCost(0) === 4 && levelCost(9) === 13);
   check("economy", "a card's merge is cheaper than a gold level", ECON.unit < levelCost(0));
+  // Winning a round pays extra with the next round's gold (2026-12-03); a loss doesn't.
+  const w = setup(["berserker", "berserker", "berserker"], ["guard"]);
+  const lost = setup(["guard"], [{ key: "berserker", atk: 40, hp: 99 }]);
+  const rw = resolveRound(w.board);
+  const rl = resolveRound(lost.board);
+  settleRound(rw, PLAYER, w.pAug, w.board);
+  settleRound(rl, PLAYER, lost.pAug, lost.board);
+  const g0 = econOf(w.pAug).gold;
+  const l0 = econOf(lost.pAug).gold;
+  earnRound(w.pAug);
+  earnRound(lost.pAug);
+  check("economy", `a round won pays +${ECON.winGold} more next round`, rw.roundWinner === PLAYER && rl.roundWinner !== PLAYER && econOf(w.pAug).gold - g0 === econOf(lost.pAug).gold - l0 + ECON.winGold, [econOf(w.pAug).gold - g0, econOf(lost.pAug).gold - l0]);
+  check("economy", "and only once", (earnRound(w.pAug), econOf(w.pAug).winBonus) === 0);
+  const big = { gold: 500, slots: 4, incomes: 0, tier: 1 };
+  check("economy", "no limit on gold held", (earnRound({ ...createAugmentState(), econ: big }), big.gold) > 500, big.gold);
   // Gold levels go past the cap; merges don't.
   const s = setup([{ key: "striker", merges: 9 }], ["guard"]);
   const u = s.p[0];
@@ -1016,6 +1031,45 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   });
   check("challenge", "an answer's result never changes (deterministic)", again.join() === days.map((d) => { const c = dailyChallenge(d); return answerWins(c, { row: [0, 1, 2], upgrades: c.upgrades.slice(0, 2) }); }).join() && a.join() === days.map((d) => JSON.stringify(dailyChallenge(d))).join());
   check("challenge", "challenge upgrades are all offered, none choose-a-unit", CHALLENGE_UPGRADES.every((id) => !!getAugment(id) && !getAugment(id)!.target));
+}
+
+// --- A prismatic for every unit (2026-12-03) ---------------------------------
+{
+  // One unit's traits and stats with and without an upgrade (a Guard beside it, unaffected).
+  const pair = (unit: U, id: string) => {
+    const off = setup([unit, "guard"], ["guard"]);
+    const on = setup([unit, "guard"], ["guard"], [id]);
+    const n = (t: UnitTraits | undefined, k: keyof UnitTraits) => Number(t?.[k] ?? 0);
+    return { off: off.p[0], on: on.p[0], d: (k: keyof UnitTraits) => n(on.p[0].traits, k) - n(off.p[0].traits, k), guardSame: off.p[1].atk === on.p[1].atk && off.p[1].maxHp === on.p[1].maxHp && JSON.stringify(off.p[1].traits) === JSON.stringify(on.p[1].traits) };
+  };
+  const g = pair("guard", "unyielding");
+  check("unyielding", "Guards take 2 less per hit and gain +6 health", g.d("damageReduction") === 2 && g.on.maxHp - g.off.maxHp === 6);
+  const st = pair("striker", "blitz");
+  check("blitz", "Strikers charge every new enemy, Charge +7", !!st.on.traits?.chargeEach && st.d("openingBonus") === 7 && st.guardSame);
+  const sk = pair("skirmisher", "phantom");
+  check("phantom", "Skirmishers dodge once more, Riposte +2", sk.d("dodges") === 1 && sk.d("riposte") === 2 && sk.guardSame);
+  const be = pair("berserker", "rampage");
+  check("rampage", "Berserkers +5/+4, Overflow in full and chaining", be.on.atk - be.off.atk === 5 && be.on.maxHp - be.off.maxHp === 4 && !!be.on.traits?.cleaveFull && !!be.on.traits?.cleaveChain && be.guardSame);
+  const he = pair("herald", "war-hymn");
+  check("war-hymn", "Heralds' Rally +5 attack and +5 health", he.d("rally") === 5 && he.d("rallyHp") === 5 && he.guardSame);
+  const la = pair("lancer", "piercing-line");
+  check("piercing-line", "Lancers' Impale +3 and through the whole row", la.d("pierce") === 3 && la.d("pierceDeeper") >= 4 && la.guardSame);
+  // In a fight: a Lancer leading against a row of four impales every unit behind its target.
+  const lf = setup([{ key: "lancer", atk: 1, hp: 99 }], [{ key: "bulwark", hp: 99 }, { key: "bulwark", hp: 99 }, { key: "bulwark", hp: 99 }, { key: "bulwark", hp: 99 }], ["piercing-line"]);
+  const first = attacks(resolveRound(lf.board)).filter((a) => a.attacker === lf.p[0].id && a.tag === "pierce");
+  check("piercing-line", "one blow impales all three behind", new Set(first.map((a) => a.target)).size === 3, first.length);
+  const me = pair("medic", "miracle");
+  check("miracle", "Medics' Mend +5 and three more a round", me.d("mend") === 5 && me.d("mendMore") === 3 && me.guardSame);
+  const wa = pair("warden", "lightwall");
+  check("lightwall", "Wardens' Barrier +6 and two more units ahead", wa.d("barrier") === 6 && wa.d("barrierReach") === 2 && wa.guardSame);
+  const ac = pair("acolyte", "martyr");
+  check("martyr", "Acolytes' Lifebond doubled, +8 health", ac.d("lifebond") === 1 && ac.on.maxHp - ac.off.maxHp === 8 && ac.guardSame);
+  const se = pair("sentinel", "reckoning");
+  check("reckoning", "Sentinels reflect 40% more and take 1 less per hit", se.d("reflect") === 40 && se.d("damageReduction") === 1 && se.guardSame);
+  const bc = pair("beacon", "lighthouse");
+  check("lighthouse", "Beacons relay ×1 more, +3 attack, +10 health", bc.d("relay") === 100 && bc.on.atk - bc.off.atk === 3 && bc.on.maxHp - bc.off.maxHp === 10 && bc.guardSame);
+  const kn = pair({ key: "knight", merges: KNIGHT_AT }, "order-of-the-realm");
+  check("order-of-the-realm", "Knights +6 attack, +12 health, 1 more armour", kn.on.atk - kn.off.atk === 6 && kn.on.maxHp - kn.off.maxHp === 12 && kn.d("damageReduction") === 1 && kn.guardSame);
 }
 
 // --- Coverage ----------------------------------------------------------------

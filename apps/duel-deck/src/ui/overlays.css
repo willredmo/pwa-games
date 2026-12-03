@@ -1075,6 +1075,18 @@ button.unit-entry__aug:hover, button.unit-entry__aug:focus-visible { border-colo
 .econ-bar { display: flex; align-items: center; justify-content: center; gap: 0.3rem; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 0 0.4rem; margin-bottom: 0.15rem; }
 .econ-bar__gold { flex: none; font-weight: 800; color: #ffd36b; font-size: 0.92rem; white-space: nowrap; }
 .econ-bar__gold small { margin-left: 0.2rem; font-size: 0.68rem; font-weight: 700; color: var(--muted); }
+button.econ-bar__gold { font: inherit; font-weight: 800; font-size: 0.92rem; background: none; border: 1px solid transparent; border-radius: 999px; padding: 0.1rem 0.35rem; color: #ffd36b; cursor: pointer; }
+button.econ-bar__gold:hover { border-color: #e2b24a; }
+.econ-bar__info { margin-left: 0.2rem; font-size: 0.72rem; color: var(--muted); }
+/* Gold breakdown panel */
+.gold-panel__h { margin: 0.6rem 0 0.25rem; font-size: 0.9rem; color: #ffd36b; text-align: left; }
+.gold-panel__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.gold-panel__row { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; padding: 0.3rem 0.5rem; border-radius: 8px; background: rgba(255, 255, 255, 0.04); font-size: 0.82rem; }
+.gold-panel__row span { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+.gold-panel__row small { font-size: 0.68rem; color: var(--muted); font-weight: 500; }
+.gold-panel__row b { color: #ffd36b; white-space: nowrap; }
+.gold-panel__row--total { background: rgba(240, 180, 41, 0.14); font-weight: 800; }
+.round-stats__gold { margin-top: 0.6rem; }
 .econ-btn {
   flex: 0 1 auto;
   min-width: 0;

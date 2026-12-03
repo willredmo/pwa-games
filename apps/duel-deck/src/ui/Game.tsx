@@ -88,6 +88,7 @@ import {
   ConfirmPanel,
   GrowthPanel,
   BanPanel,
+  GoldPanel,
   HelpPanel,
   RoundStatsPanel,
   ResultPanel,
@@ -105,7 +106,7 @@ import { MenuPanel } from "./MenuPanel";
 import { awardMatch, unlockedUpgrades, type XpAward } from "../online/progress";
 import { CH_UPGRADE, chSlotCost, challengeRound, grownUnit, type Challenge, type ChallengeResult } from "../game/challenge";
 import { ChallengeOutcome, type ChOutcome } from "./game/ChallengeOutcome";
-import { ECON, affordable, buyHeal, canBan, canBuyUpgrade, canHeal, cardPrice, earnRound, earnings, econOf, healAmount, incomeCost, levelCost, sellValue, slotCost, type Econ } from "../game/economy";
+import { ECON, type Earned, affordable, buyHeal, canBan, canBuyUpgrade, canHeal, cardPrice, earnRound, earnings, econOf, healAmount, incomeCost, levelCost, sellValue, slotCost, type Econ } from "../game/economy";
 import { SidePanels } from "./SidePanels";
 import {
   dropAction,
@@ -363,6 +364,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
    * flash on their units as the next round deals: nothing holds it up.
    */
   const [gains, setGains] = useState<Growth[]>([]);
+  /** What the latest round paid you, for the round stats' Gold tab. */
+  const lastEarned = useRef<Earned | null>(null);
   const [showGains, setShowGains] = useState(false);
   // Calm music while planning, the driving loop in battle (a replay too), none on the result screen.
   useEffect(() => setMusic(phase === "battle" ? "battle" : phase === "over" ? null : "plan"), [phase]);
@@ -790,7 +793,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       const next = refreshed(base);
       scoutRef.current = next;
       if (rules.economy) {
-        earnRound(playerAug.current);
+        lastEarned.current = earnRound(playerAug.current);
         earnRound(enemyAug.current);
       }
       // Frozen cards keep their slot; the rest are dealt fresh.
@@ -1585,6 +1588,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
 
   /** Gold: ban a unit type from your own offers for the rest of the match. Undoable until Battle. */
   const [banOpen, setBanOpen] = useState(false);
+  /** The gold breakdown (tap the gold in the bar). */
+  const [goldOpen, setGoldOpen] = useState(false);
   const banType = (key: string) => {
     const e = econOf(playerAug.current);
     setBanOpen(false);
@@ -2110,6 +2115,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             </span>
           </div>
         )}
+        {goldOpen && purse && !challenge && (
+          <GoldPanel purse={purse} startHp={startHpOf(board)} upgradeBought={purse.upgradeAt === round} onClose={() => setGoldOpen(false)} />
+        )}
         {banOpen && purse && (
           <BanPanel
             keys={OFFER_KEYS.filter((k) => !purse.bans?.includes(k))}
@@ -2176,6 +2184,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             stats={roundStatsOf(lastFight.current)}
             winner={lastFight.current.result.roundWinner}
             cap={levelCapOf(board)}
+            earned={rules.economy && !challenge ? (lastEarned.current ?? undefined) : undefined}
+            gold={rules.economy && !challenge ? econOf(playerAug.current).gold : undefined}
+            growth={growthRows(gains)}
             onClose={() => setShowRoundStats(false)}
           />
         )}
@@ -2358,10 +2369,11 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       )}
       {purse && !challenge && phase === "pick" && (
         <div className="econ-bar">
-          <span className="econ-bar__gold" title="Gold now, and what you'll earn next round">
+          <button className="econ-bar__gold" onClick={() => setGoldOpen(true)} title="How gold works: what you earn and what things cost">
             🪙 {purse.gold}
             <small>+{earnings(purse)}</small>
-          </span>
+            <span className="econ-bar__info" aria-hidden="true">ⓘ</span>
+          </button>
           {purse.bans?.length ? (
             <span className="econ-bar__bans" title="Unit types you've banned from your own offers">
               {purse.bans.map((k) => <span key={`b-${k}`} className="econ-ban econ-ban--mine">🚫 {kawaiiName(k, UNITS[k].name)}</span>)}

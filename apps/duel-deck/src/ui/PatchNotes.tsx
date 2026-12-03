@@ -25,6 +25,17 @@ export const PATCH_NOTES: Release[] = [
     notes: [],
   },
   {
+    version: "1.16.0",
+    date: "Dec 3, 2026",
+    notes: [
+      "🪙 No limit on the gold you can save (it was 40).",
+      "🏆 Winning a round pays +2 gold with the next round's income.",
+      "ⓘ Tap your gold in a match to see what you'll earn next round and what everything costs, and How to play has a new Gold section.",
+      "📊 Round stats have tabs: Fight, Gold (what the round paid: income, interest, the win bonus) and Gains (units that grew for good).",
+      "🌈 A prismatic upgrade for every unit, open from level 1: 🪬 Unyielding (Guard), 🌩 Blitz (Striker), 👻 Phantom (Skirmisher), 🐂 Rampage (Berserker), 🥁 War hymn (Herald), 🦂 Piercing line (Lancer), 💊 Miracle (Medic), 🧿 Lightwall (Warden), 🫶 Martyr (Acolyte), 🗽 Reckoning (Sentinel), 🗼 Lighthouse (Beacon), 🐎 Order of the realm (Knight).",
+    ],
+  },
+  {
     version: "1.15.0",
     date: "Dec 3, 2026",
     notes: [

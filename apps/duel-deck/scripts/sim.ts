@@ -85,6 +85,9 @@ for (const a of AUGMENTS) augWin[a.id] = [0, 0];
 // healed (a lifesteal upgrade or a Medic in its final row).
 const HEALERS = ["lifesteal", "bloodthirst", "bloodbond", "spiked-line", "triage", "stimulant"];
 const woundWin = { heal: [0, 0], none: [0, 0] };
+// Unit upgrades (an AugmentDef with `units`): holders split by whether they
+// field one of those units at match end, since the CPU doesn't build around them.
+const fieldWin: Record<string, [number, number]> = {};
 
 for (let i = 0; i < N; i++) {
   let board = newBoard(eco ? { economy: true } : {});
@@ -185,6 +188,16 @@ for (let i = 0; i < N; i++) {
   if (!winner) capHits++;
   else for (const s of SIDES) for (const id of aug[s].active) { augWin[id][1]++; if (winner === s) augWin[id][0]++; }
   if (winner) for (const s of SIDES) {
+    const keys = new Set(sideUnits(board, s).map((u) => u.key));
+    for (const id of aug[s].active) {
+      const units = AUGMENTS.find((a) => a.id === id)?.units;
+      if (!units?.some((k) => keys.has(k))) continue;
+      const b = (fieldWin[id] ??= [0, 0]);
+      b[1]++;
+      if (winner === s) b[0]++;
+    }
+  }
+  if (winner) for (const s of SIDES) {
     if (!aug[s].active.includes("grievous-wounds")) continue;
     const o = other(s);
     const heals = aug[o].active.some((id) => HEALERS.includes(id)) || sideUnits(board, o).some((u) => u.key === "medic");
@@ -217,6 +230,9 @@ console.log("unit holder win rate (fielded at match end):");
 for (const [k, [w, n]] of Object.entries(unitWin).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1]))
   console.log(`  ${k.padEnd(20)} ${f(100 * w / n)}%  (n=${n})`);
 console.log(`grievous-wounds vs a healing side ${f(100 * woundWin.heal[0] / (woundWin.heal[1] || 1))}% (n=${woundWin.heal[1]}), vs none ${f(100 * woundWin.none[0] / (woundWin.none[1] || 1))}% (n=${woundWin.none[1]})`);
+console.log("unit upgrades, holders fielding the unit:");
+for (const [id, [w, n]] of Object.entries(fieldWin).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1]))
+  if (AUGMENTS.find((a) => a.id === id)?.rarity === "prismatic") console.log(`  ${id.padEnd(20)} ${f(100 * w / n)}%  (n=${n})`);
 console.log("augment holder win rate:");
 for (const [id, [w, n]] of Object.entries(augWin).sort((a, b) => (b[1][0] / (b[1][1] || 1)) - (a[1][0] / (a[1][1] || 1))))
   console.log(`  ${id.padEnd(20)} ${n ? f(100 * w / n) + "%" : "n/a"}  (n=${n})`);

@@ -1,6 +1,7 @@
 import type { Board, RoundResult, Side, Unit } from "../engine/types";
 import { countBerserkerDeaths, getAugment, hasAugment, type AugmentState } from "./augments";
 import { startHpOf } from "./match";
+import { ECON } from "./economy";
 
 // Round-end bookkeeping for one side's augments (Momentum stacks, Rally deaths,
 // Overwhelm kills, Veteran growth). Shared by App and the balance sim so the two
@@ -43,6 +44,8 @@ export function settleRound(
   grew?: Growth[],
 ): number {
   if (result.roundWinner === side && hasAugment(state, "momentum")) state.momentum += 1;
+  // Gold: winning the round pays extra with the next round's income (a draw pays nothing).
+  if (state.econ) state.econ.winBonus = result.roundWinner === side ? ECON.winGold : 0;
   const events = result.ticks.flatMap((t) => t.events);
   if (hasAugment(state, "berserkers-rally")) {
     state.rally += countBerserkerDeaths(events, side);

@@ -9,6 +9,8 @@ import type { AugmentState } from "./augments";
 
 export const ECON = {
   income: 4,
+  /** Won the last round: this much more with the next round's income (the user's call, 2026-12-03). */
+  winGold: 2,
   /** A card; each card tier above the first adds `tierExtra`. */
   unit: 2,
   tierExtra: 1,
@@ -17,8 +19,6 @@ export const ECON = {
   /** +1 gold a round per this many held, up to `interestCap`. */
   interestPer: 6,
   interestCap: 2,
-  /** Most gold held (raised 30 → 40 with the dearer slots, income and levels). */
-  holdCap: 40,
   /** A row starts with this many slots and can be bought up to `maxSlots` (maxed units no longer earn slots). */
   startSlots: 4,
   maxSlots: 8,
@@ -67,6 +67,8 @@ export interface Econ {
   /** Heals bought this round, and the HP they actually restored (sent online: the other device adds it to its view of this pool). */
   heals?: number;
   healed?: number;
+  /** Gold for winning the last round, paid with the next round's income (`settleRound` sets it, `earnRound` pays and clears it). */
+  winBonus?: number;
   /**
    * Online: this side's own HP pool as it stood at Battle. The other device
    * adopts it, because heals (capped at the start) and Bloodpact's cost
@@ -82,15 +84,31 @@ export function econOf(state: AugmentState): Econ {
 
 export const interestOf = (gold: number) => Math.min(ECON.interestCap, Math.floor(gold / ECON.interestPer));
 
-/** What a side will earn next round, as things stand. */
-export const earnings = (e: Econ) => ECON.income + e.incomes + interestOf(e.gold);
+/** What a side will earn next round, as things stand (a round won since adds `winGold`). */
+export const earnings = (e: Econ) => ECON.income + e.incomes + interestOf(e.gold) + (e.winBonus ?? 0);
 
-/** A new round's gold, interest on what was kept included. */
-export function earnRound(state: AugmentState): void {
+/** What a round paid, piece by piece (the round stats' Gold tab). */
+export interface Earned {
+  /** Gold held when it was paid (interest is on this). */
+  held: number;
+  base: number;
+  income: number;
+  interest: number;
+  win: number;
+  total: number;
+}
+
+/** A new round's gold, interest on what was kept included. Returns the breakdown. */
+export function earnRound(state: AugmentState): Earned {
   const e = econOf(state);
-  e.gold = Math.min(ECON.holdCap, e.gold + earnings(e));
+  const paid: Earned = { held: e.gold, base: ECON.income, income: e.incomes, interest: interestOf(e.gold), win: e.winBonus ?? 0, total: earnings(e) };
+  // No limit on gold held (the user's call, 2026-12-03; it was 30, then 40).
+  // Interest stops at `interestCap`, so saving still tops out.
+  e.gold += paid.total;
+  e.winBonus = 0;
   e.heals = 0;
   e.healed = 0;
+  return paid;
 }
 
 /** HP one heal restores, for a match's starting health. */

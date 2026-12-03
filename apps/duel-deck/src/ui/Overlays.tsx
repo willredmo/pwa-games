@@ -10,6 +10,7 @@ import { ARCHETYPES, KNIGHT_LEVEL, MAX_LEVEL, SYNERGIES, UNITS, UNIT_KEYS, level
 import { levelLabel, levelTier } from "../board/render";
 import type { Unit } from "../engine/types";
 import { AUGMENT_EVERY } from "../game/match";
+import { ECON, cardPrice, earnings, incomeCost, interestOf, levelCost, slotCost, healAmount, type Earned, type Econ } from "../game/economy";
 import { mvpOf, roundsPlayed, type MatchStats, type UnitTally } from "../game/stats";
 import { prefersReducedMotion } from "../board/anim";
 import { UNIT_LORE } from "../game/lore";
@@ -1124,13 +1125,24 @@ export function ConfirmPanel(p: ConfirmPanelProps) {
  * The last round, unit by unit (opened from the log row between rounds): who
  * dealt, took, blocked and healed what. `stats` holds that round alone.
  */
-export function RoundStatsPanel({ round, stats, winner, cap, onClose }: {
+export function RoundStatsPanel({ round, stats, winner, cap, earned, gold, growth, onClose }: {
   round: number;
   stats: MatchStats;
   winner: "player" | "enemy" | null;
   cap?: number;
+  /** A gold match: what the round paid, piece by piece, and the gold held now. */
+  earned?: Earned;
+  gold?: number;
+  /** Your units' permanent gains since the fight began (as ⬆ Gains lists them). */
+  growth?: { unit: Unit; gains: Growth[] }[];
   onClose: () => void;
 }) {
+  const [tab, setTab] = useState<"fight" | "gold" | "gains">("fight");
+  const tabs = [
+    ["fight", "Fight"],
+    ...(earned ? [["gold", `Gold +${earned.total}`]] : []),
+    ["gains", `Gains${growth?.length ? ` (${growth.length})` : ""}`],
+  ] as ["fight" | "gold" | "gains", string][];
   const verdict = winner === "player" ? "You held the row" : winner === "enemy" ? "The enemy held the row" : "Both rows fell";
   const foes = Object.values(stats.foes ?? {});
   const foeSum = (k: (t: UnitTally) => number) => foes.reduce((n, t) => n + k(t), 0);
@@ -1150,6 +1162,48 @@ export function RoundStatsPanel({ round, stats, winner, cap, onClose }: {
       >
         <h2 id="round-stats-title">Round {round}</h2>
         <p className="panel__hint">{verdict}</p>
+        <div className="tabs" role="tablist">
+          {tabs.map(([t, label]) => (
+            <button key={t} role="tab" aria-selected={tab === t} className={`tab${tab === t ? " tab--on" : ""}`} onClick={() => setTab(t)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {tab === "gold" && earned && (
+          <ul className="gold-panel__list round-stats__gold">
+            {[
+              ["Every round", earned.base, undefined],
+              ["Income bought", earned.income, undefined],
+              ["Interest", earned.interest, `on the ${earned.held}🪙 you held: +1 per ${ECON.interestPer}, up to +${ECON.interestCap}`],
+              ["Round won", earned.win, earned.win ? "you won the round before" : "win a round for +" + ECON.winGold],
+            ].map(([label, n, note]) => (
+              <li key={label as string} className="gold-panel__row">
+                <span>
+                  {label}
+                  {note && <small>{note}</small>}
+                </span>
+                <b>+{n as number}🪙</b>
+              </li>
+            ))}
+            <li className="gold-panel__row gold-panel__row--total">
+              <span>This round</span>
+              <b>+{earned.total}🪙</b>
+            </li>
+            {gold !== undefined && (
+              <li className="gold-panel__row">
+                <span>You have now</span>
+                <b>{gold}🪙</b>
+              </li>
+            )}
+          </ul>
+        )}
+        {tab === "gains" &&
+          (growth?.length ? (
+            <GrowthList rows={growth} />
+          ) : (
+            <p className="panel__hint">No unit gained permanent stats since this fight began.</p>
+          ))}
+        {tab === "fight" && (<>
         <table className="round-stats__vs">
           <thead>
             <tr>
@@ -1169,6 +1223,7 @@ export function RoundStatsPanel({ round, stats, winner, cap, onClose }: {
           </tbody>
         </table>
         <UnitLedger stats={stats} winner={winner} cap={cap} round />
+        </>)}
         <div className="confirm-actions">
           <button className="primary-btn" onClick={onClose} autoFocus>
             Close
@@ -1258,6 +1313,63 @@ export function BanPanel({ keys, held, price, onBan, onClose }: { keys: string[]
   );
 }
 
+/**
+ * Gold economy: what this purse earns next round, piece by piece, and what
+ * everything costs right now (opened by tapping the gold in a match).
+ */
+export function GoldPanel({ purse, startHp, upgradeBought, onClose }: { purse: Econ; startHp: number; upgradeBought: boolean; onClose: () => void }) {
+  const interest = interestOf(purse.gold);
+  const toNext = interest >= ECON.interestCap ? null : ECON.interestPer * (interest + 1) - purse.gold;
+  const slot = slotCost(purse);
+  const row = (label: string, value: string, note?: string) => (
+    <li className="gold-panel__row">
+      <span>
+        {label}
+        {note && <small>{note}</small>}
+      </span>
+      <b>{value}</b>
+    </li>
+  );
+  return (
+    <div className="overlay" onClick={onClose} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <div className="panel panel--center panel--gold" role="dialog" aria-labelledby="gold-title" onClick={(e) => e.stopPropagation()}>
+        <div className="panel__head">
+          <h2 id="gold-title">🪙 {purse.gold} gold</h2>
+          <button className="close-btn" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+        <h3 className="gold-panel__h">
+          Next round you earn +{earnings(purse)}, or +{earnings(purse) + ECON.winGold} if you win this one
+        </h3>
+        <ul className="gold-panel__list">
+          {row("Every round", `+${ECON.income}`)}
+          {row("Income bought", `+${purse.incomes}`, purse.incomes ? undefined : `buy +1 for ${incomeCost(purse)}🪙`)}
+          {row("Win this round", `+${ECON.winGold}`, "paid with the next round's gold; a draw pays nothing")}
+          {row(
+            "Interest",
+            `+${interest}`,
+            toNext === null ? `the most: +1 per ${ECON.interestPer}🪙 held, up to +${ECON.interestCap}` : `+1 per ${ECON.interestPer}🪙 held: ${toNext}🪙 more for +${interest + 1}`,
+          )}
+        </ul>
+        <p className="panel__hint">Gold you don't spend carries over, with no limit.</p>
+        <h3 className="gold-panel__h">Prices now</h3>
+        <ul className="gold-panel__list">
+          {row("Card", `${cardPrice(purse)}🪙`, purse.tier > 1 ? "level-2 cards" : undefined)}
+          {row("Extra unit reroll", `${ECON.reroll}🪙`, "once the free one is used")}
+          {slot !== null ? row(`Slot ${purse.slots + 1}`, `${slot}🪙`, `you have ${purse.slots} of ${ECON.maxSlots}; each costs more`) : row("Slots", "all 8", undefined)}
+          {row("+1 income", `${incomeCost(purse)}🪙`, "each costs more, no limit")}
+          {purse.tier === 1 && row("Level-2 cards", `${ECON.tier2}🪙`, `once; then cards cost ${ECON.unit + ECON.tierExtra}🪙`)}
+          {row("Level up a unit", `${levelCost(0)}🪙+`, `${ECON.levelBase} + its level; past the cap too`)}
+          {row("Extra upgrade", `${ECON.upgrade}🪙`, upgradeBought ? "bought this round" : "once a round")}
+          {row("Ban a unit type", `${ECON.ban}🪙`, `${purse.bans?.length ?? 0} of ${ECON.maxBans} used`)}
+          {row("Heal", `${ECON.heal}🪙`, `+${healAmount(startHp)}♥, up to ${ECON.healsPerRound} a round`)}
+          {row("Sell a unit", `+${ECON.sell}🪙+`, "+1 for every 2 levels")}
+        </ul>
+        <p className="panel__hint">Merging a card is the cheaper level; merges stop at the level cap, and only gold levels go past it.</p>
+      </div>
+    </div>
+  );
+}
+
 interface HelpPanelProps {
   onClose: () => void;
 }
@@ -1280,11 +1392,30 @@ export function HelpPanel({ onClose }: HelpPanelProps) {
 
         <h3>Each round</h3>
         <ul className="rules">
-          <li>You earn <strong>gold 🪙</strong> every round (more if you save, or buy income). Cards cost 2🪙: drop one on an empty slot to add it, or on a unit of the <strong>same type</strong> to merge.</li>
-          <li>Gold also buys <strong>slots</strong> (4 to start, up to 8, each dearer), income, level-2 cards, upgrades, bans and heals. Tap a placed unit to level it up or sell it.</li>
+          <li>Spend <strong>gold 🪙</strong> on cards ({ECON.unit}🪙 each): drop one on an empty slot to add it, or on a unit of the <strong>same type</strong> to merge. More on gold below.</li>
           <li>Press <strong>⚔ Battle</strong>. Only the two <strong>front</strong> units fight; when one falls, the next steps up.</li>
           <li>The side still standing wins the round. Each of its survivors hits the loser's HP for its attack.</li>
           <li>Fallen units come back next round at full health. Your row only grows.</li>
+        </ul>
+
+        <h3>Gold 🪙</h3>
+        <ul className="rules">
+          <li>
+            <strong>Earning:</strong> {ECON.income}🪙 every round, +1 for each income you've bought, +{ECON.winGold} after a round you
+            win, and <strong>interest</strong>: +1 for every {ECON.interestPer}🪙 you hold at the round's start, up to +{ECON.interestCap}. There's no limit on what you can save. Tap
+            your gold in a match to see this round's numbers.
+          </li>
+          <li>
+            <strong>Spending:</strong> cards {ECON.unit}🪙 (level-2 cards +{ECON.tierExtra} each); an extra unit reroll {ECON.reroll}🪙 once the free one is
+            used; slots {ECON.slot}, {ECON.slot + ECON.slotStep}, {ECON.slot + 2 * ECON.slotStep}, {ECON.slot + 3 * ECON.slotStep}🪙 (from {ECON.startSlots} up to {ECON.maxSlots}); +1 income
+            {" "}{ECON.income1}, {ECON.income1 + ECON.incomeStep}, {ECON.income1 + 2 * ECON.incomeStep + 1}🪙 and up, with no limit; level-2 cards {ECON.tier2}🪙 once;
+            an extra upgrade {ECON.upgrade}🪙 once a round; a ban {ECON.ban}🪙 (a unit type you stop being dealt, up to {ECON.maxBans}); a heal {ECON.heal}🪙
+            (up to {ECON.healsPerRound} a round).
+          </li>
+          <li>
+            <strong>Your units:</strong> tap one to <strong>level it up</strong> ({ECON.levelBase}🪙 + its level) or <strong>sell</strong> it ({ECON.sell}🪙 + 1 for
+            every 2 levels). Merging a card is the cheaper level, but merges stop at the level cap and only gold takes a unit past it.
+          </li>
         </ul>
 
         <h3>Getting stronger</h3>

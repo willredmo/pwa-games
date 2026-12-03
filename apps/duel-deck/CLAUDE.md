@@ -1143,6 +1143,35 @@ two behind "Abandon this match?"). It clears the save and App mounts a fresh
 Game with the finished match's difficulty and rules (`rulesOf(board)`, so a
 resumed match replays its own settings, not the title screen's).
 
+### A prismatic for every unit (2026-12-03, the user's call)
+Only the Bulwark had a prismatic (Living fortress). Twelve more, each pushing
+the unit's own ability with traits the engine already had (no engine change),
+all `STARTER`s (the track would have kept them from most players): Unyielding
+(Guard −2 per hit, +6♥), Blitz (Striker `chargeEach`, Charge +7), Phantom
+(Skirmisher +1 dodge, Riposte +2), Rampage (Berserker +5/+4, Overflow in full
+and chaining), War hymn (Herald Rally +5 and +5♥), Piercing line (Lancer
+Impale +3 through the row), Miracle (Medic Mend +5, 3 more a round),
+Lightwall (Warden Barrier +6, two more ahead), Martyr (Acolyte Lifebond ×2,
++8♥), Reckoning (Sentinel reflect +40%, −1 per hit), Lighthouse (Beacon relay
++100 under the ×3 cap, +3/+10), Order of the realm (Knight +6/+12, +1
+armour). Each has `units`, and `pnpm upgrades` checks each. The sim now
+splits unit-upgrade holders by **fielding the unit** at match end (the CPU
+doesn't build around them, so plain holder rates under-read): after one buff
+pass (Blitz +4 → +7, Rampage +3 → +5/+4, Miracle +3 → +5, Reckoning 25 → 40%,
+Lighthouse +4♥ → +3/+10, Order +4/+8 → +6/+12), fielded 16000 random-pick
+matches: Living fortress 58, Martyr 57, Rampage 55, Piercing line 55,
+Unyielding 52, Lighthouse 50, Phantom 48, Lightwall 46, Reckoning 44, War
+hymn 42, Blitz 41, Miracle 39, Order of the realm 32 (n 111-1437; the small
+ones are noisy). Judge the low ones in real play. **Also seen:** under gold
+everywhere Apotheosis (81%), Golden age (76%) and Legion (74%) read far above
+the rest (they were ~71/60/56): worth a balance pass.
+
+### Round stats tabs (2026-12-03)
+`RoundStatsPanel` has tabs: Fight (as before), Gold (`earnRound` now returns
+an `Earned` breakdown, kept as `lastEarned` in Game: every round, income
+bought, interest on what was held, the win bonus, the total and gold now; not
+in a challenge) and Gains (`growthRows(gains)`, the same list as ⬆ Gains).
+
 ### Grievous wounds (anti-heal, 2026-12-02)
 Feedback `2026-10-30-c9wewgip` asked for "a way ... to counter enemy healing";
 the user chose an upgrade over a new unit. 🥀 Grievous wounds (gold, track
@@ -1862,6 +1891,16 @@ saved before this. Rules (`ECON`, all checked by `pnpm upgrades`):
 - Checks and the sim build every board as gold: `pnpm upgrades`' `setup`
   gives each side 5 slots (the size its checks were written for), the sim is
   always gold (`--eco` kept as a no-op), netcheck too.
+- **No limit on held gold** (2026-12-03): `holdCap` is gone (interest still
+  stops at +2). **Winning a round pays `winGold` 2** with the next round's
+  income: `settleRound` sets `econ.winBonus` (0 on a loss or draw) and
+  `earnRound` pays and clears it; it runs on both devices for both sides, and
+  the opponent's purse arrives in its commit anyway. Sim: median match 21 →
+  19 rounds, longest 61 → 50. `PROTOCOL` 26.
+- **How gold works, in the game:** a Gold section in How to play (earning,
+  spending, levels; numbers read from `ECON`), and tapping the gold in the bar
+  opens `GoldPanel`: next round's earnings piece by piece (with the win
+  bonus), interest and how far to the next +1, and every price as it stands.
 - **Bug found while testing:** Game's `useRef(saved?.player ?? chAug())`
   re-ran `chAug()` every render, resetting the challenge's purse, so gold came
   back after every purchase. The start states are built once with `useState`.

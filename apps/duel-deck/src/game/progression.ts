@@ -29,6 +29,9 @@ export const STARTER: readonly string[] = [
   "full-ranks", "choir", "phalanx", "rear-guard", "heros-mark",
   // prismatic
   "united-front", "overwhelm", "legion", "champion", "unbreakable", "sabotage", "golden-age", "juggernaut",
+  // A prismatic for every unit (2026-12-03): open from the start.
+  "unyielding", "blitz", "phantom", "rampage", "war-hymn", "piercing-line", "miracle", "lightwall", "martyr",
+  "reckoning", "lighthouse", "order-of-the-realm",
 ];
 
 /** A level's reward. */
