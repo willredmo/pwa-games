@@ -35,11 +35,12 @@ export function SynergyMeter({ goal, compact }: { goal: SynergyGoal; compact?: b
   return (
     <span className={`syn-meter syn-meter--${goal.cls}${goal.done ? " syn-meter--done" : ""}`} title={title} aria-label={title}>
       <span aria-hidden="true">{syn.icon}</span>
-      <span className="syn-meter__pips" aria-hidden="true">
+      {compact && <span className="syn-meter__count" aria-hidden="true">{goal.done ? "✓" : `${goal.have}/${goal.cap}`}</span>}
+      {!compact && <span className="syn-meter__pips" aria-hidden="true">
         {goal.pips.map((p, i) => (
           <span key={i} className={`syn-pip syn-pip--${p}`} />
         ))}
-      </span>
+      </span>}
       {!compact && <span className="syn-meter__text">{short}</span>}
       {!compact && <span className="syn-meter__sep" aria-hidden="true">·</span>}
     </span>

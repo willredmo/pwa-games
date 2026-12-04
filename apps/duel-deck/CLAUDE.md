@@ -1199,6 +1199,27 @@ Side effects to tune: Iron Line in 10.4% of sim rows, holders winning
 **Tactician** 2 rerolls a card (was 3); every ↻ shows a count badge
 (`.aug-reroll__n`).
 
+### Build screen redesign (2026-12-04, the user's call: "build all three")
+Three changes to the build (pick) screen, all CSS + Game.tsx, no engine or
+`PROTOCOL` change:
+- **Slim chrome:** on phones (`max-width: 45rem`) the build screen hides the
+  HP bars and shows ♥enemy ♥you in the header (`.hdr-hp`). The hint line is
+  gone outside challenges (`.app__dock-mark`, a zero-height anchor the docked
+  info card still measures, `width: min(94vw, 30rem)`); the grab hint shows
+  as `.board-toast` over the board only while a card is held. The HUD
+  (upgrades etc.) moves below the cards (`order: 30`).
+- **Cards / Shop tabs** (gold matches): the gold bar starts with
+  `.build-tabs`; Shop hides the hand and shows `.shop-grid` (slot, income,
+  Lv2, upgrade, ban, heal; 3 columns) at the hand's measured height
+  (`handH`), so nothing jumps. Back to Cards whenever the phase leaves pick.
+- **Enemy fold:** on big boards (`capacityOf` both sides > 10, not tutorial
+  or challenge) the pick phase folds the enemy row into `.enemy-strip`
+  (portraits + levels; tap to open, "▴ Fold" to close). Done by CSS only:
+  `.app--fold .app__board` is `200% − 2×strip` tall and shifted up by
+  `translateY(-50% + strip)`; `draw()` sizes from `clientHeight`, and hit
+  tests and fx use canvas-relative rects, so render.ts is untouched. Battles
+  always show both rows.
+
 ### Match info, more bans, Trade gold by unit (2026-12-04, feedback)
 - **Match info** (`MatchInfoPanel` in Overlays.tsx; feedback `wx1592tf`, "too
   much space" under the board): in a gold match (not a challenge) the log row
@@ -1206,8 +1227,9 @@ Side effects to tune: Iron Line in 10.4% of sim rows, holders winning
   class meter, 🎲 Reroll) are gone (`goldBar` in Game; the log row still
   shows ⏹ Stop replay). The gold bar (`.econ-bar--match`) carries the gold
   button (opens Match info on Round; ⓘ turns green while there are gains), a
-  compact class meter (`SynergyMeter compact`, opens Your row), "N🪙/card ·
-  can buy", the shop and Reroll. Tabs: Round (summary + Gains/Stats/Replay),
+  compact class meter (`SynergyMeter compact`: icon and "3/5", ✓ when on;
+  opens Your row), "N🪙/card", the shop (`flex: 1`, the rest of the width)
+  and Reroll (an `econ-btn`). A green ● on the gold means unseen gains. Tabs: Round (summary + Gains/Stats/Replay),
   Gold (the old GoldPanel, now `GoldInfo`), Your row (class bonus, bans,
   upgrades). Scrolls with a sticky head, `max-height: min(100%, 86dvh)`
   (feedback `yrsou17x`: it ran off the top). Non-gold boards keep both rows.

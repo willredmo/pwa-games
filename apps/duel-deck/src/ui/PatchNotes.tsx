@@ -19,10 +19,14 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
-    version: "Next",
-    date: "Draft",
-    draft: true,
-    notes: [],
+    version: "1.19.0",
+    date: "Dec 4, 2026",
+    notes: [
+      "More room for the shop on the gold bar: the class meter is a short count (🏦 3/5, ✓ when on), and the gold and Reroll buttons are slimmer.",
+      "Roomier build screen on phones: health moves into the top bar, the hint line only shows (over the board) while you hold a card, and upgrades sit below your cards.",
+      "Cards / Shop tabs on the gold bar: the shop opens in the space the cards were in, with bigger buttons.",
+      "On big boards the enemy row folds into a strip of portraits while you build, so your row gets the screen. Tap the strip to see it in full; battles always show both rows.",
+    ],
   },
   {
     version: "1.18.0",

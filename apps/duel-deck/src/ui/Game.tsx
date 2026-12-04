@@ -372,6 +372,16 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   /** The class bonus last announced (round banner or picking), so a kept one isn't announced every round. */
   const announcedSyn = useRef<Archetype | null>(null);
   const [showGains, setShowGains] = useState(false);
+  /** Gold match, building: the bottom shows the cards or the shop (Cards / Shop tabs). */
+  const [buildTab, setBuildTab] = useState<"cards" | "shop">("cards");
+  /** The hand's height when the shop opened, so the board doesn't resize. */
+  const [handH, setHandH] = useState(0);
+  /** The folded enemy row opened by a tap (stays open for the match until folded again). */
+  const [enemyOpen, setEnemyOpen] = useState(false);
+  // Each round's building starts on the cards.
+  useEffect(() => {
+    if (phase !== "pick") setBuildTab("cards");
+  }, [phase]);
   // Calm music while planning, the driving loop in battle (a replay too), none on the result screen.
   useEffect(() => setMusic(phase === "battle" ? "battle" : phase === "over" ? null : "plan"), [phase]);
   const [result, setResult] = useState<RoundResult | null>(null);
@@ -1939,6 +1949,20 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const purse = rules.economy ? econOf(playerAug.current) : null;
   /** A gold match's bar holds the round's info and Reroll (feedback wx1592tf): no log row or pick row. */
   const goldBar = !!purse && !challenge;
+  /**
+   * While building, a big board folds the enemy row into a strip of portraits
+   * so your row gets the height (the user's call, 2026-12-04). The canvas is
+   * made twice as tall and shifted up (CSS, `.app--fold`), so drawing, hit
+   * tests and effects are unchanged.
+   */
+  const foldable = !challenge && !tutorial && capacityOf(board, PLAYER) + capacityOf(board, ENEMY) > 10;
+  const folded = foldable && phase === "pick" && !enemyOpen;
+  const shopOpen = goldBar && phase === "pick" && buildTab === "shop";
+  const openShop = () => {
+    const h = document.querySelector<HTMLElement>(".app .hand")?.offsetHeight ?? 0;
+    if (h) setHandH(h);
+    setBuildTab("shop");
+  };
   /** The tapped unit, in a gold match: Train, and Sell unless it's the last one. */
   const sellable = (() => {
     if (!purse || selected?.kind !== "unit") return null;
@@ -2006,7 +2030,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const grabHint = grab ? (outcomeHint(dropRules, grab, dropCell) ?? optionsHint(dropRules, grab, grab === drag)) : "";
 
   return (
-    <div className={`app${phase === "battle" ? " app--battle" : ""}`}>
+    <div className={`app${phase === "battle" ? " app--battle" : " app--build"}${folded ? " app--fold" : ""}${shopOpen ? " app--shop" : ""}`}>
       <UpdatePrompt />
       <SidePanels
         player={playerAug.current}
@@ -2024,6 +2048,12 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           {playerAug.current.active.length > 0 &&
             ` · ${playerAug.current.active.length} upgrade${playerAug.current.active.length === 1 ? "" : "s"}`}
         </p>
+        {!challenge && (
+          <span className="hdr-hp" aria-label={`Enemy ${Math.max(0, board.hp.enemy)} health, you ${Math.max(0, board.hp.player)}`}>
+            <span className="hdr-hp__foe">♥{Math.max(0, board.hp.enemy)}</span>
+            <span className="hdr-hp__me">♥{Math.max(0, board.hp.player)}</span>
+          </span>
+        )}
         {upgradeIn !== null && upgradeIn > 0 && phase !== "over" && (
           <p
             title={`Upgrade ${upgradeIn === 1 ? "next round" : `in ${upgradeIn} rounds`}`}
@@ -2047,6 +2077,26 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       {!challenge && <HpBar side={ENEMY} label="Enemy" hp={Math.max(0, board.hp.enemy)} max={startHpOf(board)} blown={barBlast} />}
 
       <div className="app__stage" ref={stageRef}>
+        {folded && (
+          <button className="enemy-strip" onClick={() => setEnemyOpen(true)} title="Show the enemy's row">
+            <span className="enemy-strip__label">Enemy</span>
+            <span className="enemy-strip__units">
+              {sideUnits(board, ENEMY).map((u) => (
+                <span key={u.id} className="enemy-strip__unit">
+                  <UnitPortrait unitKey={u.key} side="enemy" size={22} merges={u.merges} />
+                  <small>{levelOf(u.merges)}</small>
+                </span>
+              ))}
+            </span>
+            <span className="enemy-strip__show">▾</span>
+          </button>
+        )}
+        {foldable && phase === "pick" && enemyOpen && (
+          <button className="enemy-fold-btn" onClick={() => setEnemyOpen(false)} title="Fold the enemy's row to make yours bigger">
+            ▴ Fold
+          </button>
+        )}
+        {phase === "pick" && grab && !challenge && <p className="board-toast">{grabHint}</p>}
         <canvas
           ref={canvasRef}
           className={`app__board${drag ? " app__board--dragging" : ""}`}
@@ -2413,10 +2463,18 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       )}
       {purse && !challenge && phase === "pick" && (
         <div className="econ-bar econ-bar--match">
+          <span className="build-tabs" role="tablist">
+            <button role="tab" aria-selected={buildTab === "cards"} className={`build-tab${buildTab === "cards" ? " build-tab--on" : ""}`} onClick={() => setBuildTab("cards")}>
+              Cards
+            </button>
+            <button role="tab" aria-selected={buildTab === "shop"} className={`build-tab${buildTab === "shop" ? " build-tab--on" : ""}`} onClick={openShop}>
+              Shop
+            </button>
+          </span>
           <button className="econ-bar__gold" onClick={() => setGoldOpen("round")} title="Match info: the last round, gold, your row">
             🪙 {purse.gold}
             <small>+{earnings(purse)}</small>
-            <span className={`econ-bar__info${growthRows(gains).length ? " econ-bar__info--new" : ""}`} aria-hidden="true">ⓘ</span>
+            {growthRows(gains).length > 0 && <span className="econ-bar__info econ-bar__info--new" aria-hidden="true">●</span>}
           </button>
           {synergyGoal && (
             <button className="econ-bar__syn" onClick={() => setGoldOpen("row")} title="Class bonus progress (Match info)">
@@ -2435,49 +2493,51 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
               )}
             </>
           ) : (
-            <span className="econ-bar__shop">
-              <span className="econ-bar__tip" title={`Cards cost ${cardPrice(purse)}🪙 each; you can buy ${picksLeft}`}>
-                {cardPrice(purse)}🪙/card · {picksLeft}
-              </span>
-              {slotCost(purse) !== null && (
-                <button className="econ-btn" disabled={purse.gold < slotCost(purse)!} onClick={() => buy(slotCost(purse)!, (e) => void e.slots++)} title={`Slot ${purse.slots + 1} of ${ECON.maxSlots}: each costs more than the last`}>
-                  Slot {purse.slots + 1} <b>{slotCost(purse)}</b>
-                </button>
-              )}
-              <button className="econ-btn" disabled={purse.gold < incomeCost(purse)} onClick={() => buy(incomeCost(purse), (e) => void e.incomes++)} title="+1 gold every round; each costs more than the last">
-                +1 income <b>{incomeCost(purse)}</b>
-              </button>
-              {purse.tier === 1 && (
-                <button className="econ-btn" disabled={purse.gold < ECON.tier2} onClick={() => buy(ECON.tier2, (e) => void (e.tier = 2))}>
-                  Lv2 cards <b>{ECON.tier2}</b>
-                </button>
-              )}
-              {rules.upgrades && purse.upgradeAt !== round && (
-                <button className="econ-btn" disabled={!canBuyUpgrade(purse, round)} onClick={buyUpgrade} title="An extra upgrade choice, once a round">
-                  ⬆ Upgrade <b>{ECON.upgrade}</b>
-                </button>
-              )}
-              {(purse.bans?.length ?? 0) < ECON.maxBans && (
-                <button className="econ-btn" disabled={!canBan(purse)} onClick={() => setBanOpen(true)} title="Stop being offered a unit type, so the ones you want come up more">
-                  🚫 Ban <b>{banCost(purse)}</b>
-                </button>
-              )}
-              {board.hp.player < startHpOf(board) && (purse.heals ?? 0) < ECON.healsPerRound && (
-                <button className="econ-btn" disabled={!canHeal(purse)} onClick={healPool} title={`Restore ${healAmount(startHpOf(board))} health, up to ${ECON.healsPerRound} a round`}>
-                  ♥ Heal +{Math.min(healAmount(startHpOf(board)), startHpOf(board) - board.hp.player)} <b>{ECON.heal}</b>
-                </button>
-              )}
-              {rowMaxed(board, PLAYER) && <span className="econ-bar__tip">Tap a unit to level it past the cap</span>}
+            <span className="econ-bar__tip" title={`Cards cost ${cardPrice(purse)}🪙 each; you can buy ${picksLeft}`}>
+              {cardPrice(purse)}🪙/card
             </span>
           )}
           <button
-            className="ghost-btn ghost-btn--sm reroll-btn econ-bar__reroll"
+            className="econ-btn reroll-btn econ-bar__reroll"
             onClick={rerollOffer}
             disabled={unitRerolls <= 0 && purse.gold < ECON.reroll}
             title="Swap the cards you haven't taken (or frozen) for new ones"
           >
-            🎲 {unitRerolls <= 0 ? `${ECON.reroll}🪙` : `(${unitRerolls})`}
+            🎲{unitRerolls <= 0 ? ` ${ECON.reroll}🪙` : ` ${unitRerolls}`}
           </button>
+        </div>
+      )}
+      {shopOpen && purse && (
+        <div className="shop-grid" role="tabpanel" style={handH ? { height: handH } : undefined}>
+            {slotCost(purse) !== null && (
+              <button className="econ-btn" disabled={purse.gold < slotCost(purse)!} onClick={() => buy(slotCost(purse)!, (e) => void e.slots++)} title={`Slot ${purse.slots + 1} of ${ECON.maxSlots}: each costs more than the last`}>
+                Slot {purse.slots + 1} <b>{slotCost(purse)}</b>
+              </button>
+            )}
+            <button className="econ-btn" disabled={purse.gold < incomeCost(purse)} onClick={() => buy(incomeCost(purse), (e) => void e.incomes++)} title="+1 gold every round; each costs more than the last">
+              +1 income <b>{incomeCost(purse)}</b>
+            </button>
+            {purse.tier === 1 && (
+              <button className="econ-btn" disabled={purse.gold < ECON.tier2} onClick={() => buy(ECON.tier2, (e) => void (e.tier = 2))}>
+                Lv2 cards <b>{ECON.tier2}</b>
+              </button>
+            )}
+            {rules.upgrades && purse.upgradeAt !== round && (
+              <button className="econ-btn" disabled={!canBuyUpgrade(purse, round)} onClick={buyUpgrade} title="An extra upgrade choice, once a round">
+                ⬆ Upgrade <b>{ECON.upgrade}</b>
+              </button>
+            )}
+            {(purse.bans?.length ?? 0) < ECON.maxBans && (
+              <button className="econ-btn" disabled={!canBan(purse)} onClick={() => setBanOpen(true)} title="Stop being offered a unit type, so the ones you want come up more">
+                🚫 Ban <b>{banCost(purse)}</b>
+              </button>
+            )}
+            {board.hp.player < startHpOf(board) && (purse.heals ?? 0) < ECON.healsPerRound && (
+              <button className="econ-btn" disabled={!canHeal(purse)} onClick={healPool} title={`Restore ${healAmount(startHpOf(board))} health, up to ${ECON.healsPerRound} a round`}>
+                ♥ Heal +{Math.min(healAmount(startHpOf(board)), startHpOf(board) - board.hp.player)} <b>{ECON.heal}</b>
+              </button>
+            )}
+          <p className="shop-grid__tip">Tap a unit on your row to level it up{rowMaxed(board, PLAYER) ? " past the cap" : ""} or sell it.</p>
         </div>
       )}
       {!goldBar && <div className={`pick-row${phase === "pick" ? "" : " pick-row--idle"}`}>
@@ -2660,8 +2720,10 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         )}
       </div>
 
-      <p className="app__hint" ref={hintRef}>
-        {phase !== "pick"
+      {/* Outside a challenge the hint is a pop-up on the board while something
+          is held (board-toast); this empty marker keeps the docked card's place. */}
+      <p className={challenge ? "app__hint" : "app__dock-mark"} ref={hintRef} aria-hidden={!challenge || undefined}>
+        {!challenge ? null : phase !== "pick"
           ? ""
           : grab
             ? grabHint
