@@ -6,17 +6,18 @@ import { unlockLevel } from "../game/progression";
 import { useProgress, type XpAward } from "../online/progress";
 import { XpResult } from "./Progress";
 import { OFFERED_AUGMENTS as AUGMENTS, RALLY_CAP, RARITIES, RARITY_ODDS, getAugment, rarityOf, stacked, unitsAffectedBy, type Rarity } from "../game/augments";
-import { ARCHETYPES, KNIGHT_LEVEL, MAX_LEVEL, SYNERGIES, UNITS, UNIT_KEYS, levelOf } from "../engine/units";
+import { ARCHETYPES, KNIGHT_LEVEL, MAX_LEVEL, SYNERGIES, SYNERGY_MIN, UNITS, UNIT_KEYS, levelOf } from "../engine/units";
+import { SynergyMeter, type SynergyGoal } from "./game/SynergyMeter";
 import { levelLabel, levelTier } from "../board/render";
 import type { Unit } from "../engine/types";
 import { AUGMENT_EVERY } from "../game/match";
-import { ECON, cardPrice, earnings, incomeCost, interestOf, levelCost, slotCost, healAmount, type Earned, type Econ } from "../game/economy";
+import { ECON, banCost, cardPrice, earnings, incomeCost, interestOf, levelCost, slotCost, healAmount, type Earned, type Econ } from "../game/economy";
 import { mvpOf, roundsPlayed, type MatchStats, type UnitTally } from "../game/stats";
 import { prefersReducedMotion } from "../board/anim";
 import { UNIT_LORE } from "../game/lore";
 import { UnitPortrait } from "./UnitPortrait";
 import { ResultBackdrop } from "./ResultBackdrop";
-import type { Growth } from "../game/roundEnd";
+import type { Growth, TradeLine } from "../game/roundEnd";
 
 // Overlays: the augment offer track, the match-over panel, and help.
 // Presentational — match state is owned by App.
@@ -1126,7 +1127,7 @@ export function ConfirmPanel(p: ConfirmPanelProps) {
  * The last round, unit by unit (opened from the log row between rounds): who
  * dealt, took, blocked and healed what. `stats` holds that round alone.
  */
-export function RoundStatsPanel({ round, stats, winner, cap, earned, gold, growth, onClose }: {
+export function RoundStatsPanel({ round, stats, winner, cap, earned, gold, growth, trade, onClose }: {
   round: number;
   stats: MatchStats;
   winner: "player" | "enemy" | null;
@@ -1136,9 +1137,12 @@ export function RoundStatsPanel({ round, stats, winner, cap, earned, gold, growt
   gold?: number;
   /** Your units' permanent gains since the fight began (as ⬆ Gains lists them). */
   growth?: { unit: Unit; gains: Growth[] }[];
+  /** Your Trade units' gold, unit by unit (shown when it adds up to what was paid). */
+  trade?: TradeLine[];
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<"fight" | "gold" | "gains">("fight");
+  const tradeLines = earned && trade?.length && trade.reduce((n, l) => n + l.gold, 0) === earned.trade ? trade : null;
   const tabs = [
     ["fight", "Fight"],
     ...(earned ? [["gold", `Gold +${earned.total}`]] : []),
@@ -1177,10 +1181,16 @@ export function RoundStatsPanel({ round, stats, winner, cap, earned, gold, growt
               ["Income bought", earned.income, undefined],
               ["Interest", earned.interest, `on the ${earned.held}🪙 you held: +1 per ${ECON.interestPer}, up to +${ECON.interestCap}`],
               ["Round won", earned.win, earned.win ? "you won the round before" : "win a round for +" + ECON.winGold],
-              ...(earned.trade ? [["💰 Trade units", earned.trade, "Merchants, bounties, levies and the Trade Guild"]] : []),
+              ...(tradeLines
+                ? tradeLines.map((l) => [
+                    l.kind === "guild" ? "🏦 Trade Guild" : `${kawaiiName(l.key, UNITS[l.key].name)} Lv${l.merges + 1}`,
+                    l.gold,
+                    l.kind === "merchant" ? "on your row" : l.kind === "bounty" ? `${l.kills} kill${l.kills === 1 ? "" : "s"}` : l.kind === "levy" ? "levy: the enemy earned this much less" : "five Trade units",
+                  ])
+                : earned.trade ? [["💰 Trade units", earned.trade, "Merchants, bounties, levies and the Trade Guild"]] : []),
               ...(earned.taxed ? [["Levied by the enemy", -earned.taxed, "their Tax collectors"]] : []),
-            ].map(([label, n, note]) => (
-              <li key={label as string} className="gold-panel__row">
+            ].map(([label, n, note], i) => (
+              <li key={i} className="gold-panel__row">
                 <span>
                   {label}
                   {note && <small>{note}</small>}
@@ -1320,7 +1330,7 @@ export function BanPanel({ keys, held, price, onBan, onClose }: { keys: string[]
  * Gold economy: what this purse earns next round, piece by piece, and what
  * everything costs right now (opened by tapping the gold in a match).
  */
-export function GoldPanel({ purse, startHp, upgradeBought, onClose }: { purse: Econ; startHp: number; upgradeBought: boolean; onClose: () => void }) {
+function GoldInfo({ purse, startHp, upgradeBought }: { purse: Econ; startHp: number; upgradeBought: boolean }) {
   const interest = interestOf(purse.gold);
   const toNext = interest >= ECON.interestCap ? null : ECON.interestPer * (interest + 1) - purse.gold;
   const slot = slotCost(purse);
@@ -1334,12 +1344,7 @@ export function GoldPanel({ purse, startHp, upgradeBought, onClose }: { purse: E
     </li>
   );
   return (
-    <div className="overlay" onClick={onClose} onKeyDown={(e) => e.key === "Escape" && onClose()}>
-      <div className="panel panel--center panel--gold" role="dialog" aria-labelledby="gold-title" onClick={(e) => e.stopPropagation()}>
-        <div className="panel__head">
-          <h2 id="gold-title">🪙 {purse.gold} gold</h2>
-          <button className="close-btn" onClick={onClose} aria-label="Close">✕</button>
-        </div>
+    <>
         <h3 className="gold-panel__h">
           Next round you earn +{earnings(purse)}, or +{earnings(purse) + ECON.winGold} if you win this one
         </h3>
@@ -1363,11 +1368,117 @@ export function GoldPanel({ purse, startHp, upgradeBought, onClose }: { purse: E
           {purse.tier === 1 && row("Level-2 cards", `${ECON.tier2}🪙`, `once; then cards cost ${ECON.unit + ECON.tierExtra}🪙`)}
           {row("Level up a unit", `${levelCost(0)}🪙+`, `${ECON.levelBase} + its level; past the cap too`)}
           {row("Extra upgrade", `${ECON.upgrade}🪙`, upgradeBought ? "bought this round" : "once a round")}
-          {row("Ban a unit type", `${ECON.ban}🪙`, `${purse.bans?.length ?? 0} of ${ECON.maxBans} used`)}
+          {(purse.bans?.length ?? 0) < ECON.maxBans
+            ? row("Ban a unit type", `${banCost(purse)}🪙`, `${purse.bans?.length ?? 0} of ${ECON.maxBans} used; each costs ${ECON.banStep} more`)
+            : row("Ban a unit type", "all used", `${ECON.maxBans} of ${ECON.maxBans}`)}
           {row("Heal", `${ECON.heal}🪙`, `+${healAmount(startHp)}♥, up to ${ECON.healsPerRound} a round`)}
           {row("Sell a unit", `+${ECON.sell}🪙+`, "+1 for every 2 levels")}
         </ul>
         <p className="panel__hint">Merging a card is the cheaper level; merges stop at the level cap, and only gold levels go past it.</p>
+    </>
+  );
+}
+
+export type MatchInfoTab = "round" | "gold" | "row";
+
+/**
+ * Everything about the match that isn't the board (feedback wx1592tf: the
+ * rows under the board took too much room): the last round (summary, gains,
+ * stats, replay), gold (earnings and prices), and your row (class bonus,
+ * bans, upgrades). Opened from the gold in the gold bar or its class meter.
+ */
+export function MatchInfoPanel({
+  tab: startTab, purse, startHp, upgradeBought, round, gains, onGains, onStats, onReplay, synergy, upgrades, onUpgrades, onClose,
+}: {
+  tab: MatchInfoTab;
+  purse: Econ;
+  startHp: number;
+  upgradeBought: boolean;
+  /** The last round's summary (absent before the first fight). */
+  round?: { n: number; text: string };
+  gains: number;
+  onGains: () => void;
+  onStats?: () => void;
+  onReplay?: () => void;
+  synergy: SynergyGoal | null;
+  upgrades: [number, number];
+  onUpgrades: () => void;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<MatchInfoTab>(startTab);
+  const tabs: [MatchInfoTab, string][] = [
+    ["round", round ? `Round ${round.n}` : "Round"],
+    ["gold", `🪙 ${purse.gold}`],
+    ["row", "Your row"],
+  ];
+  const syn = synergy && SYNERGIES[synergy.cls];
+  return (
+    <div className="overlay" onClick={onClose} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <div className="panel panel--center panel--gold panel--scroll" role="dialog" aria-labelledby="info-title" onClick={(e) => e.stopPropagation()}>
+        <div className="panel__head panel__head--sticky match-info__head">
+          <h2 id="info-title">Match info</h2>
+          <button className="close-btn" onClick={onClose} aria-label="Close">✕</button>
+          <div className="tabs match-info__tabs" role="tablist">
+            {tabs.map(([t, label]) => (
+              <button key={t} role="tab" aria-selected={tab === t} className={`tab${tab === t ? " tab--on" : ""}`} onClick={() => setTab(t)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {tab === "round" &&
+          (round ? (
+            <>
+              <p className="match-info__summary">{round.text}</p>
+              <div className="match-info__actions">
+                {gains > 0 && (
+                  <button className="ghost-btn gains-btn" onClick={onGains}>⬆ Gains ({gains})</button>
+                )}
+                {onStats && <button className="ghost-btn" onClick={onStats}>📊 Stats</button>}
+                {onReplay && <button className="ghost-btn" onClick={onReplay}>↻ Replay</button>}
+              </div>
+              <p className="panel__hint">Stats has the round unit by unit, with the gold it paid.</p>
+            </>
+          ) : (
+            <p className="panel__hint">No fight yet: build your row and press ⚔ Battle.</p>
+          ))}
+        {tab === "gold" && <GoldInfo purse={purse} startHp={startHp} upgradeBought={upgradeBought} />}
+        {tab === "row" && (
+          <>
+            <h3 className="gold-panel__h">Class bonus</h3>
+            {synergy && syn ? (
+              <ul className="gold-panel__list">
+                <li className="gold-panel__row">
+                  <span>
+                    <SynergyMeter goal={synergy} />
+                    <small>{syn.text}</small>
+                  </span>
+                  <b>{synergy.have}/{synergy.cap}</b>
+                </li>
+              </ul>
+            ) : (
+              <p className="panel__hint">Field {SYNERGY_MIN} units of one class for its bonus.</p>
+            )}
+            <h3 className="gold-panel__h">Banned from your offers</h3>
+            {purse.bans?.length ? (
+              <div className="match-info__bans">
+                {purse.bans.map((k) => <span key={k} className="econ-ban econ-ban--mine">🚫 {kawaiiName(k, UNITS[k].name)}</span>)}
+              </div>
+            ) : (
+              <p className="panel__hint">None yet. A ban costs {banCost(purse)}🪙, up to {ECON.maxBans}.</p>
+            )}
+            <h3 className="gold-panel__h">Upgrades</h3>
+            <ul className="gold-panel__list">
+              <li className="gold-panel__row">
+                <span>Yours / the enemy's</span>
+                <b>{upgrades[0]} / {upgrades[1]}</b>
+              </li>
+            </ul>
+            <div className="match-info__actions">
+              <button className="ghost-btn" onClick={onUpgrades}>See upgrades</button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -1412,7 +1523,7 @@ export function HelpPanel({ onClose }: HelpPanelProps) {
             <strong>Spending:</strong> cards {ECON.unit}🪙 (level-2 cards +{ECON.tierExtra} each); an extra unit reroll {ECON.reroll}🪙 once the free one is
             used; slots {ECON.slot}, {ECON.slot + ECON.slotStep}, {ECON.slot + 2 * ECON.slotStep}, {ECON.slot + 3 * ECON.slotStep}🪙 (from {ECON.startSlots} up to {ECON.maxSlots}); +1 income
             {" "}{ECON.income1}, {ECON.income1 + ECON.incomeStep}, {ECON.income1 + 2 * ECON.incomeStep + 1}🪙 and up, with no limit; level-2 cards {ECON.tier2}🪙 once;
-            an extra upgrade {ECON.upgrade}🪙 once a round; a ban {ECON.ban}🪙 (a unit type you stop being dealt, up to {ECON.maxBans}); a heal {ECON.heal}🪙
+            an extra upgrade {ECON.upgrade}🪙 once a round; a ban {ECON.ban}, {ECON.ban + ECON.banStep}, {ECON.ban + 2 * ECON.banStep}… 🪙 (a unit type you stop being dealt, up to {ECON.maxBans}); a heal {ECON.heal}🪙
             (up to {ECON.healsPerRound} a round).
           </li>
           <li>

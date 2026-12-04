@@ -25,6 +25,17 @@ export const PATCH_NOTES: Release[] = [
     notes: [],
   },
   {
+    version: "1.18.0",
+    date: "Dec 4, 2026",
+    notes: [
+      "ℹ More room for the board: the round summary, Gains, Stats and Replay moved into Match info (tap your gold), and Reroll sits on the gold bar, so two rows under the board are gone.",
+      "Match info has three tabs: the last round, gold (earnings and prices) and your row (class bonus, bans, upgrades). It scrolls inside the screen instead of running off the top.",
+      "🚫 Up to 4 bans a match (was 2); each costs 4 more than the last: 8, 12, 16, 20.",
+      "💰 Round stats list Trade gold unit by unit (each Merchant, Bounty hunter kills, Tax collector levies, the Trade Guild).",
+      "🪙 Gold pops: a Bounty hunter shows +🪙 the moment its kill pays, and Merchants and Tax collectors pop their gold one by one as the next round deals.",
+    ],
+  },
+  {
     version: "1.17.0",
     date: "Dec 3, 2026",
     notes: [

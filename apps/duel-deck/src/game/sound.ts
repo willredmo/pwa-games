@@ -29,7 +29,8 @@ export type Sfx =
   | "defeat"
   | "explode"      // the losing row blows up
   | "emote"        // the opponent sent an emote
-  | "relay";       // a Beacon bounces a support ability on
+  | "relay"        // a Beacon bounces a support ability on
+  | "coin";        // a Trade unit earns gold
 
 let ctx: AudioContext | null = null;
 /** Every sound connects here. On/off is this gain; it feeds the dry path and the reverb. */
@@ -265,6 +266,11 @@ export function sfx(kind: Sfx, strength = 0.5, rate = 1): void {
       break;
     case "pick":
       tone({ freq: 620, gain: 0.05, dur: 0.07 });
+      break;
+    case "coin":
+      // A quick two-note glint, high and short: gold, not a blow.
+      tone({ freq: 1319, gain: 0.045, dur: 0.06, type: "square" });
+      tone({ freq: 1976, gain: 0.04, dur: 0.16, type: "square", at: 0.05 });
       break;
     case "upgrade":
       phrase([

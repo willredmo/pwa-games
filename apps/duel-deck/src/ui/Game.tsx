@@ -63,7 +63,7 @@ import {
   type AugmentDef,
   type AugmentState,
 } from "../game/augments";
-import { growthSince, permanentStats, settleRound, settleTrade, type Growth } from "../game/roundEnd";
+import { growthSince, permanentStats, settleRound, settleTrade, type Growth, type TradeLine } from "../game/roundEnd";
 
 /** Badge glyph for an augment id — "✦" if an id ever outlives its definition. */
 const auraIcon = (id: string) =>
@@ -88,7 +88,8 @@ import {
   ConfirmPanel,
   GrowthPanel,
   BanPanel,
-  GoldPanel,
+  MatchInfoPanel,
+  type MatchInfoTab,
   HelpPanel,
   RoundStatsPanel,
   ResultPanel,
@@ -106,7 +107,7 @@ import { MenuPanel } from "./MenuPanel";
 import { awardMatch, unlockedUpgrades, type XpAward } from "../online/progress";
 import { CH_UPGRADE, chSlotCost, challengeRound, grownUnit, type Challenge, type ChallengeResult } from "../game/challenge";
 import { ChallengeOutcome, type ChOutcome } from "./game/ChallengeOutcome";
-import { ECON, type Earned, affordable, buyHeal, canBan, canBuyUpgrade, canHeal, cardPrice, earnRound, earnings, econOf, healAmount, incomeCost, levelCost, sellValue, slotCost, type Econ } from "../game/economy";
+import { ECON, type Earned, affordable, banCost, buyHeal, canBan, canBuyUpgrade, canHeal, cardPrice, earnRound, earnings, econOf, healAmount, incomeCost, levelCost, sellValue, slotCost, type Econ } from "../game/economy";
 import { SidePanels } from "./SidePanels";
 import {
   dropAction,
@@ -366,6 +367,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const [gains, setGains] = useState<Growth[]>([]);
   /** What the latest round paid you, for the round stats' Gold tab. */
   const lastEarned = useRef<Earned | null>(null);
+  /** Your Trade units' gold from the latest round, unit by unit (the Gold tab). */
+  const lastTrade = useRef<TradeLine[]>([]);
   /** The class bonus last announced (round banner or picking), so a kept one isn't announced every round. */
   const announcedSyn = useRef<Archetype | null>(null);
   const [showGains, setShowGains] = useState(false);
@@ -1595,13 +1598,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   /** Gold: ban a unit type from your own offers for the rest of the match. Undoable until Battle. */
   const [banOpen, setBanOpen] = useState(false);
   /** The gold breakdown (tap the gold in the bar). */
-  const [goldOpen, setGoldOpen] = useState(false);
+  /** Match info open, on this tab (the gold bar's gold or class meter). */
+  const [goldOpen, setGoldOpen] = useState<MatchInfoTab | null>(null);
   const banType = (key: string) => {
     const e = econOf(playerAug.current);
     setBanOpen(false);
     if (phase !== "pick" || !canBan(e) || e.bans?.includes(key)) return;
     pushUndo();
-    e.gold -= ECON.ban;
+    e.gold -= banCost(e);
     e.bans = [...(e.bans ?? []), key];
     sfx("upgrade");
     setPicksLeft(affordable(e));
@@ -1782,7 +1786,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       const healed = settleRound(result, PLAYER, playerAug.current, committed, grew);
       const enemyHealed = settleRound(result, ENEMY, enemyAug.current, committed);
       // Trade units' gold, both sides at once (paid with the next round's income).
-      if (!challenge) settleTrade(result, committed, playerAug.current, enemyAug.current);
+      const trade = challenge ? [] : settleTrade(result, committed, playerAug.current, enemyAug.current);
+      lastTrade.current = trade.filter((l) => l.side === PLAYER);
       recordRound(statsRef.current, result, committed, PLAYER, healed);
       const log = roundLog.current;
       matchLog.round(round, {
@@ -1874,6 +1879,19 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
               if (live) flashGrowth(live, grew);
             }, prefersReducedMotion() ? 100 : BOARD_ZOOM_MS);
           }
+          // Merchants' and Tax collectors' gold pops on each, one after another
+          // (Bounty hunters' popped on their kills during the battle).
+          lastTrade.current
+            .filter((l) => l.unit && l.kind !== "bounty")
+            .forEach((l, i) => {
+              timeout(() => {
+                const live = viewRef.current?.board;
+                const cell = live && findUnitCell(live, l.unit!);
+                if (!live || !cell) return;
+                fxAt(live, cell, "stat-gain", { text: `+${l.gold}🪙${l.kind === "levy" ? " levy" : ""}` });
+                sfx("coin");
+              }, (prefersReducedMotion() ? 100 : BOARD_ZOOM_MS) + (grew.length ? 500 : 0) + i * 380);
+            });
         }
       }, scaled(RESULT_MS) + (boom ? scaled(EXPLOSION_DELAY_MS) + EXPLOSION_MS : 0) + (blast ? BAR_BLAST_DELAY_MS + HP_BAR_BLAST_MS : 0));
     };
@@ -1889,6 +1907,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       nameOf,
       augmentsOf: (side) => (side === PLAYER ? playerAug : enemyAug).current,
       fx: fxRef.current,
+      gold: rules.economy && !challenge,
       canvas: () => canvasRef.current,
     };
     return playBattle(frames, stage, finish);
@@ -1918,6 +1937,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
 
   /** The player's purse, in a gold match, and the unit a Sell button would sell. */
   const purse = rules.economy ? econOf(playerAug.current) : null;
+  /** A gold match's bar holds the round's info and Reroll (feedback wx1592tf): no log row or pick row. */
+  const goldBar = !!purse && !challenge;
   /** The tapped unit, in a gold match: Train, and Sell unless it's the last one. */
   const sellable = (() => {
     if (!purse || selected?.kind !== "unit") return null;
@@ -2123,14 +2144,28 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             </span>
           </div>
         )}
-        {goldOpen && purse && !challenge && (
-          <GoldPanel purse={purse} startHp={startHpOf(board)} upgradeBought={purse.upgradeAt === round} onClose={() => setGoldOpen(false)} />
+        {goldOpen && purse && !challenge && phase === "pick" && (
+          <MatchInfoPanel
+            tab={goldOpen}
+            purse={purse}
+            startHp={startHpOf(board)}
+            upgradeBought={purse.upgradeAt === round}
+            round={lastFight.current && lastRound ? { n: lastFight.current.round, text: lastRound.long } : undefined}
+            gains={growthRows(gains).length}
+            onGains={() => { setGoldOpen(null); setShowGains(true); }}
+            onStats={lastFight.current ? () => { setGoldOpen(null); setShowRoundStats(true); } : undefined}
+            onReplay={lastFight.current ? () => { setGoldOpen(null); startReplay(); } : undefined}
+            synergy={synergyGoal}
+            upgrades={[playerAug.current.active.length, enemyAug.current.active.length]}
+            onUpgrades={() => { setGoldOpen(null); setShowAugments(true); }}
+            onClose={() => setGoldOpen(null)}
+          />
         )}
         {banOpen && purse && (
           <BanPanel
             keys={OFFER_KEYS.filter((k) => !purse.bans?.includes(k))}
             held={new Set(sideUnits(board, PLAYER).map((u) => (u.key === "knight" ? "squire" : u.key)))}
-            price={ECON.ban}
+            price={banCost(purse)}
             onBan={banType}
             onClose={() => setBanOpen(false)}
           />
@@ -2193,6 +2228,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             winner={lastFight.current.result.roundWinner}
             cap={levelCapOf(board)}
             earned={rules.economy && !challenge ? (lastEarned.current ?? undefined) : undefined}
+            trade={lastTrade.current}
             gold={rules.economy && !challenge ? econOf(playerAug.current).gold : undefined}
             growth={growthRows(gains)}
             onClose={() => setShowRoundStats(false)}
@@ -2262,7 +2298,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
 
       {/* Always rendered: the board fills the space left over, so rows that came
           and went would resize it between phases. */}
-      <div className="app__log-row">
+      {(!goldBar || replaying) && <div className="app__log-row">
         <p className="app__log" title={lastRound?.long}>{lastRound && <LongShort long={lastRound.long} short={lastRound.short} />}</p>
         {replaying ? (
           <button className="link-btn replay-btn" onClick={endReplay}>⏹ Stop replay</button>
@@ -2284,7 +2320,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             </>
           )
         )}
-      </div>
+      </div>}
 
       {/* The board's chrome. Wrapped so a wide screen can stand it beside
           the board instead of under it, which is the only way the board
@@ -2376,17 +2412,17 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         </div>
       )}
       {purse && !challenge && phase === "pick" && (
-        <div className="econ-bar">
-          <button className="econ-bar__gold" onClick={() => setGoldOpen(true)} title="How gold works: what you earn and what things cost">
+        <div className="econ-bar econ-bar--match">
+          <button className="econ-bar__gold" onClick={() => setGoldOpen("round")} title="Match info: the last round, gold, your row">
             🪙 {purse.gold}
             <small>+{earnings(purse)}</small>
-            <span className="econ-bar__info" aria-hidden="true">ⓘ</span>
+            <span className={`econ-bar__info${growthRows(gains).length ? " econ-bar__info--new" : ""}`} aria-hidden="true">ⓘ</span>
           </button>
-          {purse.bans?.length ? (
-            <span className="econ-bar__bans" title="Unit types you've banned from your own offers">
-              {purse.bans.map((k) => <span key={`b-${k}`} className="econ-ban econ-ban--mine">🚫 {kawaiiName(k, UNITS[k].name)}</span>)}
-            </span>
-          ) : null}
+          {synergyGoal && (
+            <button className="econ-bar__syn" onClick={() => setGoldOpen("row")} title="Class bonus progress (Match info)">
+              <SynergyMeter goal={synergyGoal} compact />
+            </button>
+          )}
           {sellable ? (
             <>
               <button className="econ-btn" disabled={purse.gold < levelCost(sellable.merges)} onClick={() => levelPlaced(sellable.grab)} title="One more level, past the level cap too. Merging a card is cheaper below the cap.">
@@ -2400,6 +2436,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             </>
           ) : (
             <span className="econ-bar__shop">
+              <span className="econ-bar__tip" title={`Cards cost ${cardPrice(purse)}🪙 each; you can buy ${picksLeft}`}>
+                {cardPrice(purse)}🪙/card · {picksLeft}
+              </span>
               {slotCost(purse) !== null && (
                 <button className="econ-btn" disabled={purse.gold < slotCost(purse)!} onClick={() => buy(slotCost(purse)!, (e) => void e.slots++)} title={`Slot ${purse.slots + 1} of ${ECON.maxSlots}: each costs more than the last`}>
                   Slot {purse.slots + 1} <b>{slotCost(purse)}</b>
@@ -2420,7 +2459,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
               )}
               {(purse.bans?.length ?? 0) < ECON.maxBans && (
                 <button className="econ-btn" disabled={!canBan(purse)} onClick={() => setBanOpen(true)} title="Stop being offered a unit type, so the ones you want come up more">
-                  🚫 Ban <b>{ECON.ban}</b>
+                  🚫 Ban <b>{banCost(purse)}</b>
                 </button>
               )}
               {board.hp.player < startHpOf(board) && (purse.heals ?? 0) < ECON.healsPerRound && (
@@ -2431,9 +2470,17 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
               {rowMaxed(board, PLAYER) && <span className="econ-bar__tip">Tap a unit to level it past the cap</span>}
             </span>
           )}
+          <button
+            className="ghost-btn ghost-btn--sm reroll-btn econ-bar__reroll"
+            onClick={rerollOffer}
+            disabled={unitRerolls <= 0 && purse.gold < ECON.reroll}
+            title="Swap the cards you haven't taken (or frozen) for new ones"
+          >
+            🎲 {unitRerolls <= 0 ? `${ECON.reroll}🪙` : `(${unitRerolls})`}
+          </button>
         </div>
       )}
-      <div className={`pick-row${phase === "pick" ? "" : " pick-row--idle"}`}>
+      {!goldBar && <div className={`pick-row${phase === "pick" ? "" : " pick-row--idle"}`}>
         <p
           key={picksLeft}
           className={`pick-label${picksLeft > 0 ? " pick-label--open" : " pick-label--done"}`}
@@ -2468,7 +2515,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             🎲<span className="hud__long"> Reroll</span> {purse && unitRerolls <= 0 ? `${ECON.reroll}🪙` : `(${unitRerolls})`}
           </button>
         )}
-      </div>
+      </div>}
       <div className={`hand${phase === "pick" && offer.length > OFFER_COUNT ? " hand--many" : ""}`}>
         {phase === "pick" ? (
           offer.map((key, i) => {

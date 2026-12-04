@@ -7,7 +7,9 @@
 // a speed change mid-battle applies from the next beat (`stage.scaled` reads
 // the current speed). Everything is cleared by the returned teardown.
 
-import { cloneBoard, findUnitCell } from "../../engine/board";
+import { cloneBoard, findUnitCell, levelCapOf } from "../../engine/board";
+import { isMastered } from "../../engine/units";
+import { bountyGold } from "../../game/economy";
 import { RELAY_CAP } from "../../engine/combat";
 import type { AttackEvent, BattleEvent, Board, Side, Unit } from "../../engine/types";
 import type { AugmentState } from "../../game/augments";
@@ -69,6 +71,8 @@ export interface PlaybackStage {
   augmentsOf(side: Side): AugmentState;
   fx: FxLayer;
   canvas(): HTMLCanvasElement | null;
+  /** Gold is in play (not a challenge): Bounty hunters' kills pop their gold. */
+  gold?: boolean;
 }
 
 /** For the round's end: `after` is the one wait that leads on (it replaces the beat timer), `later` an effect. */
@@ -136,6 +140,24 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
   /** Not at battle speed: the death sound just after the blow. */
   const raw = (fn: () => void, ms: number) => {
     fxTimers.push(window.setTimeout(fn, ms));
+  };
+  /** Kills each Bounty hunter has been paid for this round (its pay stops at a cap). */
+  const bountyKills = new Map<string, number>();
+  /** A kill by a Bounty hunter: "+1🪙" over it, as settleTrade will pay. */
+  const bountyPop = (b: Board, killer: string | undefined) => {
+    if (!stage.gold || !killer) return;
+    const at = unitAt(b, killer);
+    if (!at || at.unit.key !== "bounty") return;
+    const k = (bountyKills.get(killer) ?? 0) + 1;
+    bountyKills.set(killer, k);
+    const m = at.unit.merges;
+    const mastered = isMastered(m, levelCapOf(b));
+    const g = bountyGold(m, k, mastered) - bountyGold(m, k - 1, mastered);
+    if (g <= 0) return;
+    later(260, () => {
+      stage.fxAt(b, at.cell, "stat-gain", { text: `+${g}🪙` });
+      sfx("coin");
+    });
   };
   const timers: PlaybackTimers = {
     after: (fn, ms) => {
@@ -346,6 +368,7 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
         stage.fxAt(f.board, cell, "damage", { amount, lethal, blocked: blockedOn.get(id), healed: healedOn.get(id) });
         if (lethal) stage.fxAt(f.board, cell, "death");
       }
+      if (lethal) bountyPop(f.board, attacks.filter((e) => e.target === id && e.tag !== "dodge" && e.damage > 0).pop()?.attacker);
       stage.setPose(id, lethal ? "dying" : "hit", lethal ? POSE_MS.dying : POSE_MS.hit);
     }
     // Side hits (Overflow, Thorns, Riposte, Last breath) play one after
@@ -392,6 +415,7 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
         if (ev.blocked) stage.fxAt(f.board, cell, "block");
         stage.fxAt(f.board, cell, "damage", { amount: ev.damage, lethal, blocked: ev.blocked });
         if (lethal) stage.fxAt(f.board, cell, "death");
+        if (lethal && !mainKills.has(ev.target) && ev.damage > 0) bountyPop(f.board, ev.attacker);
         if (overflow && !prefersReducedMotion()) stage.fx.shake(0.35, performance.now());
         if (ev.endured) rebirth(ev);
       });

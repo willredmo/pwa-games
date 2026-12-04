@@ -45,7 +45,9 @@ export const ECON = {
   upgrade: 12,
   /** Take a unit type out of your own offers for the rest of the match, up to `maxBans`. */
   ban: 8,
-  maxBans: 2,
+  /** Each ban costs this much more than the last (8, 12, 16, 20). */
+  banStep: 4,
+  maxBans: 4,
   /** Heal the HP pool by `healShare` of the starting health (at least 5), up to `healsPerRound` a round. */
   heal: 3,
   healShare: 0.025,
@@ -165,7 +167,9 @@ export function buyHeal(e: Econ, hp: number, startHp: number): number {
   return gain;
 }
 
-export const canBan = (e: Econ) => e.gold >= ECON.ban && (e.bans?.length ?? 0) < ECON.maxBans;
+/** The next ban's price: 8, then 4 more each time. */
+export const banCost = (e: Econ) => ECON.ban + ECON.banStep * (e.bans?.length ?? 0);
+export const canBan = (e: Econ) => (e.bans?.length ?? 0) < ECON.maxBans && e.gold >= banCost(e);
 export const canBuyUpgrade = (e: Econ, round: number) => e.gold >= ECON.upgrade && e.upgradeAt !== round;
 
 export const cardPrice = (e: Econ) => ECON.unit + (e.tier - 1) * ECON.tierExtra;

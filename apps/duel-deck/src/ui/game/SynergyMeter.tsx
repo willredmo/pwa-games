@@ -22,7 +22,7 @@ export interface SynergyGoal {
  * How close the row is to a full-row synergy: one pip per slot (filled for the
  * class, crossed for another class, hollow for empty) and what's left.
  */
-export function SynergyMeter({ goal }: { goal: SynergyGoal }) {
+export function SynergyMeter({ goal, compact }: { goal: SynergyGoal; compact?: boolean }) {
   const syn = SYNERGIES[goal.cls];
   const cls = ARCHETYPES[goal.cls].name;
   const need = goal.cap - goal.have;
@@ -40,8 +40,8 @@ export function SynergyMeter({ goal }: { goal: SynergyGoal }) {
           <span key={i} className={`syn-pip syn-pip--${p}`} />
         ))}
       </span>
-      <span className="syn-meter__text">{short}</span>
-      <span className="syn-meter__sep" aria-hidden="true">·</span>
+      {!compact && <span className="syn-meter__text">{short}</span>}
+      {!compact && <span className="syn-meter__sep" aria-hidden="true">·</span>}
     </span>
   );
 }

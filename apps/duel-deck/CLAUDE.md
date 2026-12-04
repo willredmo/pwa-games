@@ -15,6 +15,10 @@ the code maps onto it and where the two intentionally differ.
   the file only for the parts the task needs.
 - Keep edits small and batched; don't re-read files already in context, and
   pipe long command output through `tail`/`grep`.
+- **Mute sound when testing in the browser** (the user's rule, 2026-12-04):
+  before playing in the preview pane, turn Sound and Music off, e.g.
+  `localStorage["duel-deck:settings"]` with `sound: false, music: false`,
+  then reload (a saved match resumes).
 
 ## Implemented (matches the tracker)
 
@@ -1194,6 +1198,29 @@ Side effects to tune: Iron Line in 10.4% of sim rows, holders winning
 (`announcedSyn` now holds the last one announced, by either banner).
 **Tactician** 2 rerolls a card (was 3); every ↻ shows a count badge
 (`.aug-reroll__n`).
+
+### Match info, more bans, Trade gold by unit (2026-12-04, feedback)
+- **Match info** (`MatchInfoPanel` in Overlays.tsx; feedback `wx1592tf`, "too
+  much space" under the board): in a gold match (not a challenge) the log row
+  (summary, ⬆ Gains, 📊 Stats, ↻ Replay) and the pick row (card price,
+  class meter, 🎲 Reroll) are gone (`goldBar` in Game; the log row still
+  shows ⏹ Stop replay). The gold bar (`.econ-bar--match`) carries the gold
+  button (opens Match info on Round; ⓘ turns green while there are gains), a
+  compact class meter (`SynergyMeter compact`, opens Your row), "N🪙/card ·
+  can buy", the shop and Reroll. Tabs: Round (summary + Gains/Stats/Replay),
+  Gold (the old GoldPanel, now `GoldInfo`), Your row (class bonus, bans,
+  upgrades). Scrolls with a sticky head, `max-height: min(100%, 86dvh)`
+  (feedback `yrsou17x`: it ran off the top). Non-gold boards keep both rows.
+- **Bans** (feedback `ff0vzhql`): up to `maxBans` 4, `banCost` = 8 + 4 per ban
+  held. Offers only, so no `PROTOCOL` bump.
+- **Trade gold by unit** (feedback `6jjygu8p`): `settleTrade` returns
+  `TradeLine`s (unit, kind, gold, kills); Game keeps the player's
+  (`lastTrade`) for the Gold tab, which lists them when they add up to the
+  paid `earned.trade` (else the old one line). Coin pops (`stat-gain` fx with
+  "+N🪙", gold text, `sfx("coin")`): a Bounty hunter's in playback when its
+  lethal blow lands (`bountyPop`, counting toward `bountyGold`'s cap; both
+  sides; `PlaybackStage.gold`), Merchants' and Tax collectors' one by one
+  after the round (380 ms apart, after the gains flash).
 
 ### A prismatic for every unit (2026-12-03, the user's call)
 Only the Bulwark had a prismatic (Living fortress). Twelve more, each pushing

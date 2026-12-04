@@ -1131,6 +1131,9 @@ button.econ-bar__gold:hover { border-color: #e2b24a; }
 }
 /* Your own offers, so your colour (it was the enemy's red while bans hit the opponent). */
 .overlay .panel.panel--ban { border-top: 3px solid #3a86d6; }
+/* Tall (every price is listed): it scrolls inside the screen with its title
+   and ✕ pinned, instead of running off the top (feedback yrsou17x). */
+.overlay .panel.panel--gold { max-height: min(100%, 86dvh); }
 .ban-opt:hover { border-color: #3a86d6; background: rgba(58, 134, 214, 0.12); }
 .ban-opt__held { font-size: 0.64rem; font-weight: 600; color: #ffd36b; }
 
@@ -1423,3 +1426,16 @@ button.econ-bar__gold:hover { border-color: #e2b24a; }
   text-align: center;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
+
+/* Match info (feedback wx1592tf): the gold bar's gold opens it. */
+.econ-bar__info--new { color: #7be08f; text-shadow: 0 0 6px rgba(123, 224, 143, 0.7); }
+.econ-bar__syn { flex: none; font: inherit; font-size: 0.8rem; background: none; border: 1px solid transparent; border-radius: 999px; padding: 0.1rem 0.3rem; color: inherit; cursor: pointer; }
+.econ-bar__syn:hover { border-color: #5a527a; }
+.econ-bar__reroll { flex: none; margin-left: auto; }
+.econ-bar--match { justify-content: flex-start; }
+.match-info__head { display: flex; flex-wrap: wrap; }
+.match-info__head h2 { flex: 1; text-align: left; }
+.match-info__tabs { flex-basis: 100%; margin: 0.4rem 0 0; }
+.match-info__summary { margin: 0.4rem 0 0.6rem; font-size: 0.9rem; }
+.match-info__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; margin: 0.4rem 0 0.6rem; }
+.match-info__bans { display: flex; flex-wrap: wrap; gap: 0.3rem; justify-content: center; }

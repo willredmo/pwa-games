@@ -511,7 +511,7 @@ export class FxLayer {
         break;
       case "stat-gain": {
         // Big enough to read at a glance: gold for attack, green for health.
-        const atk = (fx.text ?? "").includes("⚔");
+        const atk = (fx.text ?? "").includes("⚔") || (fx.text ?? "").includes("🪙");
         const e = this.fx(ET.Label, now, ABILITY_LABEL_MS, x, y - s * 0.1, s * 1.25,
           atk ? COL.goldLight : "#b8f5cc", INK, 0, false, 0);
         e.text = fx.text ?? "";

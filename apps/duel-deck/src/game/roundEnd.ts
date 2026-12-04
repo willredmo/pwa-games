@@ -146,7 +146,22 @@ export function growthSince(
  * levy is a cut to the other side's next income, never gold taken from what
  * it holds (that would depend on which side was settled first).
  */
-export function settleTrade(result: RoundResult, committed: Board, player: AugmentState, enemy: AugmentState): void {
+/** One Trade unit's gold from a round (or the Trade Guild's), for the round stats and the coin pops. */
+export interface TradeLine {
+  side: Side;
+  /** The unit (absent for the Trade Guild). */
+  unit?: string;
+  key: string;
+  merges: number;
+  kind: "merchant" | "bounty" | "levy" | "guild";
+  gold: number;
+  /** Bounty hunter: kills that paid. */
+  kills?: number;
+}
+
+/** Returns each side's Trade gold, unit by unit (only lines that paid). */
+export function settleTrade(result: RoundResult, committed: Board, player: AugmentState, enemy: AugmentState): TradeLine[] {
+  const lines: TradeLine[] = [];
   const cap = levelCapOf(committed);
   const events = result.ticks.flatMap((t) => t.events);
   // Who landed the blow that left each unit dead (the last damaging hit on it).
@@ -169,16 +184,29 @@ export function settleTrade(result: RoundResult, committed: Board, player: Augme
     const row = sideUnits(committed, side);
     for (const u of row) {
       const mastered = isMastered(u.merges, cap);
-      if (u.key === "merchant") gain[side] += merchantGold(u.merges, standing.has(u.id), mastered);
-      else if (u.key === "bounty") {
+      const line = (kind: TradeLine["kind"], gold: number, kills?: number) => {
+        if (gold > 0) lines.push({ side, unit: u.id, key: u.key, merges: u.merges, kind, gold, ...(kills ? { kills } : {}) });
+      };
+      if (u.key === "merchant") {
+        const g = merchantGold(u.merges, standing.has(u.id), mastered);
+        gain[side] += g;
+        line("merchant", g);
+      } else if (u.key === "bounty") {
         let kills = 0;
         for (const [target, by] of lastHit) if (by === u.id && dead.has(target)) kills++;
-        gain[side] += bountyGold(u.merges, kills, mastered);
-      } else if (u.key === "taxman" && standing.has(u.id)) levy[side] += levyOf(u.merges, mastered);
+        const g = bountyGold(u.merges, kills, mastered);
+        gain[side] += g;
+        line("bounty", g, kills);
+      } else if (u.key === "taxman" && standing.has(u.id)) {
+        const g = levyOf(u.merges, mastered);
+        levy[side] += g;
+        line("levy", g);
+      }
     }
     if (synergyOf(row, capacityOf(committed, side)) === "trade") {
       guild[side] = true;
       gain[side] += GUILD_GOLD;
+      lines.push({ side, key: "guild", merges: 0, kind: "guild", gold: GUILD_GOLD });
     }
   }
   for (const side of ["player", "enemy"] as Side[]) {
@@ -189,4 +217,5 @@ export function settleTrade(result: RoundResult, committed: Board, player: Augme
     e.taxed = state[other].econ ? levy[other] : 0;
     e.guild = guild[side];
   }
+  return lines;
 }
