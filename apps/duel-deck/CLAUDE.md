@@ -1317,12 +1317,21 @@ read it as they draw, so a change lands on the next frame.
 
 | | High | Medium | Low |
 |---|---|---|---|
-| Canvas pixel ratio (`canvasDpr`) | device's | at most 2 | at most 1.5 |
+| Canvas pixel ratio (`canvasDpr`) | device's | at most 2 | at most 2 |
 | Glows (`glow()` around every `shadowBlur`) | on | off | off |
-| Particles per burst (`particleScale`, in `FxLayer.count`) | 100% | 60% | 30% |
-| Board fps moving / still (`maxFps`) | 60 / 30 | 60 / 30 | 30 / 20 |
-| Title duel, result confetti/embers, HP bar blast (`decorScale`) | full | half the confetti | duel still, one still backdrop frame, no blast (and no wait for it) |
+| Particles per burst (`particleScale`, in `FxLayer.count`) | 100% | 50% | 20% |
+| Board fps moving / still (`maxFps`, `stillFps`) | 60 / 30 | 60 / 15 | 60 / 15 |
+| Idle motion: breathing, bob, blink (`idleMotion`; board and portraits) | on | off | off |
+| Title duel, result confetti/embers (`decorScale`) | full | still | still |
+| HP bar blast (`blastOn`) | on | on | off (and no wait for it) |
+| Screen shake (`shakeOn`), blood splats and wounds (`goreDetail`) | on | on | off |
 | Page blur (`backdrop-filter`, App.css) | on | off | off |
+
+**Reworked 2026-12-04** (feedback `rkmdlvf3`: "all 60 fps, fewer effects on
+the lower settings"): Low capped the board at 30 fps (choppy) and at 1.5×
+(blurry), and the three levels looked alike. Now every level moves at 60;
+the levels differ in what's drawn. The setting's blurbs (GraphicsSelect)
+say what each turns off.
 
 Portraits keep full resolution (they're small) but follow the fps cap.
 Checked in the preview: Low drops the board canvas from 2× to 1.5× at once,

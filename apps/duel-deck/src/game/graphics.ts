@@ -8,9 +8,14 @@
 //   pixels to fill, at 1.5× a quarter. High keeps the device's own ratio.
 // - Glows (`shadowBlur`), which Safari draws slowly: High only.
 // - Particles in every burst: all on High, 60% on Medium, 30% on Low.
-// - Frame rate: animated canvases cap at 60 fps, or 30 on Low.
+// - Frame rate: 60 fps at every level while anything moves (feedback
+//   rkmdlvf3: Low used to cap at 30 and felt choppy). The levels differ in
+//   how much is drawn, not how often.
+// - Idle motion (breathing, bobbing, blinking): High only; below it units
+//   stand still between actions, so a still board redraws less.
 // - Decorations (the title screen's duel, the result screen's confetti and
-//   embers, the HP bar blast): Medium thins them, Low turns them off.
+//   embers): off below High. The HP bar blast stays on Medium.
+// - Low also drops screen shake, blood splats and wounds.
 // - Page blur behind panels (`backdrop-filter`): off on Medium and Low
 //   (App.css: html[data-graphics]).
 
@@ -28,17 +33,32 @@ export const graphics = (): Graphics => level;
 /** The pixel ratio to size a canvas at. */
 export function canvasDpr(): number {
   const d = window.devicePixelRatio || 1;
-  return level === "high" ? d : Math.min(d, level === "medium" ? 2 : 1.5);
+  return level === "high" ? d : Math.min(d, 2);
 }
 
 /** A glow's blur radius, or none below High. */
 export const glow = (blur: number): number => (level === "high" ? blur : 0);
 
 /** The share of each particle burst that's drawn. */
-export const particleScale = (): number => (level === "high" ? 1 : level === "medium" ? 0.6 : 0.3);
+export const particleScale = (): number => (level === "high" ? 1 : level === "medium" ? 0.5 : 0.2);
 
 /** Most frames a second an animated canvas draws while something moves. */
-export const maxFps = (): number => (level === "low" ? 30 : 60);
+export const maxFps = (): number => 60;
+
+/** Most frames a second while only idle things change: 30 with idle motion, 15 without. */
+export const stillFps = (): number => (level === "high" ? 30 : 15);
+
+/** Units breathe, bob and blink while idle: High only. */
+export const idleMotion = (): boolean => level === "high";
+
+/** Screen shake on big hits: not on Low. */
+export const shakeOn = (): boolean => level !== "low";
+
+/** Blood splats on the floor and wounds on bodies (Bloody style): not on Low. */
+export const goreDetail = (): boolean => level !== "low";
+
+/** The slow-motion HP bar blast when you win: not on Low. */
+export const blastOn = (): boolean => level !== "low";
 
 /** How much decoration to draw (confetti, embers, the title duel): 1, ½ or none. */
-export const decorScale = (): number => (level === "high" ? 1 : level === "medium" ? 0.5 : 0);
+export const decorScale = (): number => (level === "high" ? 1 : 0);

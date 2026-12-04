@@ -77,7 +77,7 @@ import { HpBar } from "./HpBar";
 import { EmoteBar } from "./EmoteBar";
 import { Tutorial } from "./Tutorial";
 import { HP_BAR_BLAST_MS, HpBarBlast } from "./HpBarBlast";
-import { decorScale, type Graphics } from "../game/graphics";
+import { blastOn, type Graphics } from "../game/graphics";
 import { RoundBanner, type BannerTone } from "./RoundBanner";
 import { PatchNotes } from "./PatchNotes";
 import { UnitPortrait } from "./UnitPortrait";
@@ -1863,7 +1863,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       // speed: they happen once, at the very end.
       const boom = result.matchWinner === ENEMY;
       // Low graphics has no blast, so no wait for one either.
-      const blast = result.matchWinner === PLAYER && decorScale() > 0;
+      const blast = result.matchWinner === PLAYER && blastOn();
       if (blast) timeout(() => setBarBlast(true), BAR_BLAST_DELAY_MS);
       if (boom) t.later(EXPLOSION_DELAY_MS, () => explodeRow(committed));
       // Let the result banner land before the next round deals.

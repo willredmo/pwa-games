@@ -15,7 +15,7 @@ import {
 } from "./anim";
 import { drawCharacter, kawaiiOn } from "./characters";
 import { bloodOn } from "./blood";
-import { canvasDpr, glow } from "../game/graphics";
+import { canvasDpr, glow, goreDetail, idleMotion } from "../game/graphics";
 import type { FxLayer } from "./fx";
 
 // Imperative Canvas 2D board renderer.
@@ -1188,12 +1188,13 @@ function drawUnit(
     cx,
     cy,
     size: h * CHAR_SIZE,
-    time,
+    // Below High graphics an idle unit holds still (no breathing or bob).
+    time: v.pose === "idle" && !idleMotion() ? 0 : time,
     pose: v.pose,
     t,
     seed: v.seed,
     merges: unit.merges,
-    wounds: bloodOn() ? clamp01(1 - v.hp / Math.max(1, unit.maxHp)) : 0,
+    wounds: bloodOn() && goreDetail() ? clamp01(1 - v.hp / Math.max(1, unit.maxHp)) : 0,
   });
   ctx.restore();
 

@@ -8,7 +8,7 @@ import {
   prefersReducedMotion,
 } from "./anim";
 import { BLOOD, bloodOn } from "./blood";
-import { glow, particleScale } from "../game/graphics";
+import { glow, goreDetail, particleScale, shakeOn } from "../game/graphics";
 import { kawaiiOn } from "./characters";
 
 // Transient board effects: particles, floating numbers, slashes, rings, screen
@@ -522,7 +522,7 @@ export class FxLayer {
 
   /** Kick the screen; intensity ~0..1, larger blows shake harder. */
   shake(intensity: number, now: number): void {
-    if (prefersReducedMotion()) return;
+    if (prefersReducedMotion() || !shakeOn()) return;
     const cur = this.currentTrauma(now);
     this.trauma = Math.min(1, cur + Math.max(0, intensity));
     this.traumaAt = now;
@@ -850,7 +850,7 @@ export class FxLayer {
         Math.cos(a) * sp, Math.sin(a) * sp - s * 1.2, s * 7, s * (0.025 + Math.random() * 0.04), BLOOD[1 + (i % 3)]);
     }
     const r = s * Math.min(0.42, 0.14 + amount * 0.025);
-    this.decals.push({ x: x + (Math.random() - 0.5) * s * 0.4, y: y + dir * s * 0.32, r, t0: now, dur: 1300, seed: Math.random() * 1000 });
+    if (goreDetail()) this.decals.push({ x: x + (Math.random() - 0.5) * s * 0.4, y: y + dir * s * 0.32, r, t0: now, dur: 1300, seed: Math.random() * 1000 });
   }
 
   /** Blood setting: a death tears the unit into pieces in a burst of blood (no pool left behind). */

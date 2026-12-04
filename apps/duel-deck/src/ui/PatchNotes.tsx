@@ -19,6 +19,13 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.19.2",
+    date: "Dec 4, 2026",
+    notes: [
+      "Graphics settings reworked: every level now runs at 60 fps. Medium and Low draw less instead: Medium drops glows, idle motion and title effects; Low also drops screen shake, blood splats and most particles. Low is no longer blurry.",
+    ],
+  },
+  {
     version: "1.19.1",
     date: "Dec 4, 2026",
     notes: [

@@ -6,7 +6,7 @@ import { prefersReducedMotion, type PoseState } from "../../board/anim";
 import type { FxLayer } from "../../board/fx";
 import { draw, type RenderState } from "../../board/render";
 import { overlayOpen } from "../overlayOpen";
-import { maxFps } from "../../game/graphics";
+import { maxFps, stillFps } from "../../game/graphics";
 
 /**
  * The board growing into a battle and shrinking back out (the FLIP on
@@ -15,9 +15,9 @@ import { maxFps } from "../../game/graphics";
  * 460 felt rushed (user, 2026-10-23).
  */
 export const BOARD_ZOOM_MS = 700;
-/** Board redraw intervals: while anything moves (60 fps, 30 on Low graphics), and while only the idle bob does (30, or 20). */
+/** Board redraw intervals: while anything moves (60 fps), and while only the idle bob does (30, or 15 with no idle motion). */
 const frameMsMoving = () => 1000 / maxFps();
-const frameMsStill = () => 1000 / (maxFps() / 2 >= 30 ? 30 : 20);
+const frameMsStill = () => 1000 / stillFps();
 
 /** What Game renders into each frame: the render state, minus the clock, poses and fx. */
 export type BoardView = Omit<RenderState, "time" | "poses" | "fx">;
