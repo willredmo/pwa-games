@@ -1309,7 +1309,7 @@ past days included. Sim after (`pnpm sim 12000 --aug=random`): Skirmisher
 
 ### Graphics: High / Medium / Low (`Settings.graphics`, game/graphics.ts)
 A device setting (2026-12-02, the user's request), default High, in the ☰
-menu and the pre-match sheet beside Style (`ui/GraphicsSelect.tsx`, three
+menu and the title's ⚙ Settings sheet beside Style (`ui/GraphicsSelect.tsx`, three
 segment buttons). Like Blood, a module flag: App calls `setGraphics` while
 rendering (not in an effect: child effects run first, and the title duel and
 result backdrop read it on mount) and sets `html[data-graphics]`. Canvases
@@ -1338,7 +1338,11 @@ Checked in the preview: Low drops the board canvas from 2× to 1.5× at once,
 the menu still fits 360×640 without scrolling, and a battle runs clean.
 
 ### Style: Normal / Kawaii / Bloody (`Settings.look`, ui/LookSelect.tsx)
-One dropdown, in the pre-match sheet (Play / Host) and the in-game ☰ menu, replaces the
+**Settings sheet (2026-12-04, the user's call):** Style and Graphics left the
+pre-match sheet (they're per device, not per match). The title dock's 🎵
+Music button became ⚙ Settings (`settingsOpen` in Title.tsx): Sound, Music,
+Style and Graphics. The 🔊 Sound button stays in the dock for quick muting.
+One dropdown, in the title's ⚙ Settings sheet and the in-game ☰ menu, replaces the
 old hidden Kawaii switch (five taps on the heading) and the Blood switch;
 `loadSettings` migrates the old `kawaii` / `blood` booleans. App sets both
 module flags from it (`setKawaii`, `setBlood`), so it can change mid-match.

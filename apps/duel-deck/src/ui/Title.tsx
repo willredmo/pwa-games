@@ -79,6 +79,7 @@ export function Title(props: TitleProps) {
   /** The pre-match sheet: which match it's about to start, or closed. */
   const [setup, setSetup] = useState<"cpu" | "host" | null>(null);
   const closeSetup = () => setSetup(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const info = DIFFICULTY_INFO[difficulty] ?? { icon: "🤖", blurb: "" };
   const savedLabel = saved
     ? `Round ${saved.round}${saved.difficulty ? ` · vs ${DIFFICULTY_LABEL[saved.difficulty]}` : ""}`
@@ -196,14 +197,52 @@ export function Title(props: TitleProps) {
           onClick={() => props.onSound(!props.sound)}
           pressed={props.sound}
         />
-        <DockButton
-          icon={props.music ? "🎵" : "🔕"}
-          label="Music"
-          onClick={() => props.onMusic(!props.music)}
-          pressed={props.music}
-        />
+        <DockButton icon="⚙️" label="Settings" onClick={() => setSettingsOpen(true)} />
         <DockButton icon="🐞" label="Feedback" onClick={props.onFeedback} />
       </nav>
+
+      {/* Device settings (Style and Graphics moved here from the match sheet,
+          the user's call 2026-12-04: they're per device, not per match). */}
+      {settingsOpen && (
+        <div className="overlay overlay--sheet" onClick={() => setSettingsOpen(false)}>
+          <div
+            className="panel sheet"
+            role="dialog"
+            aria-labelledby="device-settings-title"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.key === "Escape" && setSettingsOpen(false)}
+          >
+            <div className="panel__head">
+              <h2 id="device-settings-title">⚙️ Settings</h2>
+              <button className="close-btn" onClick={() => setSettingsOpen(false)} aria-label="Close">✕</button>
+            </div>
+            <p className="panel__hint">For this device. Also in ☰ during a match.</p>
+            <div className="menu-group">
+              <label className="toggle">
+                <input type="checkbox" checked={props.sound} onChange={(e) => props.onSound(e.target.checked)} />
+                <span className="toggle__switch" aria-hidden="true" />
+                <span>
+                  {props.sound ? "🔊" : "🔇"} Sound
+                  <small>Battle and menu sounds</small>
+                </span>
+              </label>
+              <label className="toggle">
+                <input type="checkbox" checked={props.music} onChange={(e) => props.onMusic(e.target.checked)} />
+                <span className="toggle__switch" aria-hidden="true" />
+                <span>
+                  {props.music ? "🎵" : "🔕"} Music
+                  <small>{!props.sound ? "Needs Sound on" : props.music ? "Calm while picking, faster in battle" : "Off"}</small>
+                </span>
+              </label>
+              <LookSelect look={props.look} onLook={props.onLook} />
+              <GraphicsSelect graphics={props.graphics} onGraphics={props.onGraphics} />
+            </div>
+            <button className="primary-btn primary-btn--wide sheet__done" onClick={() => setSettingsOpen(false)} autoFocus>
+              Done
+            </button>
+          </div>
+        </div>
+      )}
 
       {setup && (
         <div className="overlay overlay--sheet" onClick={closeSetup}>
@@ -224,8 +263,6 @@ export function Title(props: TitleProps) {
               {setup === "cpu" ? "Match settings for this match." : "Match settings for this duel. Your opponent plays under them too."}
             </p>
             <MatchSettings rules={props.rules} onRules={props.onRules} />
-            <LookSelect look={props.look} onLook={props.onLook} />
-            <GraphicsSelect graphics={props.graphics} onGraphics={props.onGraphics} />
             {setup === "cpu" && saved && <p className="title__warn sheet__warn">Ends the match in progress.</p>}
             <button
               className="primary-btn primary-btn--wide sheet__done"

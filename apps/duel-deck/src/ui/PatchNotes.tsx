@@ -19,6 +19,13 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.19.3",
+    date: "Dec 4, 2026",
+    notes: [
+      "New ⚙ Settings on the title screen (Sound, Music, Style, Graphics). Style and Graphics are no longer in the new-match sheet, which now only has the match's own settings.",
+    ],
+  },
+  {
     version: "1.19.2",
     date: "Dec 4, 2026",
     notes: [
