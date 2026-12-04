@@ -1219,6 +1219,11 @@ Three changes to the build (pick) screen, all CSS + Game.tsx, no engine or
   `translateY(-50% + strip)`; `draw()` sizes from `clientHeight`, and hit
   tests and fx use canvas-relative rects, so render.ts is untouched. Battles
   always show both rows.
+- **Follow-up (phone feedback):** the toast uses `shortOptionsHint` (one
+  line; the slots already say MERGE / MOVE) unless `outcomeHint` has a
+  specific outcome, with `width: max-content` (a `left: 50%` box otherwise
+  wraps at half width). A picked-up unit's Level / Sell are short
+  (`.econ-bar__unit`: "⬆Lv9 11🪙", "Sell +6") and hide the class meter.
 
 ### Match info, more bans, Trade gold by unit (2026-12-04, feedback)
 - **Match info** (`MatchInfoPanel` in Overlays.tsx; feedback `wx1592tf`, "too

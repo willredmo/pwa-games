@@ -1448,3 +1448,6 @@ button.econ-bar__gold:hover { border-color: #e2b24a; }
 .econ-bar--match .econ-bar__syn { padding: 0.1rem 0.2rem; font-size: 0.72rem; }
 .syn-meter__count { font-weight: 800; color: var(--syn, #e9e4ff); }
 .syn-meter--done .syn-meter__count { color: #ffd666; }
+/* Level / Sell for the selected unit: short labels so the bar never overflows. */
+.econ-bar--match .econ-bar__unit { flex: none; white-space: nowrap; padding: 0.15rem 0.35rem; font-size: 0.74rem; }
+.econ-bar--match > * { min-width: 0; }

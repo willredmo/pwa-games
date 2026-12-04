@@ -2371,9 +2371,9 @@ html[data-graphics="low"] * {
 .board-toast {
   position: absolute; z-index: 6; top: calc(var(--strip, 0rem) + 0.3rem); left: 50%;
   transform: translateX(-50%);
-  max-width: 92%; margin: 0; padding: 0.3rem 0.7rem;
+  width: max-content; max-width: 92%; margin: 0; padding: 0.2rem 0.6rem; line-height: 1.25;
   border-radius: 999px; background: rgba(20, 16, 32, 0.92); border: 1px solid #f0b429;
-  color: #f0b429; font-size: 0.74rem; font-weight: 700; text-align: center;
+  color: #f0b429; font-size: 0.68rem; font-weight: 700; text-align: center;
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {

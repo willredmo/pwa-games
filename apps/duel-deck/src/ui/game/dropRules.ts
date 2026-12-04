@@ -223,6 +223,17 @@ export function outcomeHint(r: DropRules, g: Grab, dropCell: Cell | null): strin
 }
 
 /**
+ * A one-line version of optionsHint for the toast over the board: the slots
+ * themselves already show MERGE / MOVE, so this only names the gesture.
+ */
+export function shortOptionsHint({ board, challenge }: DropRules, g: Grab, dragging: boolean): string {
+  const verb = dragging ? "Drop on" : "Tap";
+  if (g.kind === "unit") return dragging ? "Drop on a slot to move or merge" : "Tap a slot to move · tap again to cancel";
+  if (challenge) return `${verb} a slot to add`;
+  return rowFull(board) ? `Row full — ${verb.toLowerCase()} a unit to merge or replace` : `${verb} a slot to add or merge`;
+}
+
+/**
  * The options, for when no legal slot is under the pointer. Worded for the
  * gesture in progress: a drag is released, a click-selection is clicked.
  */

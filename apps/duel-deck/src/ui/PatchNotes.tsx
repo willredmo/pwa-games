@@ -19,6 +19,14 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.19.1",
+    date: "Dec 4, 2026",
+    notes: [
+      "The hint over the board while you hold a card is one short line, so it no longer covers your front units.",
+      "Level and Sell for a picked-up unit fit on the gold bar again (⬆Lv9 11🪙 · Sell +6); the class meter steps aside while they show.",
+    ],
+  },
+  {
     version: "1.19.0",
     date: "Dec 4, 2026",
     notes: [

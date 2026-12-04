@@ -115,6 +115,7 @@ import {
   mergeTargetFor as mergeTargetOf,
   offerDropAction,
   optionsHint,
+  shortOptionsHint,
   outcomeHint,
   targetKindsFor,
   unitDropAction,
@@ -2096,7 +2097,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             ▴ Fold
           </button>
         )}
-        {phase === "pick" && grab && !challenge && <p className="board-toast">{grabHint}</p>}
+        {phase === "pick" && grab && !challenge && <p className="board-toast">{outcomeHint(dropRules, grab, dropCell) ?? shortOptionsHint(dropRules, grab, grab === drag)}</p>}
         <canvas
           ref={canvasRef}
           className={`app__board${drag ? " app__board--dragging" : ""}`}
@@ -2476,19 +2477,19 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             <small>+{earnings(purse)}</small>
             {growthRows(gains).length > 0 && <span className="econ-bar__info econ-bar__info--new" aria-hidden="true">●</span>}
           </button>
-          {synergyGoal && (
+          {synergyGoal && !sellable && (
             <button className="econ-bar__syn" onClick={() => setGoldOpen("row")} title="Class bonus progress (Match info)">
               <SynergyMeter goal={synergyGoal} compact />
             </button>
           )}
           {sellable ? (
             <>
-              <button className="econ-btn" disabled={purse.gold < levelCost(sellable.merges)} onClick={() => levelPlaced(sellable.grab)} title="One more level, past the level cap too. Merging a card is cheaper below the cap.">
-                ⬆ Level {levelOf(sellable.merges)}→{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges)}</b>
+              <button className="econ-btn econ-bar__unit" disabled={purse.gold < levelCost(sellable.merges)} onClick={() => levelPlaced(sellable.grab)} title={`Level ${levelOf(sellable.merges)} → ${levelOf(sellable.merges) + 1}, past the level cap too. Merging a card is cheaper below the cap.`}>
+                ⬆Lv{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges)}🪙</b>
               </button>
               {sellable.canSell && (
-                <button className="econ-btn econ-btn--sell" onClick={() => sellUnit(sellable.grab)}>
-                  Sell +{sellValue(sellable.merges)}🪙
+                <button className="econ-btn econ-btn--sell econ-bar__unit" onClick={() => sellUnit(sellable.grab)} title="Sell this unit">
+                  Sell +{sellValue(sellable.merges)}
                 </button>
               )}
             </>
