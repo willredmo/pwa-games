@@ -22,6 +22,8 @@ export interface UnitTally {
   blocked?: number;
   /** Health it restored: its Mends, and its own lifesteal. Absent in older saves. */
   healing?: number;
+  /** Gold it earned (Trade units: Merchant, Bounty hunter, Tax collector). Absent in older saves. */
+  gold?: number;
   /** Rounds it was on the committed row. */
   rounds?: number;
   /**
@@ -94,6 +96,8 @@ export function recordRound(
   committed: Board,
   side: Side,
   healed: number,
+  /** The round's Trade gold, unit by unit (`settleTrade`), both sides. */
+  trade: { side: Side; unit?: string; gold: number }[] = [],
 ): void {
   const foeSide: Side = side === "player" ? "enemy" : "player";
   const mine = new Map(sideUnits(committed, side).map((u) => [u.id, u]));
@@ -128,6 +132,11 @@ export function recordRound(
   for (const u of mine.values()) touch(stats.units, u);
   for (const u of theirs.values()) touch(foes, u);
   const tally = (id: string): UnitTally | undefined => stats.units[id] ?? (theirs.has(id) ? foes[id] : undefined);
+  for (const l of trade) {
+    if (!l.unit) continue;
+    const t = (l.side === side ? stats.units : foes)[l.unit];
+    if (t) t.gold = (t.gold ?? 0) + l.gold;
+  }
 
   /** Opening blows already counted as a Charge this round. */
   const charged = new Set<string>();

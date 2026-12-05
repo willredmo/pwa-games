@@ -187,6 +187,14 @@ export function UnitInfo({
           <span className="unit-info__fx">{describeTraits(innate).join("; ")}</span>
         </div>
       )}
+      {/* Abilities with no combat traits (the Trade units' gold) still say
+          what they do (feedback yospkxrj: a Tax collector's card showed none). */}
+      {!innate && UNITS[unit.key]?.ability && (
+        <div className="unit-info__line">
+          <span className="unit-info__src">✦ {UNITS[unit.key].ability!.name} (innate)</span>
+          <span className="unit-info__fx">{UNITS[unit.key].ability!.text}</span>
+        </div>
+      )}
       {details.map((d, i) => {
         // Grants (Last stand) carry their source ids joined with "+".
         // Gold economy training ("train") has no upgrade of its own.
@@ -205,7 +213,7 @@ export function UnitInfo({
           </div>
         );
       })}
-      {details.length === 0 && !innate && <div className="unit-info__none">No upgrades affecting it.</div>}
+      {details.length === 0 && !innate && !UNITS[unit.key]?.ability && <div className="unit-info__none">No upgrades affecting it.</div>}
     </div>
   );
 }
@@ -235,6 +243,7 @@ function UnitInfoCompact({ unit, dock, toKnight, cap }: { unit: Unit; dock: Dock
         {st?.ability && ` · ✦ ${st.ability.name}`}
         {toKnight != null && toKnight > 0 && ` · ⚜ ${toKnight} to Knight`}
       </div>
+      {st?.ability && <div className="unit-info__ability-text">{st.ability.text}</div>}
       {icons && <div className="unit-info__icons">{icons}</div>}
     </div>
   );

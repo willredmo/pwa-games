@@ -38,7 +38,7 @@ import {
   type Rarity,
   hpCostOf,
 } from "./augments";
-import { ECON, buyHeal, canBuyUpgrade, cardPrice, econOf, incomeCost, levelCost, slotCost } from "./economy";
+import { ECON, buyHeal, canBuyUpgrade, cardPrice, econOf, incomeCost, levelCost, slotCost, upgradeCost } from "./economy";
 import learned from "./learned.json";
 
 // Match configuration and round flow, per the tracker doc's v1 scope.
@@ -190,7 +190,7 @@ export function rulesSummary(r: MatchRules): string[] {
 export const START_HP_OPTIONS = [100, 200, 300] as const;
 /** A custom starting health must be a whole number in this range (the database rules enforce it too). */
 export const START_HP_MIN = 20;
-export const START_HP_MAX = 999;
+export const START_HP_MAX = 2000;
 /** A starting health clamped to the allowed range, or null if it isn't a number. */
 export function clampStartHp(n: number): number | null {
   return Number.isFinite(n) ? Math.min(START_HP_MAX, Math.max(START_HP_MIN, Math.round(n))) : null;
@@ -991,10 +991,10 @@ export function aiEconomyCommit(
 /** After cards: an extra upgrade, then gold level-ups with what's left above `keep`. */
 function aiSpendRest(board: Board, side: Side, state: AugmentState, round: number, opts: AiOptions, keep: number, upgradeRarity?: Rarity): void {
   const e = econOf(state);
-  if (upgradeRarity && board.rules?.upgrades !== false && canBuyUpgrade(e, round) && e.gold - ECON.upgrade >= keep) {
+  if (upgradeRarity && board.rules?.upgrades !== false && canBuyUpgrade(e, round, upgradeRarity) && e.gold - upgradeCost(upgradeRarity) >= keep) {
     const took = aiTakeAugment(board, side, state, upgradeRarity, opts.difficulty, opts.oppAug, opts.trace);
     if (took) {
-      e.gold -= ECON.upgrade;
+      e.gold -= upgradeCost(upgradeRarity);
       e.upgradeAt = round;
     }
   }

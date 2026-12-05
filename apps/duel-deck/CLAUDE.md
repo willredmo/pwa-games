@@ -487,7 +487,7 @@ one either. Non-default settings show on the round-1 banner, in ☰ and in the
 host's lobby. The tutorial always uses the defaults. `PROTOCOL` 7.
 
 Starting health: both pools start at 100, 200 (default) or 300 (`START_HP_OPTIONS`), or a
-custom whole number from `START_HP_MIN` 20 to `START_HP_MAX` 999 (`clampStartHp`; the
+custom whole number from `START_HP_MIN` 20 to `START_HP_MAX` 2000 (`clampStartHp`; the
 database rules check the same range for a hosted duel's `rules.startHp`),
 stored on the board as `Board.startHp` (absent = 200, so
 old saves read right) and read through `startHpOf`. Everything that assumed 200
@@ -1198,6 +1198,27 @@ Side effects to tune: Iron Line in 10.4% of sim rows, holders winning
 (`announcedSyn` now holds the last one announced, by either banner).
 **Tactician** 2 rerolls a card (was 3); every ↻ shows a count badge
 (`.aug-reroll__n`).
+
+### Feedback batch (2026-12-05)
+- **Bought upgrade** (`9xz7ieya`, `2ihi2nfc`): `ECON.upgrade` is per rarity
+  (silver 8, gold 12, prismatic 16; `upgradeCost`, `canBuyUpgrade(e, round,
+  rarity)` with `rarityFor(round)`; the CPU pays the same). "Cancel · keep
+  your gold" only in Easy mode (still always in a challenge).
+- **Paid rerolls rise** (`x4xzax6u`): `rerollCost`/`payReroll`, 1 + one per
+  paid reroll this round (`Econ.rerollsBought`/`rerollAt`). Easy mode's undo
+  snapshot now comes before paying, so undo refunds it. Each device prices
+  only its own spending, so no `PROTOCOL` bump.
+- **Ability text** (`yospkxrj`): the compact picked-up card shows the
+  ability's text; the full card shows it for abilities with no combat traits
+  (Trade units), which listed nothing before.
+- **Ledger** (`x6h6azs1`): a key line under the unit table, and a 🪙 column
+  once any unit earned gold (`UnitTally.gold`, from `settleTrade`'s lines via
+  `recordRound(..., trade)`).
+- **Enemy gold** (`svbpzphj`): Match info's Gold tab ends with the enemy's
+  purse and next income (base, income, interest, win, levy) and its Trade
+  lines from the last round (`lastFoeTrade`).
+- **Starting health** (`l0vzrnco`): `START_HP_MAX` 2000 (save.ts mirror and
+  the database rules too; rules deployed 2026-12-05).
 
 ### Build screen redesign (2026-12-04, the user's call: "build all three")
 Three changes to the build (pick) screen, all CSS + Game.tsx, no engine or

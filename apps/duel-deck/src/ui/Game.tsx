@@ -107,7 +107,7 @@ import { MenuPanel } from "./MenuPanel";
 import { awardMatch, unlockedUpgrades, type XpAward } from "../online/progress";
 import { CH_UPGRADE, chSlotCost, challengeRound, grownUnit, type Challenge, type ChallengeResult } from "../game/challenge";
 import { ChallengeOutcome, type ChOutcome } from "./game/ChallengeOutcome";
-import { ECON, type Earned, affordable, banCost, buyHeal, canBan, canBuyUpgrade, canHeal, cardPrice, earnRound, earnings, econOf, healAmount, incomeCost, levelCost, sellValue, slotCost, type Econ } from "../game/economy";
+import { ECON, type Earned, affordable, banCost, buyHeal, canBan, canBuyUpgrade, payReroll, rerollCost, upgradeCost, canHeal, cardPrice, earnRound, earnings, econOf, healAmount, incomeCost, levelCost, sellValue, slotCost, type Econ } from "../game/economy";
 import { SidePanels } from "./SidePanels";
 import {
   dropAction,
@@ -370,6 +370,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const lastEarned = useRef<Earned | null>(null);
   /** Your Trade units' gold from the latest round, unit by unit (the Gold tab). */
   const lastTrade = useRef<TradeLine[]>([]);
+  const lastFoeTrade = useRef<TradeLine[]>([]);
   /** The class bonus last announced (round banner or picking), so a kept one isn't announced every round. */
   const announcedSyn = useRef<Archetype | null>(null);
   const [showGains, setShowGains] = useState(false);
@@ -1521,13 +1522,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     const purse = rules.economy ? econOf(playerAug.current) : null;
     // Out of free rerolls, a gold match can pay for another.
     const paid = !!purse && unitRerolls <= 0;
-    if (phase !== "pick" || (unitRerolls <= 0 && !(purse && purse.gold >= ECON.reroll))) return;
+    if (phase !== "pick" || (unitRerolls <= 0 && !(purse && purse.gold >= rerollCost(purse, round)))) return;
+    // Easy mode: the reroll goes on the undo stack like any other action
+    // (before paying, so undo gives the gold back).
+    if (rules.easy) pushUndo();
     if (paid) {
-      purse.gold -= ECON.reroll;
+      payReroll(purse, round);
       setPicksLeft(affordable(purse));
     }
-    // Easy mode: the reroll goes on the undo stack like any other action.
-    if (rules.easy) pushUndo();
     const fresh = rollOffer(OFFER_COUNT, playerAug.current);
     setOffer(offer.map((k, i) => (frozen.includes(i) ? k : fresh[i])));
     setUsedOffers([]);
@@ -1631,7 +1633,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const boughtUpgrade = useRef(false);
   const buyUpgrade = () => {
     const e = econOf(playerAug.current);
-    if (phase !== "pick" || !rules.upgrades || !canBuyUpgrade(e, round)) return;
+    if (phase !== "pick" || !rules.upgrades || !canBuyUpgrade(e, round, rarityFor(round))) return;
     const augs = offerAugments(playerAug.current, augmentOfferCount(playerAug.current), rarityFor(round), { board, side: PLAYER, allowed: unlockedUpgrades() });
     if (augs.length === 0) return;
     boughtUpgrade.current = true;
@@ -1703,7 +1705,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     const rerollsBefore = unitRerollsFor(playerAug.current);
     if (bought) {
       const e = econOf(playerAug.current);
-      e.gold -= ECON.upgrade;
+      e.gold -= upgradeCost(rarityFor(round));
       e.upgradeAt = round;
       // The undo stack would put back a purse from before the purchase.
       setHistory([]);
@@ -1799,7 +1801,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       // Trade units' gold, both sides at once (paid with the next round's income).
       const trade = challenge ? [] : settleTrade(result, committed, playerAug.current, enemyAug.current);
       lastTrade.current = trade.filter((l) => l.side === PLAYER);
-      recordRound(statsRef.current, result, committed, PLAYER, healed);
+      lastFoeTrade.current = trade.filter((l) => l.side === ENEMY);
+      recordRound(statsRef.current, result, committed, PLAYER, healed, trade);
       const log = roundLog.current;
       matchLog.round(round, {
         offer: log.offer,
@@ -2133,8 +2136,10 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             peeking={peeking}
             onPeek={() => setPeeking((p) => !p)}
             onBack={undefined}
+            // Backing out of a bought upgrade (gold kept) is Easy mode only
+            // (feedback 9xz7ieya: otherwise it's a free look at three cards).
             onCancel={
-              boughtUpgrade.current || challenge
+              (boughtUpgrade.current && rules.easy) || challenge
                 ? () => {
                     boughtUpgrade.current = false;
                     setPeeking(false);
@@ -2199,6 +2204,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           <MatchInfoPanel
             tab={goldOpen}
             purse={purse}
+            foe={{ purse: econOf(enemyAug.current), trade: lastFoeTrade.current }}
             startHp={startHpOf(board)}
             upgradeBought={purse.upgradeAt === round}
             round={lastFight.current && lastRound ? { n: lastFight.current.round, text: lastRound.long } : undefined}
@@ -2501,10 +2507,10 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           <button
             className="econ-btn reroll-btn econ-bar__reroll"
             onClick={rerollOffer}
-            disabled={unitRerolls <= 0 && purse.gold < ECON.reroll}
+            disabled={unitRerolls <= 0 && purse.gold < rerollCost(purse, round)}
             title="Swap the cards you haven't taken (or frozen) for new ones"
           >
-            🎲{unitRerolls <= 0 ? ` ${ECON.reroll}🪙` : ` ${unitRerolls}`}
+            🎲{unitRerolls <= 0 ? ` ${rerollCost(purse, round)}🪙` : ` ${unitRerolls}`}
           </button>
         </div>
       )}
@@ -2524,8 +2530,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
               </button>
             )}
             {rules.upgrades && purse.upgradeAt !== round && (
-              <button className="econ-btn" disabled={!canBuyUpgrade(purse, round)} onClick={buyUpgrade} title="An extra upgrade choice, once a round">
-                ⬆ Upgrade <b>{ECON.upgrade}</b>
+              <button className="econ-btn" disabled={!canBuyUpgrade(purse, round, rarityFor(round))} onClick={buyUpgrade} title="An extra upgrade choice, once a round, priced by this round's rarity">
+                ⬆ Upgrade <b>{upgradeCost(rarityFor(round))}</b>
               </button>
             )}
             {(purse.bans?.length ?? 0) < ECON.maxBans && (
@@ -2566,14 +2572,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           <button
             className="ghost-btn ghost-btn--sm reroll-btn"
             onClick={rerollOffer}
-            disabled={unitRerolls <= 0 && !(purse && purse.gold >= ECON.reroll)}
+            disabled={unitRerolls <= 0 && !(purse && purse.gold >= rerollCost(purse, round))}
             title={
               picksLeft > 0
                 ? "Swap the cards you haven't taken (or frozen) for new ones"
                 : "Picks done: reroll to find cards worth freezing for next round"
             }
           >
-            🎲<span className="hud__long"> Reroll</span> {purse && unitRerolls <= 0 ? `${ECON.reroll}🪙` : `(${unitRerolls})`}
+            🎲<span className="hud__long"> Reroll</span> {purse && unitRerolls <= 0 ? `${rerollCost(purse, round)}🪙` : `(${unitRerolls})`}
           </button>
         )}
       </div>}

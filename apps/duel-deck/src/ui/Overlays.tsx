@@ -663,6 +663,9 @@ function UnitLedger({ stats, winner, cap, round }: { stats: MatchStats; winner: 
     ([, a], [, b]) => b.damage - a.damage || (b.taken ?? 0) - (a.taken ?? 0),
   );
   const sum = (k: (t: UnitTally) => number) => rows.reduce((n, [, t]) => n + k(t), 0);
+  // A gold column once either side's units have earned any (Trade units).
+  const hasGold = [stats.units, stats.foes ?? {}].some((b) => Object.values(b).some((t) => (t.gold ?? 0) > 0));
+  const kill = isKawaii() ? "💖" : "☠";
   return (
     <section className="ledger">
       <div className="ledger__tabs" role="tablist">
@@ -689,8 +692,9 @@ function UnitLedger({ stats, winner, cap, round }: { stats: MatchStats; winner: 
               <th title="Damage taken">💢<span className="ledger__word"> Taken</span></th>
               <th title="Damage blocked by armour, shields and dodges">🛡<span className="ledger__word"> Blocked</span></th>
               <th title="Health restored (Mend, lifesteal)">✚<span className="ledger__word"> Healed</span></th>
-              <th title="Kills">{isKawaii() ? "💖" : "☠"}<span className="ledger__word"> Kills</span></th>
+              <th title="Kills">{kill}<span className="ledger__word"> Kills</span></th>
               <th title="Times it fell">↓<span className="ledger__word"> Fell</span></th>
+              {hasGold && <th title="Gold earned (Trade units)">🪙<span className="ledger__word"> Gold</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -719,6 +723,7 @@ function UnitLedger({ stats, winner, cap, round }: { stats: MatchStats; winner: 
                   <td>{t.healing ?? 0}</td>
                   <td>{t.kills}</td>
                   <td>{t.falls ?? 0}</td>
+                  {hasGold && <td>{t.gold ?? 0}</td>}
                 </tr>
               );
             })}
@@ -732,9 +737,17 @@ function UnitLedger({ stats, winner, cap, round }: { stats: MatchStats; winner: 
               <td>{sum((t) => t.healing ?? 0)}</td>
               <td>{sum((t) => t.kills)}</td>
               <td>{sum((t) => t.falls ?? 0)}</td>
+              {hasGold && <td>{sum((t) => t.gold ?? 0)}</td>}
             </tr>
           </tfoot>
         </table>
+      )}
+      {/* What each column means (feedback x6h6azs1): phones show icons only. */}
+      {rows.length > 0 && (
+        <p className="ledger__key">
+          ⚔ damage dealt · 💢 taken · 🛡 blocked (armour, shields, dodges) · ✚ healed · {kill} kills · ↓ times it fell
+          {hasGold ? " · 🪙 gold earned" : ""}
+        </p>
       )}
     </section>
   );
@@ -1362,12 +1375,12 @@ function GoldInfo({ purse, startHp, upgradeBought }: { purse: Econ; startHp: num
         <h3 className="gold-panel__h">Prices now</h3>
         <ul className="gold-panel__list">
           {row("Card", `${cardPrice(purse)}🪙`, purse.tier > 1 ? "level-2 cards" : undefined)}
-          {row("Extra unit reroll", `${ECON.reroll}🪙`, "once the free one is used")}
+          {row("Extra unit reroll", `${ECON.reroll}🪙+`, "once the free one is used; each costs 1 more that round")}
           {slot !== null ? row(`Slot ${purse.slots + 1}`, `${slot}🪙`, `you have ${purse.slots} of ${ECON.maxSlots}; each costs more`) : row("Slots", "all 8", undefined)}
           {row("+1 income", `${incomeCost(purse)}🪙`, "each costs more, no limit")}
           {purse.tier === 1 && row("Level-2 cards", `${ECON.tier2}🪙`, `once; then cards cost ${ECON.unit + ECON.tierExtra}🪙`)}
           {row("Level up a unit", `${levelCost(0)}🪙+`, `${ECON.levelBase} + its level; past the cap too`)}
-          {row("Extra upgrade", `${ECON.upgrade}🪙`, upgradeBought ? "bought this round" : "once a round")}
+          {row("Extra upgrade", `${ECON.upgrade.silver}/${ECON.upgrade.gold}/${ECON.upgrade.prismatic}🪙`, upgradeBought ? "bought this round" : "silver / gold / prismatic round; once a round")}
           {(purse.bans?.length ?? 0) < ECON.maxBans
             ? row("Ban a unit type", `${banCost(purse)}🪙`, `${purse.bans?.length ?? 0} of ${ECON.maxBans} used; each costs ${ECON.banStep} more`)
             : row("Ban a unit type", "all used", `${ECON.maxBans} of ${ECON.maxBans}`)}
@@ -1388,10 +1401,12 @@ export type MatchInfoTab = "round" | "gold" | "row";
  * bans, upgrades). Opened from the gold in the gold bar or its class meter.
  */
 export function MatchInfoPanel({
-  tab: startTab, purse, startHp, upgradeBought, round, gains, onGains, onStats, onReplay, synergy, upgrades, onUpgrades, onClose,
+  tab: startTab, purse, foe, startHp, upgradeBought, round, gains, onGains, onStats, onReplay, synergy, upgrades, onUpgrades, onClose,
 }: {
   tab: MatchInfoTab;
   purse: Econ;
+  /** The opponent's purse and last round's Trade gold (feedback svbpzphj). */
+  foe?: { purse: Econ; trade: TradeLine[] };
   startHp: number;
   upgradeBought: boolean;
   /** The last round's summary (absent before the first fight). */
@@ -1443,6 +1458,35 @@ export function MatchInfoPanel({
             <p className="panel__hint">No fight yet: build your row and press ⚔ Battle.</p>
           ))}
         {tab === "gold" && <GoldInfo purse={purse} startHp={startHp} upgradeBought={upgradeBought} />}
+        {tab === "gold" && foe && (
+          <>
+            <h3 className="gold-panel__h gold-panel__h--foe">
+              Enemy: {foe.purse.gold}🪙, next round +{earnings(foe.purse)}
+            </h3>
+            <ul className="gold-panel__list">
+              <li className="gold-panel__row"><span>Every round</span><b>+{ECON.income}</b></li>
+              <li className="gold-panel__row"><span>Income bought</span><b>+{foe.purse.incomes}</b></li>
+              <li className="gold-panel__row"><span>Interest<small>on the {foe.purse.gold}🪙 they hold</small></span><b>+{interestOf(foe.purse.gold, foe.purse.guild)}</b></li>
+              {(foe.purse.winBonus ?? 0) > 0 && <li className="gold-panel__row"><span>Round won</span><b>+{foe.purse.winBonus}</b></li>}
+              {(foe.purse.taxed ?? 0) > 0 && <li className="gold-panel__row"><span>Levied by you<small>your Tax collectors</small></span><b>−{foe.purse.taxed}</b></li>}
+              {foe.trade.map((l, i) => (
+                <li key={i} className="gold-panel__row">
+                  <span>
+                    {l.kind === "guild" ? "🏦 Trade Guild" : `${UNITS[l.key]?.name ?? l.key} Lv${l.merges + 1}`}
+                    <small>
+                      last round ·{" "}
+                      {l.kind === "merchant" ? "on their row" : l.kind === "bounty" ? `${l.kills} kill${l.kills === 1 ? "" : "s"}` : l.kind === "levy" ? "levy: you earn this much less" : "five Trade units"}
+                    </small>
+                  </span>
+                  <b>+{l.gold}</b>
+                </li>
+              ))}
+              {foe.trade.length === 0 && (
+                <li className="gold-panel__row"><span>Trade units<small>none paid last round</small></span><b>0</b></li>
+              )}
+            </ul>
+          </>
+        )}
         {tab === "row" && (
           <>
             <h3 className="gold-panel__h">Class bonus</h3>
@@ -1520,10 +1564,10 @@ export function HelpPanel({ onClose }: HelpPanelProps) {
             your gold in a match to see this round's numbers.
           </li>
           <li>
-            <strong>Spending:</strong> cards {ECON.unit}🪙 (level-2 cards +{ECON.tierExtra} each); an extra unit reroll {ECON.reroll}🪙 once the free one is
+            <strong>Spending:</strong> cards {ECON.unit}🪙 (level-2 cards +{ECON.tierExtra} each); an extra unit reroll {ECON.reroll}🪙 (1 more for each after it that round) once the free one is
             used; slots {ECON.slot}, {ECON.slot + ECON.slotStep}, {ECON.slot + 2 * ECON.slotStep}, {ECON.slot + 3 * ECON.slotStep}🪙 (from {ECON.startSlots} up to {ECON.maxSlots}); +1 income
             {" "}{ECON.income1}, {ECON.income1 + ECON.incomeStep}, {ECON.income1 + 2 * ECON.incomeStep + 1}🪙 and up, with no limit; level-2 cards {ECON.tier2}🪙 once;
-            an extra upgrade {ECON.upgrade}🪙 once a round; a ban {ECON.ban}, {ECON.ban + ECON.banStep}, {ECON.ban + 2 * ECON.banStep}… 🪙 (a unit type you stop being dealt, up to {ECON.maxBans}); a heal {ECON.heal}🪙
+            an extra upgrade {ECON.upgrade.silver}, {ECON.upgrade.gold} or {ECON.upgrade.prismatic}🪙 by the round's rarity, once a round; a ban {ECON.ban}, {ECON.ban + ECON.banStep}, {ECON.ban + 2 * ECON.banStep}… 🪙 (a unit type you stop being dealt, up to {ECON.maxBans}); a heal {ECON.heal}🪙
             (up to {ECON.healsPerRound} a round).
           </li>
           <li>

@@ -128,7 +128,7 @@ const DEFAULTS: Settings = {
 /** Mirrors LEVEL_CAP_OPTIONS in match.ts, for the same reason as START_HP_RANGE below. */
 const LEVEL_CAPS = [8, 10, 12, 15];
 /** Mirrors START_HP_MIN/MAX in match.ts (not imported: match.ts would pull the engine into this module's type-only import). */
-const START_HP_RANGE = [20, 999];
+const START_HP_RANGE = [20, 2000];
 
 /**
  * Read the saved settings, falling back per field so a partial or older blob

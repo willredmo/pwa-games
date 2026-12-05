@@ -19,6 +19,18 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.20.0",
+    date: "Dec 5, 2026",
+    notes: [
+      "A bought upgrade costs 8, 12 or 16🪙 by the round's rarity (silver, gold, prismatic), and once bought you take one: backing out with your gold is Easy mode only.",
+      "Extra unit rerolls cost 1 more each in the same round (1, 2, 3…), back to 1 next round.",
+      "Unit cards say what the ability does, including the Trade units' gold abilities.",
+      "Match info's Gold tab shows the enemy's gold and what it earns, unit by unit.",
+      "The end-of-match unit table explains its columns and has a 🪙 column for gold each unit earned.",
+      "Custom starting health goes up to 2000.",
+    ],
+  },
+  {
     version: "1.19.3",
     date: "Dec 4, 2026",
     notes: [

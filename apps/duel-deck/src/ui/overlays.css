@@ -574,6 +574,7 @@
 .ledger__row--gone { opacity: 0.5; }
 /* Seven columns on a phone: the headers keep just their icons. */
 @media (max-width: 520px) { .ledger__word { display: none; } }
+.ledger__key { margin: 0.35rem 0 0; font-size: 0.68rem; line-height: 1.35; color: var(--muted, #a29db6); text-align: center; }
 .ledger__table tfoot td { border-top: 1px solid rgba(255, 255, 255, 0.18); color: #f0e7c8; }
 @media (max-width: 420px) {
   .ledger__table { font-size: 0.74rem; }

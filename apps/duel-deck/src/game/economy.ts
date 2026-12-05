@@ -41,8 +41,11 @@ export const ECON = {
    * way to grow below the cap. Replaced Train (+1⚔ +2♥, 4🪙) on 2026-12-03.
    */
   levelBase: 3,
-  /** An extra upgrade choice, once a round. */
-  upgrade: 12,
+  /**
+   * An extra upgrade choice, once a round, priced by the round's rarity
+   * (feedback 2ihi2nfc, 2026-12-05: was a flat 12). See `upgradeCost`.
+   */
+  upgrade: { silver: 8, gold: 12, prismatic: 16 } as Record<"silver" | "gold" | "prismatic", number>,
   /** Take a unit type out of your own offers for the rest of the match, up to `maxBans`. */
   ban: 8,
   /** Each ban costs this much more than the last (8, 12, 16, 20). */
@@ -66,6 +69,9 @@ export interface Econ {
   bans?: string[];
   /** The round an extra upgrade was last bought (one a round). */
   upgradeAt?: number;
+  /** Paid unit rerolls this round (`rerollAt`): each costs 1 more than the last (feedback x4xzax6u). */
+  rerollsBought?: number;
+  rerollAt?: number;
   /** Heals bought this round, and the HP they actually restored (sent online: the other device adds it to its view of this pool). */
   heals?: number;
   healed?: number;
@@ -170,7 +176,17 @@ export function buyHeal(e: Econ, hp: number, startHp: number): number {
 /** The next ban's price: 8, then 4 more each time. */
 export const banCost = (e: Econ) => ECON.ban + ECON.banStep * (e.bans?.length ?? 0);
 export const canBan = (e: Econ) => (e.bans?.length ?? 0) < ECON.maxBans && e.gold >= banCost(e);
-export const canBuyUpgrade = (e: Econ, round: number) => e.gold >= ECON.upgrade && e.upgradeAt !== round;
+/** The extra upgrade's price at a rarity (absent = silver). */
+export const upgradeCost = (rarity?: string) => ECON.upgrade[(rarity as keyof typeof ECON.upgrade) ?? "silver"] ?? ECON.upgrade.silver;
+export const canBuyUpgrade = (e: Econ, round: number, rarity?: string) => e.gold >= upgradeCost(rarity) && e.upgradeAt !== round;
+
+/** The next paid unit reroll this round: 1, 2, 3… (back to 1 next round). */
+export const rerollCost = (e: Econ, round: number) => ECON.reroll + (e.rerollAt === round ? (e.rerollsBought ?? 0) : 0);
+export function payReroll(e: Econ, round: number): void {
+  e.gold -= rerollCost(e, round);
+  e.rerollsBought = (e.rerollAt === round ? (e.rerollsBought ?? 0) : 0) + 1;
+  e.rerollAt = round;
+}
 
 export const cardPrice = (e: Econ) => ECON.unit + (e.tier - 1) * ECON.tierExtra;
 
