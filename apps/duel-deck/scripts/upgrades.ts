@@ -1107,6 +1107,28 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("guild", "a Trade Guild: +2 gold and interest up to +3", guild.p.guild === true && (guild.p.trade ?? 0) >= 2 + 2 + 1 && interestOf(30, true) === 3 && interestOf(30) === 2, guild.p);
   const b = trade([{ key: "bounty", atk: 30, hp: 99 }], ["guard", "guard", "guard", "guard", "guard"]);
   check("bounty", "kills pay 1 each, up to 3 a round", b.p.trade === 3, b.p.trade);
+
+  // A prismatic for every Trade unit (2026-12-05).
+  const tradeWith = (mine: U[], theirs: U[], ups: string[]) => {
+    const s = setup(mine, theirs, ups, { aug: { econ: { gold: 0, slots: 5, incomes: 0, tier: 1 } } });
+    econOf(s.eAug);
+    settleTrade(resolveRound(s.board), s.board, s.pAug, s.eAug);
+    return { p: econOf(s.pAug), e: econOf(s.eAug) };
+  };
+  const tr = tradeWith([{ key: "guard", hp: 99, atk: 20 }, "merchant"], ["guard"], ["trade-route"]);
+  check("trade-route", "a standing Merchant earns 4, not 2", tr.p.trade === 4, tr.p.trade);
+  const hoard = (ups: string[]) => setup(["hoarder"], ["guard"], ups, { aug: { econ: { gold: 30, slots: 5, incomes: 0, tier: 1 } } }).p[0];
+  const plain = hoard([]), dragon = hoard(["dragons-hoard"]);
+  check("dragons-hoard", "30 gold: +4 attack plain (capped), +8 with the hoard (per 3, cap 8)", plain.atk - poor.p[0].atk === 4 && dragon.atk - poor.p[0].atk === 8 && dragon.maxHp - poor.p[0].maxHp === 16, [plain.atk, dragon.atk, poor.p[0].atk]);
+  const doa = tradeWith([{ key: "bounty", atk: 30, hp: 99 }], ["guard", "guard", "guard", "guard", "guard"], ["dead-or-alive"]);
+  check("dead-or-alive", "five kills pay 2 each, no cap", doa.p.trade === 10, doa.p.trade);
+  const il = tradeWith([{ key: "guard", hp: 99, atk: 20 }, "taxman"], ["guard"], ["iron-ledger"]);
+  check("iron-ledger", "the levy is doubled: +2 for you, −2 for them", il.p.trade === 2 && il.e.taxed === 2, [il.p.trade, il.e.taxed]);
+  const mc = setup(["golem", "guard"], ["guard"], ["midas-core"]);
+  const mcGolem = mc.p[0].baseAtk, mcGuard = mc.p[1].baseAtk;
+  levelUp(mc.p[0], 1, { state: mc.pAug, board: mc.board, side: PLAYER, id: "gold" });
+  levelUp(mc.p[1], 1, { state: mc.pAug, board: mc.board, side: PLAYER, id: "gold" });
+  check("midas-core", "a gold level gives the Golem 4× a level's stats, a Guard still once", mc.p[0].baseAtk - mcGolem === 4 * gg.atk && mc.p[1].baseAtk - mcGuard === mergeGain("guard", mergeRatioFor(createAugmentState()), 0).atk, [mc.p[0].baseAtk - mcGolem, gg.atk]);
 }
 
 // --- Coverage ----------------------------------------------------------------

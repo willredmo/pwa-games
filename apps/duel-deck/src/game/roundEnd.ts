@@ -182,23 +182,24 @@ export function settleTrade(result: RoundResult, committed: Board, player: Augme
   for (const side of ["player", "enemy"] as Side[]) {
     if (!state[side].econ) continue;
     const row = sideUnits(committed, side);
+    const boost = (id: string) => hasAugment(state[side], id);
     for (const u of row) {
       const mastered = isMastered(u.merges, cap);
       const line = (kind: TradeLine["kind"], gold: number, kills?: number) => {
         if (gold > 0) lines.push({ side, unit: u.id, key: u.key, merges: u.merges, kind, gold, ...(kills ? { kills } : {}) });
       };
       if (u.key === "merchant") {
-        const g = merchantGold(u.merges, standing.has(u.id), mastered);
+        const g = merchantGold(u.merges, standing.has(u.id), mastered, boost("trade-route"));
         gain[side] += g;
         line("merchant", g);
       } else if (u.key === "bounty") {
         let kills = 0;
         for (const [target, by] of lastHit) if (by === u.id && dead.has(target)) kills++;
-        const g = bountyGold(u.merges, kills, mastered);
+        const g = bountyGold(u.merges, kills, mastered, boost("dead-or-alive"));
         gain[side] += g;
         line("bounty", g, kills);
       } else if (u.key === "taxman" && standing.has(u.id)) {
-        const g = levyOf(u.merges, mastered);
+        const g = levyOf(u.merges, mastered, boost("iron-ledger"));
         levy[side] += g;
         line("levy", g);
       }

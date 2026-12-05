@@ -106,23 +106,29 @@ export const earnings = (e: Econ) =>
 /** The Trade Guild (5 Trade units on the row): this much gold a round, and interest up to one more. */
 export const GUILD_GOLD = 2;
 const lv = (merges: number) => merges + 1;
-/** A Merchant's gold: on the row, and as much again if it was standing at the end (twice at Mastery). */
-export const merchantGold = (merges: number, standing: boolean, mastered: boolean) => {
+/** A Merchant's gold: on the row, and as much again if it was standing at the end (twice at Mastery, twice again with Trade route). */
+export const merchantGold = (merges: number, standing: boolean, mastered: boolean, boost = false) => {
   const a = 1 + Math.floor((lv(merges) - 1) / 4);
-  return (standing ? 2 * a : a) * (mastered ? 2 : 1);
+  return (standing ? 2 * a : a) * (mastered ? 2 : 1) * (boost ? 2 : 1);
 };
-/** A Hoarder's bonus from gold held: +1 attack (and +2 health) per 5 gold (4 mastered), up to 4 + a level every 2. */
-export const hoardOf = (merges: number, gold: number, mastered: boolean) => {
-  const atk = Math.min(4 + Math.floor(merges / 2), Math.floor(gold / (mastered ? 4 : 5)));
+/**
+ * A Hoarder's bonus from gold held: +1 attack (and +2 health) per 5 gold (4
+ * mastered), up to 4 + a level every 2. Dragon's hoard: per 3 gold (2
+ * mastered), and up to 4 more.
+ */
+export const hoardOf = (merges: number, gold: number, mastered: boolean, boost = false) => {
+  const per = (mastered ? 4 : 5) - (boost ? 2 : 0);
+  const atk = Math.min(4 + Math.floor(merges / 2) + (boost ? 4 : 0), Math.floor(gold / per));
   return { atk, hp: atk * 2 };
 };
-/** A Bounty hunter's gold for its kills: 1 a kill (2 mastered), up to 3 kills a round + 1 every 3 levels. */
-export const bountyGold = (merges: number, kills: number, mastered: boolean) =>
-  Math.min(kills, 3 + Math.floor(merges / 3)) * (mastered ? 2 : 1);
-/** A standing Tax collector's levy: 1, +1 every 4 levels, +3 at Mastery. */
-export const levyOf = (merges: number, mastered: boolean) => 1 + Math.floor((lv(merges) - 1) / 4) + (mastered ? 3 : 0);
-/** How many times a level's stats a gold level gives a Golden golem. */
-export const golemGoldMultiplier = (mastered: boolean) => (mastered ? 3 : 2);
+/** A Bounty hunter's gold for its kills: 1 a kill (2 mastered), up to 3 kills a round + 1 every 3 levels. Dead or alive: no cap, and 1 more a kill. */
+export const bountyGold = (merges: number, kills: number, mastered: boolean, boost = false) =>
+  (boost ? kills : Math.min(kills, 3 + Math.floor(merges / 3))) * ((mastered ? 2 : 1) + (boost ? 1 : 0));
+/** A standing Tax collector's levy: 1, +1 every 4 levels, +3 at Mastery; doubled with Iron ledger. */
+export const levyOf = (merges: number, mastered: boolean, boost = false) =>
+  (1 + Math.floor((lv(merges) - 1) / 4) + (mastered ? 3 : 0)) * (boost ? 2 : 1);
+/** How many times a level's stats a gold level gives a Golden golem (2, 3 mastered; 2 more with Midas core). */
+export const golemGoldMultiplier = (mastered: boolean, boost = false) => (mastered ? 3 : 2) + (boost ? 2 : 0);
 
 /** What a round paid, piece by piece (the round stats' Gold tab). */
 export interface Earned {

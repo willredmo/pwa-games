@@ -214,7 +214,7 @@ export function levelUp(unit: Unit, n: number, ctx: TargetContext): number {
   while (given < n) {
     const gain = mergeGain(unit.key === "knight" ? "squire" : unit.key, ratio, unit.merges);
     // Golden golem: a level bought with gold gives it 2× the stats (3× mastered).
-    const k = ctx.id === "gold" && unit.key === "golem" ? golemGoldMultiplier(isMastered(unit.merges, levelCapOf(ctx.board))) : 1;
+    const k = ctx.id === "gold" && unit.key === "golem" ? golemGoldMultiplier(isMastered(unit.merges, levelCapOf(ctx.board)), hasAugment(ctx.state, "midas-core")) : 1;
     unit.baseAtk += gain.atk * k;
     unit.baseMaxHp += gain.hp * k;
     unit.merges++;
@@ -866,6 +866,54 @@ export const AUGMENTS: AugmentDef[] = [
     units: ["squire", "knight"],
     effect: (u) => (has(u, "knight") ? { atk: 6, hp: 12 } : {}),
     traits: (u) => (has(u, "knight") ? { damageReduction: 1 } : {}),
+  },
+  // --- A prismatic for every Trade unit (2026-12-05, feedback e6kgonpo /
+  // mcp0s50t): each pushes the unit's gold or its gold-fed stats (economy.ts,
+  // read in settleTrade, applyAugments and levelUp). Open from level 1.
+  {
+    id: "trade-route",
+    icon: "🐪",
+    name: "Trade route",
+    description: "Merchants pay twice as much gold.",
+    category: "class",
+    rarity: "prismatic",
+    units: ["merchant"],
+  },
+  {
+    id: "dragons-hoard",
+    icon: "🐉",
+    name: "Dragon's hoard",
+    description: "Hoarders count every 3 gold held instead of 5 (2 instead of 4 at Mastery), up to 4 more.",
+    category: "class",
+    rarity: "prismatic",
+    units: ["hoarder"],
+  },
+  {
+    id: "dead-or-alive",
+    icon: "🤠",
+    name: "Dead or alive",
+    description: "Bounty hunters' kills have no cap, and each pays 1 more gold.",
+    category: "class",
+    rarity: "prismatic",
+    units: ["bounty"],
+  },
+  {
+    id: "iron-ledger",
+    icon: "📒",
+    name: "Iron ledger",
+    description: "Tax collectors' levy is doubled: the enemy earns twice as much less, and you twice as much more.",
+    category: "class",
+    rarity: "prismatic",
+    units: ["taxman"],
+  },
+  {
+    id: "midas-core",
+    icon: "🏺",
+    name: "Midas core",
+    description: "A level bought with gold gives Golden golems 4× a level's stats (5× at Mastery), not 2× (3×).",
+    category: "class",
+    rarity: "prismatic",
+    units: ["golem"],
   },
   {
     id: "living-fortress",
@@ -1677,7 +1725,7 @@ export function applyAugments(
   const held = state.econ?.gold ?? 0;
   for (const u of units) {
     if (u.key !== "hoarder") continue;
-    const h = hoardOf(u.merges, held, isMastered(u.merges, levelCap));
+    const h = hoardOf(u.merges, held, isMastered(u.merges, levelCap), hasAugment(state, "dragons-hoard"));
     if (h.atk <= 0) continue;
     u.atk += h.atk;
     u.maxHp += h.hp;

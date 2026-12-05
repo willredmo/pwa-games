@@ -16,7 +16,7 @@ import type { Look } from "./save";
 // different unlocks need nothing synced: only what's taken travels.
 
 /** The last level; XP past it still counts, but there's nothing left to unlock. */
-export const MAX_LEVEL = 54;
+export const MAX_LEVEL = 59;
 
 /** Upgrades everyone has, level 1, signed in or not. */
 export const STARTER: readonly string[] = [
@@ -98,6 +98,12 @@ export const TRACK: Readonly<Record<number, Reward>> = {
   52: up("phoenix"),
   53: up("mirror-image"),
   54: up("apotheosis"),
+  // The Trade units' prismatics (2026-12-05): five more levels past the old top.
+  55: up("trade-route"),
+  56: up("dead-or-alive"),
+  57: up("dragons-hoard"),
+  58: up("iron-ledger"),
+  59: up("midas-core"),
 };
 
 

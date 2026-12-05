@@ -19,6 +19,14 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.21.0",
+    date: "Dec 5, 2026",
+    notes: [
+      "Every Trade unit has a prismatic upgrade: 🐪 Trade route (Merchants pay double), 🤠 Dead or alive (Bounty hunter kills have no cap and pay 1 more), 🐉 Dragon's hoard (Hoarders count every 3 gold), 📒 Iron ledger (the levy is doubled) and 🏺 Midas core (gold levels give Golden golems 4× a level's stats).",
+      "⭐ Progression: the track goes to level 59, one new Trade prismatic a level from 55. XP you earned past level 54 counts, so you may unlock some straight away.",
+    ],
+  },
+  {
     version: "1.20.0",
     date: "Dec 5, 2026",
     notes: [

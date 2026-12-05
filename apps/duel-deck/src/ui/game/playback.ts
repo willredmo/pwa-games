@@ -152,7 +152,8 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
     bountyKills.set(killer, k);
     const m = at.unit.merges;
     const mastered = isMastered(m, levelCapOf(b));
-    const g = bountyGold(m, k, mastered) - bountyGold(m, k - 1, mastered);
+    const boost = stage.augmentsOf(at.cell.side).active.includes("dead-or-alive");
+    const g = bountyGold(m, k, mastered, boost) - bountyGold(m, k - 1, mastered, boost);
     if (g <= 0) return;
     later(260, () => {
       stage.fxAt(b, at.cell, "stat-gain", { text: `+${g}🪙` });

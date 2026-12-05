@@ -1293,6 +1293,20 @@ ones are noisy). Judge the low ones in real play. **Also seen:** under gold
 everywhere Apotheosis (81%), Golden age (76%) and Legion (74%) read far above
 the rest (they were ~71/60/56): worth a balance pass.
 
+### Trade prismatics, track to 59 (2026-12-05, feedback e6kgonpo / mcp0s50t)
+One prismatic per Trade unit, each a `boost` flag on its economy.ts helper:
+🐪 **Trade route** (`merchantGold` ×2), 🤠 **Dead or alive** (`bountyGold`: no
+kill cap, +1 a kill; the playback's coin pops read it via
+`stage.augmentsOf`), 🐉 **Dragon's hoard** (`hoardOf`: per 3 gold, 2
+mastered, cap +4), 📒 **Iron ledger** (`levyOf` ×2), 🏺 **Midas core**
+(`golemGoldMultiplier` +2: 4×, 5× mastered). Read in `settleTrade`,
+`applyAugments` and `levelUp` from the owning side's state; `pnpm upgrades`
+checks each. Not starters, unlike the other unit prismatics: the user asked
+to update progression, so they're **track levels 55-59** (`MAX_LEVEL` 59; the
+rules' `claimed` cap raised to 59 to match, top XP now 33,495). Sim (6000
+random): fielded holders 35-44%, but the CPU doesn't plan gold, so judge in
+real play.
+
 ### Round stats tabs (2026-12-03)
 `RoundStatsPanel` has tabs: Fight (as before), Gold (`earnRound` now returns
 an `Earned` breakdown, kept as `lastEarned` in Game: every round, income
@@ -1569,12 +1583,13 @@ field, and `pnpm telemetry`/`pnpm feedback` grouping by account.
 ### Progression (game/progression.ts, online/progress.ts, ui/Progress.tsx)
 A battle-pass-style track, added 2026-10-24 at the user's request: playing
 earns XP, levels unlock upgrades, units and battle styles.
-- **The track** (`TRACK`): one reward a level up to `MAX_LEVEL` 54: the 51
+- **The track** (`TRACK`): one reward a level up to `MAX_LEVEL` 59: the 56
   upgrades that aren't `STARTER`, in their old order, prismatics mostly late
   (Apotheosis last), plus the Kawaii (27) and Bloody (43) styles. Open from
   level 1: every unit, the `STARTER` upgrades (36: 16 silver, 12 gold, 8
   prismatic) and the Normal style. Level n to n+1 costs `xpToNext` = 150 +
-  15(n−1), so the top is 28,620 XP.
+  15(n−1), so the top is 33,495 XP (28,620 at 54, before the Trade
+  prismatics took levels 55-59 on 2026-12-05).
   **History:** 30 levels of one or two upgrades (2026-10-24); 64 levels that
   also unlocked units, weakest first by telemetry with Sentinel last (with a
   `NEEDS` table holding unit upgrades back, 2026-11-01); then, at the user's
