@@ -1,7 +1,7 @@
 import type { Board, RoundResult, Side, Unit } from "../engine/types";
 import { countBerserkerDeaths, getAugment, hasAugment, type AugmentState } from "./augments";
 import { startHpOf } from "./match";
-import { ECON, GUILD_GOLD, bountyGold, levyOf, merchantGold } from "./economy";
+import { ECON, GUILD_GOLD, LEVY_CAP, TRADE_GOLD_CAP, bountyGold, levyOf, merchantGold } from "./economy";
 import { capacityOf, levelCapOf, sideUnits } from "../engine/board";
 import { isMastered, synergyOf } from "../engine/units";
 
@@ -183,6 +183,7 @@ export function settleTrade(result: RoundResult, committed: Board, player: Augme
     if (!state[side].econ) continue;
     const row = sideUnits(committed, side);
     const boost = (id: string) => hasAugment(state[side], id);
+    let best: { u: Unit; g: number } | null = null;
     for (const u of row) {
       const mastered = isMastered(u.merges, cap);
       const line = (kind: TradeLine["kind"], gold: number, kills?: number) => {
@@ -199,10 +200,15 @@ export function settleTrade(result: RoundResult, committed: Board, player: Augme
         gain[side] += g;
         line("bounty", g, kills);
       } else if (u.key === "taxman" && standing.has(u.id)) {
-        const g = levyOf(u.merges, mastered, boost("iron-ledger"));
-        levy[side] += g;
-        line("levy", g);
+        // Levies don't stack: only the side's best Tax collector, up to LEVY_CAP.
+        const g = Math.min(LEVY_CAP, levyOf(u.merges, mastered));
+        if (!best || g > best.g) best = { u, g };
       }
+    }
+    if (best) {
+      levy[side] = best.g;
+      const earn = best.g * (boost("iron-ledger") ? 2 : 1);
+      lines.push({ side, unit: best.u.id, key: best.u.key, merges: best.u.merges, kind: "levy", gold: earn });
     }
     if (synergyOf(row, capacityOf(committed, side)) === "trade") {
       guild[side] = true;
@@ -214,7 +220,8 @@ export function settleTrade(result: RoundResult, committed: Board, player: Augme
     const e = state[side].econ;
     if (!e) continue;
     const other: Side = side === "player" ? "enemy" : "player";
-    e.trade = gain[side] + levy[side];
+    const earn = levy[side] * (hasAugment(state[side], "iron-ledger") ? 2 : 1);
+    e.trade = Math.min(TRADE_GOLD_CAP, gain[side] + earn);
     e.taxed = state[other].econ ? levy[other] : 0;
     e.guild = guild[side];
   }

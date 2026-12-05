@@ -3,7 +3,7 @@ import { LookSelect } from "./LookSelect";
 import { GraphicsSelect } from "./GraphicsSelect";
 import type { Graphics } from "../game/graphics";
 import type { Look } from "../game/save";
-import { DIFFICULTIES, LEVEL_CAP_OPTIONS, START_HP_MAX, START_HP_MIN, START_HP_OPTIONS, clampStartHp, type Difficulty, type MatchRules } from "../game/match";
+import { DIFFICULTIES, LEVEL_CAP_OPTIONS, UNLOCK_OPTIONS, START_HP_MAX, START_HP_MIN, START_HP_OPTIONS, clampStartHp, type Difficulty, type MatchRules } from "../game/match";
 import type { SavedMatch } from "../game/save";
 import { DIFFICULTY_INFO } from "./Overlays";
 import { TitleDuel } from "./TitleDuel";
@@ -389,6 +389,20 @@ function MatchSettings({ rules, onRules }: { rules: MatchRules; onRules: (r: Par
       </div>
       <small className="match-settings__note">
         Merging stops at the cap, where a unit's ability gets its Mastery form; level-up upgrades can still push it past. Higher caps make Knights stronger.
+      </small>
+      <span className="match-settings__label">Unlocks</span>
+      <div className="title__hp" role="radiogroup" aria-label="Unlocks">
+        {UNLOCK_OPTIONS.map((o) => {
+          const on = (rules.unlocks ?? "mine") === o.id;
+          return (
+            <button key={o.id} role="radio" aria-checked={on} className={`hp-option${on ? " hp-option--on" : ""}`} onClick={() => onRules({ unlocks: o.id })}>
+              {o.icon} {o.label}
+            </button>
+          );
+        })}
+      </div>
+      <small className="match-settings__note">
+        {UNLOCK_OPTIONS.find((o) => o.id === (rules.unlocks ?? "mine"))!.hint}. CPU matches only: online, each player gets their own unlocks.
       </small>
       <div className="match-settings__toggles">
         {TOGGLES.map((t) => (

@@ -133,7 +133,21 @@ export interface MatchRules {
   levelCap: number;
   /** Gold instead of two free picks (game/economy.ts). CPU matches and hosted duels. */
   economy?: boolean;
+  /**
+   * Progression locks in a CPU match (2026-12-05, the user's call): "mine"
+   * (absent) deals you only what you've unlocked and the CPU everything;
+   * "even" holds the CPU to your unlocks too; "all" opens everything to both.
+   * Never sent online: a duel always deals each player their own unlocks.
+   */
+  unlocks?: Unlocks;
 }
+
+export type Unlocks = "mine" | "even" | "all";
+export const UNLOCK_OPTIONS: { id: Unlocks; icon: string; label: string; hint: string }[] = [
+  { id: "mine", icon: "🔒", label: "Yours", hint: "You get what you've unlocked; the CPU gets everything" },
+  { id: "even", icon: "⚖️", label: "Even", hint: "You and the CPU both get only what you've unlocked" },
+  { id: "all", icon: "🔓", label: "All", hint: "Every upgrade open to both sides" },
+];
 
 export const DEFAULT_RULES: MatchRules = { startHp: START_HP, easy: false, synergies: true, upgrades: true, levelCap: MAX_LEVEL };
 
@@ -150,9 +164,11 @@ export function newBoard(rules: Partial<MatchRules> = {}): Board {
   const board = createBoard(LANES, DEPTH, r.startHp);
   if (r.levelCap && r.levelCap !== MAX_LEVEL) board.levelCap = r.levelCap;
   // Only the switches that differ from the defaults are stored.
-  if (r.easy || !r.synergies || !r.upgrades || r.economy) {
+  const unlocks = r.unlocks === "even" || r.unlocks === "all" ? r.unlocks : null;
+  if (r.easy || !r.synergies || !r.upgrades || r.economy || unlocks) {
     board.rules = {
       ...(r.easy ? { easy: true } : {}),
+      ...(unlocks ? { unlocks } : {}),
       ...(r.economy ? { economy: true } : {}),
       ...(!r.synergies ? { synergies: false } : {}),
       ...(!r.upgrades ? { upgrades: false } : {}),
@@ -172,6 +188,7 @@ export function rulesOf(board: Board): MatchRules {
     upgrades: board.rules?.upgrades !== false,
     levelCap: levelCapOf(board),
     economy: board.rules?.economy === true,
+    unlocks: board.rules?.unlocks ?? "mine",
   };
 }
 
@@ -183,6 +200,7 @@ export function rulesSummary(r: MatchRules): string[] {
     ...(!r.synergies ? ["No class bonuses"] : []),
     ...(!r.upgrades ? ["No upgrades"] : []),
     ...(r.levelCap && r.levelCap !== MAX_LEVEL ? [`Level cap ${r.levelCap}`] : []),
+    ...(r.unlocks === "even" ? ["⚖️ Even unlocks"] : r.unlocks === "all" ? ["🔓 All unlocked"] : []),
   ];
 }
 
@@ -332,6 +350,8 @@ export interface AiOptions {
   trace?: AiTrace;
   /** Cards to take, in place of `PICK_COUNT` (Easy and Normal). */
   picks?: number;
+  /** Upgrades this side may be dealt (absent = every one): the Unlocks setting. */
+  allowed?: ReadonlySet<string>;
   /** Gold economy: false skips the late-game buys (upgrade, ban, train, heal), for the sim's comparisons. */
   sinks?: boolean;
 }
@@ -992,7 +1012,7 @@ export function aiEconomyCommit(
 function aiSpendRest(board: Board, side: Side, state: AugmentState, round: number, opts: AiOptions, keep: number, upgradeRarity?: Rarity): void {
   const e = econOf(state);
   if (upgradeRarity && board.rules?.upgrades !== false && canBuyUpgrade(e, round, upgradeRarity) && e.gold - upgradeCost(upgradeRarity) >= keep) {
-    const took = aiTakeAugment(board, side, state, upgradeRarity, opts.difficulty, opts.oppAug, opts.trace);
+    const took = aiTakeAugment(board, side, state, upgradeRarity, opts.difficulty, opts.oppAug, opts.trace, opts.allowed);
     if (took) {
       e.gold -= upgradeCost(upgradeRarity);
       e.upgradeAt = round;
@@ -1007,8 +1027,10 @@ function aiSpendRest(board: Board, side: Side, state: AugmentState, round: numbe
       .filter((u) => UNITS[u.key]?.archetype !== "support" && (maxed || u.merges >= cap))
       .sort((a, b) => Math.max(1, b.baseAtk) * b.baseMaxHp - Math.max(1, a.baseAtk) * a.baseMaxHp);
     const u = fighters[0];
-    if (!u || e.gold - levelCost(u.merges) < keep) return;
-    e.gold -= levelCost(u.merges);
+    if (!u) return;
+    const lc = levelCost(u.merges, levelCapOf(board));
+    if (e.gold - lc < keep) return;
+    e.gold -= lc;
     levelUp(u, 1, { state, board, side, id: "gold" });
   }
 }
@@ -1193,10 +1215,11 @@ export function aiTakeAugment(
   difficulty: Difficulty = "normal",
   oppAug?: AugmentState,
   trace?: AiTrace,
+  allowed?: ReadonlySet<string>,
 ): string | null {
   const units = sideUnits(board, side);
   const startHp = startHpOf(board);
-  const ctx = { board, side };
+  const ctx = { board, side, allowed };
   const offer = offerAugments(state, augmentOfferCount(state), rarity, ctx);
   if (difficulty !== "easy") {
     const bar = AI_REROLL_BELOW + RARITY_BONUS[rarity] + (difficulty === "hard" ? 4 : 0);

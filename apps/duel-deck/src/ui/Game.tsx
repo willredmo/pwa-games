@@ -281,6 +281,10 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   );
   /** The match's settings, fixed for its whole length (they ride on the board). */
   const rules = rulesOf(board);
+  /** What you may be dealt: your unlocks, unless the match opens everything (the Unlocks setting). */
+  const playerAllowed = () => (rules.unlocks === "all" && !online ? undefined : unlockedUpgrades());
+  /** What the CPU may be dealt: everything, or your unlocks in an Even match. */
+  const cpuAllowed = () => (rules.unlocks === "even" ? unlockedUpgrades() : undefined);
   const [round, setRound] = useState(saved?.round ?? 1);
   const [offer, setOffer] = useState<string[]>(
     () =>
@@ -430,7 +434,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     challenge
       ? challenge.ch.upgrades.map(getAugment).filter((a): a is AugmentDef => !!a)
       : saved?.augmentPending
-      ? offerAugments(saved.player, augmentOfferCount(saved.player), rarityFor(saved.round), { board: saved.board, side: PLAYER, allowed: unlockedUpgrades() })
+      ? offerAugments(saved.player, augmentOfferCount(saved.player), rarityFor(saved.round), { board: saved.board, side: PLAYER, allowed: playerAllowed() })
       : [],
   );
   /** The last round's one-line summary, in full and in a phone-width form. */
@@ -833,7 +837,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       // Upgrade rounds open with the upgrade, so it can shape this round's picks.
       // The pool is never refilled, so an exhausted one just skips the choice.
       const augs = rules.upgrades && isAugmentRound(roundNum)
-        ? offerAugments(playerAug.current, augmentOfferCount(playerAug.current), rarityFor(roundNum), { board: next, side: PLAYER, allowed: unlockedUpgrades() })
+        ? offerAugments(playerAug.current, augmentOfferCount(playerAug.current), rarityFor(roundNum), { board: next, side: PLAYER, allowed: playerAllowed() })
         : [];
       save({
         board: next,
@@ -1010,6 +1014,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         oppAug: playerAug.current,
         scout: scoutRef.current ?? current,
         trace: aiTrace.current,
+        allowed: cpuAllowed(),
       };
       const gold = committed.rules?.economy === true;
       const aiPicked = gold
@@ -1575,9 +1580,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const levelPlaced = (g: UnitGrab) => {
     const e = econOf(playerAug.current);
     const unit = sideUnits(board, PLAYER).find((u) => u.id === g.unitId);
-    if (phase !== "pick" || !unit || e.gold < levelCost(unit.merges)) return;
+    if (phase !== "pick" || !unit || e.gold < levelCost(unit.merges, rules.levelCap)) return;
     pushUndo();
-    e.gold -= levelCost(unit.merges);
+    e.gold -= levelCost(unit.merges, rules.levelCap);
     const next = cloneBoard(board);
     const target = sideUnits(next, PLAYER).find((u) => u.id === unit.id)!;
     levelUp(target, 1, { state: playerAug.current, board: next, side: PLAYER, id: "gold" });
@@ -1634,7 +1639,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const buyUpgrade = () => {
     const e = econOf(playerAug.current);
     if (phase !== "pick" || !rules.upgrades || !canBuyUpgrade(e, round, rarityFor(round))) return;
-    const augs = offerAugments(playerAug.current, augmentOfferCount(playerAug.current), rarityFor(round), { board, side: PLAYER, allowed: unlockedUpgrades() });
+    const augs = offerAugments(playerAug.current, augmentOfferCount(playerAug.current), rarityFor(round), { board, side: PLAYER, allowed: playerAllowed() });
     if (augs.length === 0) return;
     boughtUpgrade.current = true;
     setAugOffers(augs);
@@ -1657,7 +1662,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const rerollAugmentCard = (i: number) => {
     const card = augOffers[i];
     if (phase !== "augment" || !card || (augRerolls[i] ?? 0) <= 0) return;
-    const next = rerollAugment(playerAug.current, card, augSeen.current, { board, side: PLAYER, allowed: unlockedUpgrades() });
+    const next = rerollAugment(playerAug.current, card, augSeen.current, { board, side: PLAYER, allowed: playerAllowed() });
     if (!next) return;
     augSeen.current.push(next.id);
     setAugOffers((o) => o.map((a, j) => (j === i ? next : a)));
@@ -1727,7 +1732,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     // commit, so there's nothing to do here but take ours.
     const enemyHad = enemyAug.current.active.length;
     // A bought upgrade is this side's alone: the CPU buys its own with gold.
-    if (!online && !bought) aiTakeAugment(next, ENEMY, enemyAug.current, rarityFor(round), difficultyRef.current, playerHad, aiTrace.current);
+    if (!online && !bought) aiTakeAugment(next, ENEMY, enemyAug.current, rarityFor(round), difficultyRef.current, playerHad, aiTrace.current, cpuAllowed());
     matchLog.augment(round, {
       o: augOffers.map((a) => a.id),
       t: id,
@@ -2447,8 +2452,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           </span>
           <span className="econ-bar__shop">
             {sellable ? (
-              <button className="econ-btn" disabled={purse.gold < levelCost(sellable.merges)} onClick={() => levelPlaced(sellable.grab)} title="One more level for this unit">
-                ⬆ Level {levelOf(sellable.merges)}→{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges)}</b>
+              <button className="econ-btn" disabled={purse.gold < levelCost(sellable.merges, rules.levelCap)} onClick={() => levelPlaced(sellable.grab)} title="One more level for this unit">
+                ⬆ Level {levelOf(sellable.merges)}→{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges, rules.levelCap)}</b>
               </button>
             ) : (
               <>
@@ -2490,8 +2495,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           )}
           {sellable ? (
             <>
-              <button className="econ-btn econ-bar__unit" disabled={purse.gold < levelCost(sellable.merges)} onClick={() => levelPlaced(sellable.grab)} title={`Level ${levelOf(sellable.merges)} → ${levelOf(sellable.merges) + 1}, past the level cap too. Merging a card is cheaper below the cap.`}>
-                ⬆Lv{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges)}🪙</b>
+              <button className="econ-btn econ-bar__unit" disabled={purse.gold < levelCost(sellable.merges, rules.levelCap)} onClick={() => levelPlaced(sellable.grab)} title={`Level ${levelOf(sellable.merges)} → ${levelOf(sellable.merges) + 1}, past the level cap too. Merging a card is cheaper below the cap.`}>
+                ⬆Lv{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges, rules.levelCap)}🪙</b>
               </button>
               {sellable.canSell && (
                 <button className="econ-btn econ-btn--sell econ-bar__unit" onClick={() => sellUnit(sellable.grab)} title="Sell this unit">

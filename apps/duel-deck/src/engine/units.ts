@@ -204,7 +204,7 @@ export const UNITS: Record<string, UnitStats> = {
     archetype: "trade",
     role: "Trade: earns gold every round",
     ability: { name: "Trade", trigger: "Round end", text: "Earns +1 gold next round while it's on your row, and +1 more if it's still standing when the round ends.", scaling: "+1 gold every 4 levels" },
-    mastery: "Earns twice as much.",
+    mastery: "Earns 2 more.",
   },
   hoarder: {
     name: "Hoarder",
@@ -236,8 +236,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["taxman", "trade"],
     archetype: "trade",
     role: "Trade: takes gold from the enemy",
-    ability: { name: "Levy", trigger: "Round end", text: "If it's still standing when the round ends, the enemy earns 1 less gold next round and you earn 1 more.", scaling: "+1 every 4 levels" },
-    mastery: "Levies 3 more.",
+    ability: { name: "Levy", trigger: "Round end", text: "If it's still standing when the round ends, the enemy earns 1 less gold next round and you earn 1 more. Levies don't add up: only your best Tax collector counts, at most 3.", scaling: "+1 every 4 levels" },
+    mastery: "Levies 1 more.",
   },
   golem: {
     name: "Golden golem",

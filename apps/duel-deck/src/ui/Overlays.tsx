@@ -1379,7 +1379,7 @@ function GoldInfo({ purse, startHp, upgradeBought }: { purse: Econ; startHp: num
           {slot !== null ? row(`Slot ${purse.slots + 1}`, `${slot}🪙`, `you have ${purse.slots} of ${ECON.maxSlots}; each costs more`) : row("Slots", "all 8", undefined)}
           {row("+1 income", `${incomeCost(purse)}🪙`, "each costs more, no limit")}
           {purse.tier === 1 && row("Level-2 cards", `${ECON.tier2}🪙`, `once; then cards cost ${ECON.unit + ECON.tierExtra}🪙`)}
-          {row("Level up a unit", `${levelCost(0)}🪙+`, `${ECON.levelBase} + its level; past the cap too`)}
+          {row("Level up a unit", `${levelCost(0)}🪙+`, `${ECON.levelBase} + its level; past the cap too, +${ECON.levelOverCap} more per level over it`)}
           {row("Extra upgrade", `${ECON.upgrade.silver}/${ECON.upgrade.gold}/${ECON.upgrade.prismatic}🪙`, upgradeBought ? "bought this round" : "silver / gold / prismatic round; once a round")}
           {(purse.bans?.length ?? 0) < ECON.maxBans
             ? row("Ban a unit type", `${banCost(purse)}🪙`, `${purse.bans?.length ?? 0} of ${ECON.maxBans} used; each costs ${ECON.banStep} more`)

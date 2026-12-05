@@ -42,6 +42,12 @@ export const ECON = {
    */
   levelBase: 3,
   /**
+   * Past the level cap each gold level costs this much more per level over
+   * it (2026-12-05 balance review: unlimited levels turned Merchant gold into
+   * Lv31-50 carries).
+   */
+  levelOverCap: 2,
+  /**
    * An extra upgrade choice, once a round, priced by the round's rarity
    * (feedback 2ihi2nfc, 2026-12-05: was a flat 12). See `upgradeCost`.
    */
@@ -106,11 +112,19 @@ export const earnings = (e: Econ) =>
 /** The Trade Guild (5 Trade units on the row): this much gold a round, and interest up to one more. */
 export const GUILD_GOLD = 2;
 const lv = (merges: number) => merges + 1;
-/** A Merchant's gold: on the row, and as much again if it was standing at the end (twice at Mastery, twice again with Trade route). */
-export const merchantGold = (merges: number, standing: boolean, mastered: boolean, boost = false) => {
-  const a = 1 + Math.floor((lv(merges) - 1) / 4);
-  return (standing ? 2 * a : a) * (mastered ? 2 : 1) * (boost ? 2 : 1);
-};
+/**
+ * Most Trade gold (units and the Guild together) a side earns in a round, and
+ * the most one side's levy takes (2026-12-05 balance review: stacked levies
+ * zeroed Hard's income and multiplied Merchant gold ran past 100 a round).
+ */
+export const TRADE_GOLD_CAP = 10;
+export const LEVY_CAP = 3;
+/**
+ * A Merchant's gold: 1 on the row (+1 every 4 levels), +1 if it was standing
+ * at the end, +2 at Mastery, +2 with Trade route. Added, not multiplied.
+ */
+export const merchantGold = (merges: number, standing: boolean, mastered: boolean, boost = false) =>
+  1 + Math.floor((lv(merges) - 1) / 4) + (standing ? 1 : 0) + (mastered ? 2 : 0) + (boost ? 2 : 0);
 /**
  * A Hoarder's bonus from gold held: +1 attack (and +2 health) per 5 gold (4
  * mastered), up to 4 + a level every 2. Dragon's hoard: per 3 gold (2
@@ -124,9 +138,12 @@ export const hoardOf = (merges: number, gold: number, mastered: boolean, boost =
 /** A Bounty hunter's gold for its kills: 1 a kill (2 mastered), up to 3 kills a round + 1 every 3 levels. Dead or alive: no cap, and 1 more a kill. */
 export const bountyGold = (merges: number, kills: number, mastered: boolean, boost = false) =>
   (boost ? kills : Math.min(kills, 3 + Math.floor(merges / 3))) * ((mastered ? 2 : 1) + (boost ? 1 : 0));
-/** A standing Tax collector's levy: 1, +1 every 4 levels, +3 at Mastery; doubled with Iron ledger. */
-export const levyOf = (merges: number, mastered: boolean, boost = false) =>
-  (1 + Math.floor((lv(merges) - 1) / 4) + (mastered ? 3 : 0)) * (boost ? 2 : 1);
+/**
+ * A standing Tax collector's levy: 1, +1 every 4 levels, +1 at Mastery. Only a
+ * side's best one levies, at most `LEVY_CAP` (settleTrade); Iron ledger
+ * doubles what the levier earns from it, not what the enemy loses.
+ */
+export const levyOf = (merges: number, mastered: boolean) => 1 + Math.floor((lv(merges) - 1) / 4) + (mastered ? 1 : 0);
 /** How many times a level's stats a gold level gives a Golden golem (2, 3 mastered; 2 more with Midas core). */
 export const golemGoldMultiplier = (mastered: boolean, boost = false) => (mastered ? 3 : 2) + (boost ? 2 : 0);
 
@@ -211,6 +228,8 @@ export const slotCost = (e: Econ): number | null =>
   e.slots >= ECON.maxSlots ? null : ECON.slot + (e.slots - ECON.startSlots) * ECON.slotStep;
 
 /** Gold to level up a unit with this many merges by one. */
-export const levelCost = (merges: number) => ECON.levelBase + levelOf(merges);
+/** A gold level-up: `levelBase` + the unit's level, and `levelOverCap` more per level at or past `levelCap`. */
+export const levelCost = (merges: number, levelCap = Infinity) =>
+  ECON.levelBase + levelOf(merges) + ECON.levelOverCap * Math.max(0, levelOf(merges) - levelCap + 1);
 
 export const sellValue = (merges: number) => ECON.sell + Math.floor(levelOf(merges) / 2);

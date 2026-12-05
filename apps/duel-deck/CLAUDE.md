@@ -1173,7 +1173,8 @@ veins):
   fell) +1 gold, up to 3 a round + 1 every 3 levels; 2 a kill mastered.
 - **Tax collector** 2/7: standing at round end, the enemy earns `levyOf`
   less next round and you earn that much more (1, +1 every 4 levels, +3
-  mastered). A cut to the next income, never gold taken from the purse, so
+  mastered; since 2026-12-05 +1 mastered, best one only, cap 3: see Trade
+  balance fixes). A cut to the next income, never gold taken from the purse, so
   the order sides are settled in can't matter.
 - **Golden golem** 3/8: a gold level-up gives 2× a level's stats (3×
   mastered), in `levelUp` when `ctx.id === "gold"`.
@@ -1292,6 +1293,36 @@ hymn 42, Blitz 41, Miracle 39, Order of the realm 32 (n 111-1437; the small
 ones are noisy). Judge the low ones in real play. **Also seen:** under gold
 everywhere Apotheosis (81%), Golden age (76%) and Legion (74%) read far above
 the rest (they were ~71/60/56): worth a balance pass.
+
+### Trade balance fixes (2026-12-05, from the telemetry balance review; `PROTOCOL` 29)
+Real players beat Hard 18 of 19 with Trade rows: stacked mastered levies zeroed
+Hard's income from round 10, and multiplied Merchant gold bought unlimited
+gold levels (Lv31-50 carries). The user picked the review's fixes 1-4:
+- **Levy:** only a side's best standing Tax collector levies, at most
+  `LEVY_CAP` 3 (settleTrade's `best`); `levyOf` mastery +1 (was +3). Iron
+  ledger now doubles what the levier earns, not what the enemy loses.
+- **Merchant** adds: 1 + 1/4 levels, +1 standing, +2 mastered, +2 Trade route
+  (was ×2 standing, ×2 mastered, ×2 Trade route).
+- **`TRADE_GOLD_CAP` 10** on `econ.trade` (units + Guild + levy earned). The
+  Gold tab falls back to one line when its unit lines exceed the paid total.
+- **Past-cap levels:** `levelCost(merges, levelCap)` adds `levelOverCap` 2 per
+  level at or over the cap (Lv10→11 at cap 10: 15; Lv20→21: 45). Game and
+  aiSpendRest pass the match cap; challenges still use the plain cost.
+Not done (the review's 5-7): Golem multiplier, upgrade nerfs, Hoarder buff,
+and Hard targeting Tax collectors / spending more on economy. The sim's
+player never builds Trade, so it can't show the effect: judge on a phone.
+
+### Unlocks match setting (2026-12-05, the user's call)
+`MatchRules.unlocks` ("mine" | "even" | "all", `UNLOCK_OPTIONS` in match.ts;
+`Settings.unlocks`, the match sheet's "Unlocks" picker): Yours (absent, the
+old behaviour: you're dealt your unlocks, the CPU everything), Even (the CPU
+is held to your unlocks too: `AiOptions.allowed` and `aiTakeAugment`'s
+`allowed`), All (no gate for you). Game's `playerAllowed()`/`cpuAllowed()`.
+Stored on `board.rules.unlocks` only when not "mine", so it rides in the
+save; `rulesSummary` labels it. CPU matches only: `hostRoom` strips it (the
+room rules allow no other keys) and online `playerAllowed` always gates. XP
+is awarded the same in every mode. `pnpm upgrades` checks the board round
+trip and that an Even CPU never takes a locked upgrade.
 
 ### Trade prismatics, track to 59 (2026-12-05, feedback e6kgonpo / mcp0s50t)
 One prismatic per Trade unit, each a `boost` flag on its economy.ts helper:

@@ -19,6 +19,19 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.22.0",
+    date: "Dec 5, 2026",
+    notes: [
+      "New match setting, Unlocks: 🔒 Yours (as before: you get what you've unlocked, the CPU gets everything), ⚖️ Even (the CPU only gets what you've unlocked too) or 🔓 All (every upgrade open to both). CPU matches only; online, each player gets their own unlocks.",
+      "Trade balance: only your best Tax collector levies, at most 3 a round (they used to add up and could leave the enemy with no income). Mastery levies 1 more, not 3.",
+      "Merchants add instead of multiply: 1 (+1 every 4 levels), +1 if standing, +2 at Mastery. 🐪 Trade route gives +2 each.",
+      "Trade units and the Trade Guild earn at most 10🪙 a round together.",
+      "📒 Iron ledger: you earn twice the levy, but the enemy still loses it only once.",
+      "Gold levels at or past the level cap cost 2🪙 more for each level over it.",
+      "Online duels need both players on this version.",
+    ],
+  },
+  {
     version: "1.21.0",
     date: "Dec 5, 2026",
     notes: [

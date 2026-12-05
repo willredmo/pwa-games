@@ -97,6 +97,8 @@ export interface Settings {
   economy: boolean;
   /** Level cap (LEVEL_CAP_OPTIONS in match.ts). */
   levelCap: number;
+  /** Progression locks in a CPU match (MatchRules.unlocks). */
+  unlocks: "mine" | "even" | "all";
   /** How battles look (cosmetic, local): see `Look`. */
   look: Look;
   /** Graphics quality for this device (game/graphics.ts). */
@@ -122,6 +124,7 @@ const DEFAULTS: Settings = {
   upgrades: true,
   economy: false,
   levelCap: 10,
+  unlocks: "mine",
   look: "normal",
   graphics: "high",
 };
@@ -168,6 +171,7 @@ export function loadSettings(): Settings {
     upgrades: saved.upgrades ?? DEFAULTS.upgrades,
     economy: saved.economy ?? DEFAULTS.economy,
     levelCap: LEVEL_CAPS.includes(saved.levelCap as number) ? (saved.levelCap as number) : DEFAULTS.levelCap,
+    unlocks: saved.unlocks === "even" || saved.unlocks === "all" ? saved.unlocks : DEFAULTS.unlocks,
     // Kawaii and Blood used to be switches of their own.
     look: LOOKS.includes(saved.look as Look) ? saved.look! : saved.kawaii ? "kawaii" : saved.blood ? "bloody" : DEFAULTS.look,
     graphics: GRAPHICS.includes(saved.graphics as Graphics) ? saved.graphics! : DEFAULTS.graphics,

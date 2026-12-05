@@ -43,7 +43,8 @@ efreshForRound compute (unit
  * different one is refused, and the lobby asks the outdated side to update.
  * Rooms from before it existed have none, which reads as 1.
  */
-export const PROTOCOL = 28;
+// 29 (2026-12-05): Trade gold caps, non-stacking levy, additive Merchants, Trade prismatics.
+export const PROTOCOL = 29;
 
 export type Player = "p1" | "p2";
 export const otherPlayer = (p: Player): Player => (p === "p1" ? "p2" : "p1");
@@ -189,8 +190,10 @@ export function unpackCommit(
 
 export async function hostRoom(rules: MatchRules = DEFAULT_RULES): Promise<Session> {
   const me = clientId();
-  const code = await createRoom(GAME, { host: me, startedAt: Date.now(), proto: PROTOCOL, rules });
-  return { code, me: "p1", rules };
+  // Unlocks is a CPU-match setting: a duel deals each player their own.
+  const { unlocks: _cpuOnly, ...duel } = rules;
+  const code = await createRoom(GAME, { host: me, startedAt: Date.now(), proto: PROTOCOL, rules: duel });
+  return { code, me: "p1", rules: duel };
 }
 
 /** update-me: the room runs newer rules than this build; update-them: older. */

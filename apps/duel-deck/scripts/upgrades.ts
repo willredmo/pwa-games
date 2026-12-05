@@ -37,13 +37,15 @@ import {
   chargeNewUpgrades,
   knightAt,
   newBoard,
+  aiTakeAugment,
+  rulesOf,
   refreshForRound,
   unitRerollsFor,
   type MatchRules,
   rollOffer,
 } from "../src/game/match";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
-import { ECON, earnRound, earnings, econOf, incomeCost, interestOf, levelCost, slotCost } from "../src/game/economy";
+import { ECON, earnRound, earnings, econOf, incomeCost, interestOf, levelCost, slotCost, LEVY_CAP, TRADE_GOLD_CAP, merchantGold } from "../src/game/economy";
 import { MAX_LEVEL as PROGRESSION_MAX, MAX_MATCH_XP, STARTER, TRACK, levelOf, matchXp, unlockedAt, xpToNext } from "../src/game/progression";
 
 // --- Harness ---------------------------------------------------------------
@@ -958,6 +960,18 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
       for (const a of [...o, ...(re ? [re] : [])]) if (!allowed.has(a.id)) leaked = a.id;
     }
   check("progression", "a starter-only player is never dealt a locked upgrade", !leaked, leaked);
+  // Unlocks setting (2026-12-05): kept on the board, and an Even CPU takes only what it's allowed.
+  check("unlocks", "Even and All ride on the board; Yours is the default", rulesOf(newBoard({ unlocks: "even" })).unlocks === "even" && rulesOf(newBoard({ unlocks: "all" })).unlocks === "all" && rulesOf(newBoard()).unlocks === "mine" && !newBoard({ unlocks: "mine" }).rules?.unlocks);
+  let cpuLeak = "";
+  for (let i = 0; i < 200 && !cpuLeak; i++) {
+    const cb = newBoard();
+    insertUnit(cb, ENEMY, 0, 0, mk("guard", ENEMY));
+    for (const r of ["silver", "gold", "prismatic"] as const) {
+      const took = aiTakeAugment(cb, ENEMY, createAugmentState(), r, "normal", undefined, undefined, allowed);
+      if (took && !allowed.has(took)) cpuLeak = took;
+    }
+  }
+  check("unlocks", "an Even CPU only takes your unlocks", !cpuLeak, cpuLeak);
   check("progression", "the top level unlocks every offered upgrade", unlockedAt(PROGRESSION_MAX).size === offered.size);
   const xpStep = /newData\.val\(\) <= data\.val\(\) \+ (\d+)/.exec(readFileSync("../../database.rules.json", "utf8"));
   check("progression", "the database rules' XP step is the per-match cap", Number(xpStep?.[1]) === MAX_MATCH_XP, xpStep?.[1]);
@@ -1123,7 +1137,15 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   const doa = tradeWith([{ key: "bounty", atk: 30, hp: 99 }], ["guard", "guard", "guard", "guard", "guard"], ["dead-or-alive"]);
   check("dead-or-alive", "five kills pay 2 each, no cap", doa.p.trade === 10, doa.p.trade);
   const il = tradeWith([{ key: "guard", hp: 99, atk: 20 }, "taxman"], ["guard"], ["iron-ledger"]);
-  check("iron-ledger", "the levy is doubled: +2 for you, −2 for them", il.p.trade === 2 && il.e.taxed === 2, [il.p.trade, il.e.taxed]);
+  check("iron-ledger", "you earn the levy twice (+2), they still lose it once (−1)", il.p.trade === 2 && il.e.taxed === 1, [il.p.trade, il.e.taxed]);
+  // Balance review fixes (2026-12-05).
+  const two = trade([{ key: "guard", hp: 99, atk: 20 }, "taxman", "taxman"], ["guard"]);
+  check("taxman", "two Tax collectors don't stack: −1, not −2", two.e.taxed === 1 && two.p.trade === 1, [two.p.trade, two.e.taxed]);
+  const big = trade([{ key: "guard", hp: 99, atk: 20 }, { key: "taxman", merges: 20 }], ["guard"]);
+  check("taxman", "a levy never takes more than LEVY_CAP", big.e.taxed === LEVY_CAP, big.e.taxed);
+  const rich2 = trade([{ key: "guard", hp: 99, atk: 30 }, { key: "merchant", merges: 9 }, { key: "merchant", merges: 9 }, { key: "merchant", merges: 9 }, { key: "merchant", merges: 9 }], ["guard"]);
+  check("merchant", "Merchants add (Lv10 standing: 3+1 = 4 each), and Trade gold stops at TRADE_GOLD_CAP", merchantGold(9, true, false) === 4 && merchantGold(9, true, true) === 6 && rich2.p.trade === TRADE_GOLD_CAP, [merchantGold(9, true, true), rich2.p.trade]);
+  check("economy", "a gold level past the cap costs 2 more per level over it", levelCost(9, 10) === 13 + 2 && levelCost(19, 10) === 23 + 22 && levelCost(8, 10) === 12, [levelCost(9, 10), levelCost(19, 10)]);
   const mc = setup(["golem", "guard"], ["guard"], ["midas-core"]);
   const mcGolem = mc.p[0].baseAtk, mcGuard = mc.p[1].baseAtk;
   levelUp(mc.p[0], 1, { state: mc.pAug, board: mc.board, side: PLAYER, id: "gold" });
