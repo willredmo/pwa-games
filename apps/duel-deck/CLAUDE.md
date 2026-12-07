@@ -20,6 +20,37 @@ the code maps onto it and where the two intentionally differ.
   `localStorage["duel-deck:settings"]` with `sound: false, music: false`,
   then reload (a saved match resumes).
 
+## Game guide (`GAME_GUIDE.md`, `pnpm guide`; the user's request, 2026-12-06)
+[`GAME_GUIDE.md`](GAME_GUIDE.md) explains the game as it stands to someone
+who hasn't played: the match loop, combat, units, classes, gold, upgrades,
+modes, settings and progression, then two generated appendices (every unit,
+every upgrade with its unlock level). Its header names the version it
+describes.
+
+**When to refresh it:** after a release that changes something a player
+would notice (a unit, an upgrade, a price, a mode, a setting, the track), or
+whenever the user asks. Not for pure bug fixes or visuals.
+
+**How:**
+1. `pnpm guide` rewrites the appendices from the code (between the
+   `<!-- guide:units -->` and `<!-- guide:upgrades -->` markers) and prints
+   the unit and upgrade counts. Don't edit inside the markers by hand.
+2. Update the prose sections by hand to match. Check every number against
+   the code, not against older docs: `ECON` and the caps in game/economy.ts
+   (section 6), match.ts constants and `LEVEL_CAP_OPTIONS`/`START_HP_*`
+   (sections 2, 4, 9), `SYNERGIES`/`SYNERGY_MIN` in engine/units.ts
+   (section 5), `RARITY_ODDS` and the counts `pnpm guide` printed (section
+   7), progression.ts `MAX_LEVEL`, `STARTER`, `TRACK`, `xpToNext` and the XP
+   constants (section 10). Use this file's latest sections for what changed.
+3. Set the header to the new version and date.
+4. Commit it with the release (it's under `apps/duel-deck`).
+
+**A whole new guide** (if the game changes so much the structure no longer
+fits): keep the same approach. Plain-language sections for a new player
+first, generated tables last, every number read from the code. Extend
+scripts/guide.ts with markers for any new generated table instead of typing
+lists by hand.
+
 ## Implemented (matches the tracker)
 
 - **Single shared row.** Both sides queue up facing each other across a centre

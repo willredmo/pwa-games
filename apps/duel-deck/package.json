@@ -17,6 +17,7 @@
     "telemetry": "esbuild scripts/telemetry.ts --bundle --platform=node --format=cjs --log-level=error --outfile=node_modules/.cache/telemetry.cjs && node node_modules/.cache/telemetry.cjs",
     "feedback": "esbuild scripts/feedback.ts --bundle --platform=node --format=cjs --log-level=error --outfile=node_modules/.cache/feedback.cjs && node node_modules/.cache/feedback.cjs",
     "feedback:ui": "esbuild scripts/feedback-ui.ts --bundle --platform=node --format=cjs --log-level=error --outfile=node_modules/.cache/feedback-ui.cjs && node node_modules/.cache/feedback-ui.cjs",
+    "guide": "esbuild scripts/guide.ts --bundle --platform=node --format=cjs --log-level=error --outfile=node_modules/.cache/guide.cjs && node node_modules/.cache/guide.cjs",
     "upgrades": "esbuild scripts/upgrades.ts --bundle --platform=node --format=cjs --log-level=error --outfile=node_modules/.cache/upgrades.cjs && node node_modules/.cache/upgrades.cjs",
     "quick": "tsc --noEmit && pnpm -s upgrades | tail -3 && pnpm -s netcheck 120 && pnpm -s sim 1500 --aug=random --brief",
     "balance": "mkdir -p node_modules/.cache && (pnpm -s sim 16000 --aug=random && echo '--- Normal vs Hard (400)' && pnpm -s sim 400 --enemy=hard --brief && echo '--- gold buys vs none (6000)' && pnpm -s sim 6000 --no-sinks=enemy --brief && pnpm -s synergy) > node_modules/.cache/balance.txt 2>&1; echo 'full report: node_modules/.cache/balance.txt' && pnpm -s sim 16000 --aug=random --brief",

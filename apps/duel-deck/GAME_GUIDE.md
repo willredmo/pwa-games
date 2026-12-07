@@ -1,0 +1,363 @@
+# Duel Deck: how the game works
+
+**Snapshot of v1.22.0 (2026-12-06).** A plain-language guide to the game as it
+stands: what a match is, every unit, the gold economy, upgrades, modes and
+progression. Numbers and the tables in the appendices come from the code, so
+they're correct for this version. To refresh this file after the game
+changes, see "Game guide" in [CLAUDE.md](CLAUDE.md).
+
+Live: https://duel-deck-game.web.app (installable as an app).
+
+---
+
+## 1. What it is
+
+A one-on-one auto-battler. Each round you spend gold on units, place them in a
+row, and then the round fights itself: you watch, you don't control the
+battle. Between rounds you build: buy, merge, level up, rearrange, and every
+third round pick an upgrade that lasts the whole match. Play against the CPU
+(Easy, Normal, Hard), against a friend online with a join code, or try the
+daily challenge.
+
+Everything is flat, geometric shapes in your colour (blue) against the
+enemy's (red). Matches run about 18-20 rounds.
+
+## 2. A match at a glance
+
+1. **Both players start with a health pool**, 200 by default.
+2. **Build phase.** You get gold, see 5 unit cards, and buy the ones you
+   want (2🪙 each). A card goes into an empty slot, or onto a unit of the
+   same type to **merge** (it levels up). Reroll the cards for 1🪙 (the first
+   reroll each round is free). Rearrange your row freely.
+3. **Battle.** Press Battle. Both rows fight automatically.
+4. **Damage.** The side still holding the row wins the round, and **each of
+   its surviving units hits the loser's pool for its attack**. If both rows
+   die in the same moment it's a draw and nobody takes damage.
+5. **Upgrades.** Every 3rd round, both players choose 1 of 3 upgrades.
+6. **Repeat** until one pool reaches 0.
+
+## 3. The row and combat
+
+- One row each, facing the other across the middle. You start with **4
+  slots** and can buy up to **8**.
+- **Only the front unit of each row fights.** Both front units strike at the
+  same time (a unit that dies still lands its blow). When one falls, the next
+  unit steps up.
+- Order matters: tanks in front, damage behind them, supports behind the unit
+  they help. Most abilities affect the unit **directly in front** or
+  **directly behind**.
+- Abilities fire on their own: shields, heals, buffs, dodges, damage that
+  spills onto the next enemy, damage reflected back, and so on (Appendix A).
+
+## 4. Units, merging and levels
+
+- **19 units in 4 classes:** Attack, Defense, Support and Trade (Appendix A).
+  The Knight isn't dealt: a Squire becomes a Knight at level 7.
+- **Merging:** drop a card on a unit of the same type and it gains a level
+  and stats. That's the cheap way to grow.
+- **Level cap** (10 by default; 8, 12 or 15 in the match settings). At the cap
+  a unit's ability gets its stronger **Mastery** form, and merging stops.
+- **Gold levels:** tap a unit to buy a level for 3🪙 + its level. This also
+  works **past the cap**, but costs 2🪙 more for each level over it.
+- **Selling** a unit pays 2🪙 + 1 per 2 levels.
+
+## 5. Classes and class bonuses
+
+Each unit belongs to a class. With **5 or more of one class on your row**,
+every unit on the row gets that class's bonus:
+
+| Class | Bonus | Effect |
+|---|---|---|
+| ⚔ Attack | 🔥 Full Assault | +2 attack, and overkill carries on to the next enemy (half, up to 3) |
+| 🛡 Defense | 🧱 Iron Line | Every unit starts each round with a 5 shield |
+| ✚ Support | 🕊 Sanctuary | Every support ability counts twice |
+| 💰 Trade | 🏦 Trade Guild | +2 gold every round, and interest goes up to +3 |
+
+The meter in the gold bar counts toward 5. Class bonuses can be turned off in
+the match settings.
+
+## 6. Gold
+
+Every match uses gold.
+
+**Earning, each round:**
+- Base income **4🪙**, plus any income upgrades you bought.
+- **Interest:** +1 per 6🪙 held, up to +2 (+3 with the Trade Guild).
+- **Winning the round:** +2🪙.
+- **Trade units:** Merchants, Bounty hunters' kills, the Tax collector's levy
+  and the Trade Guild, **at most 10🪙 a round together**.
+- An enemy Tax collector takes up to 3🪙 off your next income.
+
+**Spending:**
+
+| Buy | Price |
+|---|---|
+| Unit card | 2🪙 (3🪙 once you've bought level-2 cards) |
+| Extra reroll | 1, 2, 3… in the same round (first one free), back to 1 next round |
+| Slot (5th to 8th) | 3, 5, 7, 9 |
+| +1 income | 5, 8, 12, 17, 23… no limit |
+| Level-2 cards | 10 |
+| Level a unit | 3 + its level; +2 per level at or past the cap |
+| Extra upgrade (once a round) | 8 silver, 12 gold, 16 prismatic (by the round's rarity) |
+| Ban a unit type from your own offers | 8, 12, 16, 20 (up to 4 a match) |
+| Heal your pool | 3🪙 for 2.5% of starting health (at least 5), twice a round |
+
+Tap the gold count in the bar for a breakdown of next round's earnings and
+every price as it stands. Easy mode lets you undo purchases (and rerolls).
+
+## 7. Upgrades
+
+- **104 upgrades** in three rarities: 32 silver, 30 gold, 42 prismatic
+  (Appendix B). They last the whole match.
+- Every 3rd round each player picks **1 of 3**. The round's rarity is rolled
+  from a seed both players share (50% silver, 35% gold, 15% prismatic), so
+  both see the same rarity. You can reroll one card.
+- You can also **buy** an extra choice once a round with gold.
+- Kinds of upgrade: stats for a class or the whole row, combat keywords
+  (lifesteal, thorns, armour, first strike…), effects that grow over the
+  match, "choose a unit" upgrades (🎯 in Appendix B) that change one unit for
+  good, and a **prismatic for every unit** that pushes its own ability.
+  Some plain stat upgrades can be taken more than once (↻).
+- Badges on a unit show which upgrades are buffing it; the unit card lists
+  them.
+
+## 8. Opponents and modes
+
+- **Easy CPU:** random cards and upgrades. **Normal:** values cards and
+  upgrades with a scoring table. **Hard:** fights out its options against
+  your row before choosing (card pairs, merges, row order, upgrades), and
+  has learned card values from real matches.
+- **Online duel:** host a room and share the code; the guest plays under the
+  host's settings. Each device runs the same deterministic battle, so both
+  players need the same game version (the lobby says who must update).
+  Either player can ask for a rematch or a restart.
+- **Daily challenge:** one round, the same for everyone that day (from the
+  date). Seven free units, 30🪙 for levels, slots and the day's upgrades, and
+  a fixed enemy row. Rated easy, medium or hard. Progression doesn't apply.
+- **Tutorial:** a guided first match vs Easy, never saved.
+- **Replay:** watch the last fight again.
+- Matches save at the start of every build phase; Continue resumes them.
+
+## 9. Match settings
+
+Chosen before a CPU match (and by the host for a duel):
+
+- **Starting health:** 100, 200, 300, or custom 20-2000.
+- **Level cap:** 8, 10, 12 or 15.
+- **Unlocks** (CPU only): 🔒 Yours (you get your unlocks, the CPU gets
+  everything), ⚖️ Even (both get only your unlocks), 🔓 All (everything for
+  both).
+- **Easy mode** (undo takes back rerolls too), **Class bonuses** on/off,
+  **Upgrades** on/off.
+
+## 10. Progression and accounts
+
+- **Sign in** (email or Google) to earn XP. Guests play with the starting
+  upgrades only.
+- **XP per finished match:** 100 for a loss, 250 for a win, scaled by starting
+  health ÷ 200 (at least 20, at most 1250).
+- **The track** runs to **level 59**. Every unit and **48 upgrades** are open
+  from level 1; each level after that unlocks one more upgrade or a battle
+  style (Kawaii at 27, Bloody at 43). The five Trade prismatics are levels
+  55-59. Level n → n+1 costs 150 + 15(n−1) XP, so level 59 takes 33,495 XP
+  in all.
+- Only your own upgrade offers are locked; the CPU uses everything unless the
+  match's Unlocks setting says otherwise.
+
+## 11. Look, sound and settings
+
+- **Style:** Normal, Kawaii (pink and cute, nobody dies, they hop away) or
+  Bloody (bleeding, splatter). Kawaii and Bloody unlock on the track.
+- **Graphics:** High, Medium or Low. All run at up to 60 fps; lower levels cut
+  idle motion, shake, gore and particles for slower phones.
+- **Sound and music** switches; battle speed 1×-3×.
+- These live in ⚙️ Settings on the title screen and in the in-match ☰ menu.
+
+## 12. Behind the scenes
+
+- **Feedback:** 🐞 Bugs & ideas in the menu sends a report with a screenshot;
+  `pnpm feedback` lists and closes them.
+- **Telemetry:** matches are logged (anonymously) for balance work
+  (`pnpm telemetry`).
+- **Updates:** the app checks for new versions (☰ → About). "What's new"
+  shows the patch notes.
+- Built with React + Canvas 2D + TypeScript as a PWA, on Firebase (hosting,
+  Realtime Database for online play and accounts). Developer notes are in
+  [CLAUDE.md](CLAUDE.md).
+
+---
+
+## Appendix A: units
+
+Stats are level 1 (attack/health).
+
+<!-- guide:units -->
+
+#### ⚔ Attack
+
+| Unit | ⚔/♥ | Ability | At the level cap (Mastery) |
+|---|---|---|---|
+| **Striker** | 4/4 | **Charge:** Its first attack each round deals +3 damage. | Charge hits the first blow against each new enemy, not just once a round. |
+| **Skirmisher** | 3/2 | **Evasion:** Dodges the first attack aimed at it each round, and the first Retaliate too. Side hits like Impale and Overflow still land, and don't use it up. | Dodges the first two attacks aimed at it each round (and the first Retaliate). |
+| **Berserker** | 5/3 | **Overflow:** Half the damage beyond a kill (up to 3) carries into the next enemy. | Overflow chains: an enemy its Overflow kills passes the rest on to the next. |
+| **Lancer** | 3/5 | **Impale:** Each blow it lands also hits the enemy unit behind the front for 1. | Impale hits the two units behind the front. |
+
+#### 🛡 Defense
+
+| Unit | ⚔/♥ | Ability | At the level cap (Mastery) |
+|---|---|---|---|
+| **Guard** | 3/6 | **Bodyguard:** The unit behind it gains +2 health for the rest of the round. | Bodyguard shields every unit on your row, not just the one behind. |
+| **Bulwark** | 1/11 | **Fortify:** If it survived the round, it permanently gains +1 health. | Fortify also gives +1 attack each round it survives. |
+| **Sentinel** | 2/8 | **Retaliate:** Every time it's hit, it deals 20% of that blow's damage straight back to the attacker, rounded down: a 10-damage hit sends 2 back. Counted before its own armour or shields, so the harder something hits it, the more it hurts itself. | Sends back 50% of every blow: a 10-damage hit sends 5 back. |
+| **Squire** | 1/3 | **Pass the torch:** The unit behind it gains +1 attack for the rest of the round. | — |
+| **Knight *(from a Squire at Lv7)*** | 11/19 | **Armour · Last rally:** Takes 1 less damage per hit. When it falls, all your units gain +1 attack for the rest of the round. | Armour 2: takes 2 less damage per hit. |
+
+#### ✚ Support
+
+| Unit | ⚔/♥ | Ability | At the level cap (Mastery) |
+|---|---|---|---|
+| **Herald** | 1/5 | **Rally:** The unit directly in front of it gains +3 attack for the round. Leading the row, it rallies itself. | Rally also gives that unit as much health as attack. |
+| **Medic** | 1/6 | **Mend:** The unit directly in front of it heals 3 (up to 3 times a round). Leading the row, it heals itself. | Mends 5 times a round instead of 3. |
+| **Warden** | 1/6 | **Barrier:** The unit directly in front of it gets a shield that absorbs the first 4 damage it takes. Leading the row, it shields itself. | The unit in front of that one gets the same shield. |
+| **Acolyte** | 1/8 | **Lifebond:** It gives half its health to the unit directly in front of it for the round. Leading the row, it keeps it and gains a shield that size instead. | That unit also gains +2 attack. |
+| **Beacon** | 1/6 | **Relay:** Does nothing on its own. Put a support unit (Herald, Medic, Warden or Acolyte) directly behind it: instead of keeping that unit's Rally, Mend, Barrier or Lifebond, the Beacon bounces it on to the unit in front of it, 1.5× stronger. Beacons in a row each add their boost (two at level 1: 2×), up to 3× in all, so a support at the back can power up your front unit. | Bounces it on at 3×. |
+
+#### 💰 Trade
+
+| Unit | ⚔/♥ | Ability | At the level cap (Mastery) |
+|---|---|---|---|
+| **Merchant** | 1/6 | **Trade:** Earns +1 gold next round while it's on your row, and +1 more if it's still standing when the round ends. | Earns 2 more. |
+| **Hoarder** | 2/5 | **Hoard:** +1 attack and +2 health for every 5 gold you're holding, up to +4 attack. | Every 4 gold instead of 5. |
+| **Bounty hunter** | 4/4 | **Bounty:** Each enemy it defeats pays +1 gold next round, up to 3 a round. | +2 gold a kill. |
+| **Tax collector** | 2/7 | **Levy:** If it's still standing when the round ends, the enemy earns 1 less gold next round and you earn 1 more. Levies don't add up: only your best Tax collector counts, at most 3. | Levies 1 more. |
+| **Golden golem** | 3/8 | **Gilded:** A level bought with gold gives it twice the stats a level normally does. | Gold levels give it three times the stats. |
+
+<!-- /guide:units -->
+
+## Appendix B: upgrades
+
+"Start" means open from level 1; "Lv N" is the track level that unlocks it.
+↻ can be taken more than once; 🎯 asks you to choose one of your units.
+
+<!-- guide:upgrades -->
+
+#### Silver (32)
+
+| Upgrade | What it does | Unlock |
+|---|---|---|
+| 🛡️ **Reinforced plating** ↻ | +3 health to all Guards and Bulwarks. | Start |
+| 🗡️ **Sharpened edge** ↻ | +2 attack and +1 health to all Strikers and Berserkers. | Start |
+| ⚡ **Adrenaline** ↻ | +3 attack and +2 health to all Berserkers. | Start |
+| 🪖 **Iron will** ↻ | +4 health and +1 attack to all Bulwarks. | Start |
+| 🔪 **Precision strikes** ↻ | +2 attack and +3 health to all Strikers. | Start |
+| 🚩 **Last stand** ↻ | Your front-most unit right now gains +5 health, permanently. | Start |
+| 👑 **Vanguard's edge** ↻ | The unit leading your row when each round starts gets +2 attack and +2 health. | Start |
+| 💀 **Berserker's rally** | For every 3 of your Berserkers that die, all units gain +1 attack for the match (up to +3). | Lv 22 |
+| 🏹 **First strike** | Each Striker's first swing of the round lands first, even if it steps up later; if it kills, no blow comes back. | Lv 2 |
+| 🪓 **Cleave** | Berserkers' Overflow carries in full: no halving, no cap. | Lv 19 |
+| 🦇 **Lifesteal** | Skirmishers heal for all the damage they deal. | Lv 3 |
+| 🚧 **Shield wall** | The unit leading your row when the round starts takes 1 less damage per hit, plus 1 less per Guard or Bulwark behind it. | Lv 7 |
+| ⚔️ **Executioner** | All units deal +4 damage to targets below half health. | Start |
+| 🏋️ **Squire's drill** | +2 health to all Squires and +1 attack/+2 health to all Knights. | Start |
+| ⚜️ **Early knighthood** | Squires are knighted at level 6 instead of 7, and Knights gain +1 attack and +2 health. | Lv 34 |
+| 🐴 **Knight's oath** | While you have a Knight, all your other units gain +1 attack and +2 health. | Start |
+| 🔭 **Scout** | One extra unit-offer reroll every round. | Start |
+| ⚗️ **Fusion** | Merges grant 60% of the absorbed unit's stats instead of 50% (Squire merges keep their own escalating gains). | Start |
+| 🎖️ **Veteran** | Units that didn't fight this round gain +3 health permanently. | Start |
+| 🩹 **Field medic** | Each round you win, recover 20 HP (up to your starting HP). | Start |
+| 🪨 **Holdout** | While it's your last unit standing, it takes 2 less damage per hit. | Lv 6 |
+| 🎣 **Long reach** | Lancers' Impale deals +3 damage. | Lv 11 |
+| 🎺 **War horn** | Heralds' Rally gives +3 more attack. | Lv 24 |
+| 🩺 **Triage** | Medics' Mend heals 2 more, and once more each round. | Lv 15 |
+| 🧊 **Thick barrier** | Wardens' Barrier shields 6 more. | Lv 21 |
+| 🙏 **Devotion** ↻ | +6 health to all Acolytes, so Lifebond gives more. | Lv 40 |
+| 🥋 **Duelist** | Skirmishers gain +2 attack and +3 health, and their Riposte deals +2 damage. | Lv 9 |
+| 🏮 **Signal fire** | Beacons relay at ×0.5 more (×2 at level 1). | Lv 31 |
+| ⚖️ **Vengeance** | Sentinels send back 10% more of each blow (30% at level 1: a 10-damage hit sends 3 back). | Lv 48 |
+| 🔨 **Whetstone** ↻ 🎯 | Choose one of your units: +2 attack, permanently. | Start |
+| 🦾 **Iron skin** ↻ 🎯 | Choose one of your units: +5 health, permanently. | Start |
+| 🎓 **Field promotion** ↻ 🎯 | Choose one of your units: it gains 2 levels, even past the level cap. | Lv 36 |
+
+#### Gold (30)
+
+| Upgrade | What it does | Unlock |
+|---|---|---|
+| 😤 **Battle fury** ↻ | +1 attack to every unit on your board. | Start |
+| 📈 **Momentum** | For every 3 rounds your board wins, all units gain +1 attack. Stacks. | Start |
+| 💢 **Desperate measures** | All units gain +1 attack for every quarter of your starting HP you've lost (50 of 200), up to +3. | Start |
+| 🌵 **Thorns** | Guards and Bulwarks reflect 2 damage to whoever hits them. | Start |
+| 🏯 **Bastion** | Guards, Bulwarks, Knights and Sentinels take 1 less damage per hit. | Start |
+| 🍷 **Bloodthirst** | Strikers and Berserkers heal for half the damage they deal. | Start |
+| 🔱 **Spearwall** | The unit leading your row when the round starts reflects 3 damage when hit and takes 1 less damage per hit. | Lv 4 |
+| 🪙 **War chest** | Winning a round deals 10 extra damage and heals you 10 HP. | Start |
+| 🎌 **Full ranks** | If every slot in your row is filled when the round starts, all units gain +1 attack. | Start |
+| 🧭 **Tactician** | Each upgrade card can be rerolled twice instead of once. | Lv 44 |
+| 🕯️ **Last light** | When only one of your units is left standing, it gains +2 attack for every ally that fell this round. | Lv 12 |
+| 🍢 **Skewer** | Lancers' Impale reaches one unit deeper. | Lv 30 |
+| 🏳️ **Banner of hope** | Heralds' Rally also gives the unit it lands on that much health. | Lv 28 |
+| 💉 **Stimulant** | Each time a Medic mends, the unit it heals also gains +2 attack for the round. | Lv 29 |
+| 🔮 **Aegis** | Wardens shield themselves with their Barrier too, so a Warden that steps up to the front is protected, and Barrier shields 2 more. | Lv 33 |
+| 😇 **Blessing** | Acolytes' Lifebond also gives the unit it lands on +3 attack. | Lv 41 |
+| 🎶 **Choir** ↻ | +1 attack and +3 health to all Support units (Herald, Medic, Warden, Acolyte, Beacon). | Start |
+| 🏛️ **Phalanx** | The first two units in your row take 1 less damage per hit. | Start |
+| ♾️ **Undying** | The unit at the back of your row survives the first blow that would kill it each round, on 1 health. | Lv 26 |
+| 🐺 **Twin fangs** | Strikers and Berserkers gain +1 attack and +2 health for each other Striker or Berserker in your row (up to +3). | Lv 8 |
+| 🧛 **Bloodbond** | The unit leading your row when the round starts heals for a third of the damage it deals. | Lv 23 |
+| 🥀 **Grievous wounds** | A unit your blows damage heals half as much for the rest of the round, from Mends and lifesteal alike. | Lv 32 |
+| 🦔 **Spiked line** | Every unit reflects 1 damage to whoever hits it. | Lv 38 |
+| 💥 **Opening salvo** | Every unit's first attack each round deals +3 damage. | Lv 14 |
+| 🐢 **Rear guard** ↻ | The unit at the back of your row gains +4 attack and +8 health. | Start |
+| 🥈 **Second line** ↻ | The second unit in your row gains +3 attack and +6 health. | Lv 17 |
+| 🦐 **Mantis shrimp** | The unit leading your row when the round starts punches first in the round's opening exchange, and that first blow deals +3. | Lv 13 |
+| 🪃 **Drill sergeant** ↻ 🎯 | Choose one of your units: it gains 2 levels (even past the cap) and +2 attack, permanently. | Lv 18 |
+| 📜 **Battlefield commission** ↻ 🎯 | Choose one of your units: it gains 3 levels, even past the level cap. | Lv 39 |
+| 💠 **Hero's mark** ↻ 🎯 | Choose one of your units: +3 attack and +6 health, permanently. | Start |
+
+#### Prismatic (42)
+
+| Upgrade | What it does | Unlock |
+|---|---|---|
+| 🤝 **United front** | +1 health to all units for every 2 units on your board, and +1 attack for every 4 (rounded down). | Start |
+| 🌊 **Overwhelm** | +1 attack to all units for every 2 enemy units you killed last round. | Start |
+| 🩸 **Bloodpact** | All units gain +2 attack, but you lose 25% of your starting HP (50 of 200). | Lv 10 |
+| 🎲 **Mixed formation** | +2 attack/+2 health to all units, if you have 5+ unit types. | Lv 16 |
+| 🦅 **Legion** ↻ | +2 attack and +1 health to every unit. | Start |
+| 🏆 **Champion** | The unit leading your row when each round starts gains +3 attack and +5 health. | Start |
+| 🗿 **Unbreakable** | Every unit has at least 1 armour (takes 1 less damage per hit). Doesn't add to armour a unit already has. | Start |
+| 🪤 **Sabotage** | The enemy's front unit loses 6 attack at the start of each round. | Start |
+| 🪬 **Unyielding** | Guards take 2 less damage per hit and gain +6 health. | Start |
+| 🌩 **Blitz** | Strikers charge every new enemy they meet, not just the first, and Charge deals +7. | Start |
+| 👻 **Phantom** | Skirmishers dodge one more blow each round, and their Riposte deals +2. | Start |
+| 🐂 **Rampage** | Berserkers gain +5 attack and +4 health, and their Overflow carries on in full and chains from enemy to enemy. | Start |
+| 🥁 **War hymn** | Heralds' Rally gives +5 more attack, and as much health too. | Start |
+| 🦂 **Piercing line** | Lancers' Impale deals +3 and reaches every unit behind the one they hit. | Start |
+| 💊 **Miracle** | Medics' Mend heals 5 more, and three more times each round. | Start |
+| 🧿 **Lightwall** | Wardens' Barrier shields 6 more and covers two more units ahead of the one it lands on. | Start |
+| 🫶 **Martyr** | Acolytes' Lifebond gives twice as much, and Acolytes gain +8 health. | Start |
+| 🗽 **Reckoning** | Sentinels send back 40% more of each blow, and take 1 less damage per hit. | Start |
+| 🗼 **Lighthouse** | Beacons relay at ×1 more (×2.5 at level 1; a chain still stops at ×3), and gain +3 attack and +10 health. | Start |
+| 🐎 **Order of the realm** | Knights gain +6 attack, +12 health and 1 more armour. | Start |
+| 🐪 **Trade route** | Merchants pay 2 more gold each. | Lv 55 |
+| 🐉 **Dragon's hoard** | Hoarders count every 3 gold held instead of 5 (2 instead of 4 at Mastery), up to 4 more. | Lv 57 |
+| 🤠 **Dead or alive** | Bounty hunters' kills have no cap, and each pays 1 more gold. | Lv 56 |
+| 📒 **Iron ledger** | You earn twice your Tax collector's levy (the enemy still loses it once). | Lv 58 |
+| 🏺 **Midas core** | A level bought with gold gives Golden golems 4× a level's stats (5× at Mastery), not 2× (3×). | Lv 59 |
+| ⛰️ **Living fortress** | Bulwarks' Fortify works even if the Bulwark falls, so every Bulwark hardens every round. | Lv 37 |
+| ⛪ **Sanctum** | Every support ability counts twice (Rally, Mend, Barrier, Lifebond), as if your row were all Support. Doesn't stack with that bonus. | Lv 42 |
+| ⛓️ **Iron curtain** | Every unit starts each round with a shield of a tenth of its health (at least 2), so it keeps up as your units grow. | Lv 20 |
+| 🗻 **Colossus** ↻ | Your highest-level unit (the front-most on a tie) gains +3 attack and +6 health. | Lv 25 |
+| 🦁 **Warlord** | Every unit gains +1 attack for every 4 upgrades you hold, this one included (up to +2). | Lv 5 |
+| 🌅 **Golden age** ↻ | +1 attack and +4 health to all your units. | Start |
+| 🦏 **Juggernaut** ↻ 🎯 | Choose one of your units: +5 attack and +10 health, permanently. | Start |
+| 🏇 **Heroic legion** 🎯 | Choose one of your units: it and every other unit of its type gain 2 levels, even past the level cap. | Lv 47 |
+| 🔆 **Vanguard's vow** | The unit leading your row when the round starts survives its first killing blow each round on 1 health, and takes 1 less damage per hit. | Lv 50 |
+| 🌕 **Blood moon** | All your units heal for a quarter of the damage they deal. | Lv 45 |
+| 🏔️ **Avalanche** | All your units' overkill carries on, in full, to the next enemy. | Lv 35 |
+| 🪩 **Mirror shield** | Every unit reflects 2 damage to whoever hits it. | Lv 46 |
+| 🌋 **Phoenix** | The first two units in your row each survive their first killing blow each round, on 1 health. | Lv 52 |
+| ⚙️ **Ironclad** | Every unit takes 1 less damage per hit (a hit still deals at least 1). | Lv 49 |
+| 🐑 **Golden fleece** | Each round you win deals 15 extra damage and heals you 35 HP (up to your starting HP). | Lv 51 |
+| ✨ **Apotheosis** ↻ 🎯 | Choose one of your units: it gains 5 levels, even past the level cap. | Lv 54 |
+| 🪞 **Mirror image** 🎯 | Choose one of your units: a copy of it, at the same level, joins your row. Needs an empty slot. | Lv 53 |
+
+<!-- /guide:upgrades -->
