@@ -1,0 +1,122 @@
+# Ant Haul
+
+Single-player block puzzle PWA (not a roguelike). Fully client-side: no
+backend, progress in localStorage.
+
+## Rules (v1)
+- 24 pictures on 36–48-block grids (560–2160 blocks), drawn with vector shapes
+  in `src/levels.ts` (`paint.ts` samples them at block centres). Every colour is
+  an ant colour, so keep colours in one picture clearly apart (OKLab distance
+  over ~0.07) and give each at least a handful of blocks.
+- Four difficulties for every picture (Easy, Medium, Hard, Expert), picked on the
+  menu. Clearing a picture on any difficulty opens one more; progress is stored
+  by picture name, so reordering is safe.
+- Reach rule history: until 2026-12-16 a block also needed a clear straight line
+  to the board's edge, which kept levels hard but looked like a bug (blocks
+  beside open ground couldn't be taken). Difficulty now comes from the deals.
+- Ants don't march in line: each keeps its own lane beside the grid path and
+  weaves (`wander` in render.ts, drawing only) at its own pace.
+- Colonies (tiles with an ant count) wait in 4 queue columns. Tapping a column's
+  front tile moves it to the first free dock slot (2–5 slots, set per puzzle).
+- A docked colony sends ants one at a time (`RELEASE_GAP`) to a reachable
+  block of its colour (`chooseCell`: any block it can
+  walk right up to) in the outermost remaining layer (fewest steps from the
+  picture's edge; nearest path breaks ties), so ants go up the sides and take
+  the corners first rather than tunnelling in near the dock. Reachable =
+  *exposed*: on the picture's edge or next to a cleared
+  cell. So pictures are eaten from the outside in. Ants move on the grid only
+  (no diagonals): BFS over the picture plus a one-cell ring around it, walking
+  the ring and then in through cleared cells, and back out the same way to the
+  hole, carrying the block as a small cube. They stop and rotate in place at
+  every corner (`TURN_RATE`, a quick ~0.1 s) and stand still at their block
+  for `PICKUP_TIME` (0.3 s) to pick it up. The hole gulps on each drop.
+- A picked tile flies from the queue into its dock slot (`FLY_MS`, a WAAPI
+  copy over the canvas); the slot is drawn and its ants leave once it lands.
+- A colony leaves the dock once all its ants have set off. Linked colonies stay
+  joined there: an empty one waits at 0, faded and still using its slot, until
+  its partner is empty too (`partnerSlot`).
+- Docked boxes have two little doors in the top edge (`drawDoors`). Ants start
+  inside (`INSIDE`) and are clipped to the doorway as they walk out; the doors
+  stay open while ants stream out, and the box goes once they've shut.
+- The hole is centred. With five slots the middle one sits right below it, so
+  its ants step aside and walk round (`HOLE_CLEAR`).
+- Stuck = no ants out, no docked colony can reach a block, and no queue pick
+  is possible: the level is lost (Try again). No boosters (Extra slot /
+  Shuffle were removed at the user's request, 2026-12-13).
+- Linked colonies: two tiles in neighbouring columns,
+  joined by a bar; tapping either moves both, only when both are at the front
+  and two slots are free (`pickPlan`). They're always
+  consecutive in the puzzle's solution, so links can't deadlock.
+- Hidden colonies (Medium and up): some tiles behind the front row show grey
+  with their count, and reveal their colour at the front.
+- Queue columns show 3 rows of squares the same on-screen size as the dock
+  blocks (CSS `--slot`, set from the canvas scale), fading with depth, plus
+  thin stacked cards beyond.
+
+## Puzzles and difficulty
+Deals are fixed and baked into `src/deals.ts` by `pnpm deals` (tools/puzzles.ts),
+so a retry is the same puzzle. After changing a picture or the block-choosing
+rule run `pnpm deals` (only changed pictures; `--all` takes about an hour or more; keep the Mac awake) and
+`pnpm deals --check`.
+- Each puzzle is built from a solution: an imaginary player clears the picture,
+  and their colonies are dealt into columns keeping that order. The solution is
+  then replayed in the real sim, so every puzzle can be won.
+- Simulated casual and careful players (no lookahead) rate each deal, and runs of
+  tiles are moved between columns (which never breaks the solution) until the win
+  rates are near the targets in `recipe`. The rates reached are in deals.ts.
+- What makes it hard, strongest first: dock slots, how the solution is spread
+  over the columns (fronts that aren't wanted until later are traps), colonies
+  the solution must leave half-finished, hidden tiles, links. Colours and block
+  counts alone did little. Small pictures need smaller colonies and 2–3 slots.
+- A level takes ~4–7 minutes at 1x, ~1–2.5 for the small first ones.
+
+## Haptics
+`src/haptics.ts`: `navigator.vibrate` on Android; on iOS 18+ Safari, clicking a
+hidden `<input type="checkbox" switch>` label gives a system haptic tick.
+iOS before 18 has no web haptics at all. Throttled to one tick per 55 ms.
+iOS 26.5 is reported to ignore those scripted clicks (the user says their
+iPhone 15 Pro Max is on iOS 18). So on iPhones a real, invisible switch lies
+over each front tile (`.qcol__switch`): the player's own tap toggles it, which
+iOS buzzes for natively. The pause sheet's Vibration toggle is a native switch
+too, so toggling it shows whether the phone can buzz at all. Ant ticks still use
+scripted clicks and never block a tap's buzz. Haptics can't be tested in the
+simulator. Guaranteed haptics for timed events need a native wrapper.
+
+## Code
+- `sim.ts` — rules + simulation in fixed 400×540 world units (named `sim`, not
+  `game`, because macOS's case-insensitive disk clashes with `Game.tsx`).
+- `ants.ts` — the 11 ant designs and `drawAnt`. Six are drawn in Canvas 2D
+  (Classic, Soldier, Flyer, Honeypot, Clockwork, Miner): cached sprite `LAYERS`
+  plus live parts in `DRAW`. Colour must stay the main read of every design,
+  since it's how the game is played. `AntPicker.tsx` shows them on the menu
+  (grid) and pause sheet (scrolling strip); saved as `settings.ant`.
+- `ants3d.ts` — the five 3D designs (Balloon, Gummy, Liquid, Blocky, Walker):
+  signed-distance models raymarched in a WebGL shader, baked into 2D sprites
+  (10 frames × 8 facings × walk/carry/pick, per colour), never drawn live.
+  `prewarm` bakes 2 frames per game frame and shaders compile in the
+  background, so level starts don't stall; a blit then costs ~0.1 ms a frame
+  for 70 ants. Without WebGL they fall back to Classic. To add one: a `map()`
+  in `MODELS`, a `skin()` in `SHADE`, and an entry in `ANT_DESIGNS`.
+- `blocks3d.ts` — five 3D looks each for colony tiles (Jelly, Crate, Cushion,
+  Tin, Keycap) and picture blocks (Candy, Gem, Marble, Towers, Glass), baked per
+  colour like the ants (`raymarch.ts` is the shared WebGL core). Oblique view:
+  a block's top fills its cell and its front hangs over the row below, so rows
+  are drawn top to bottom. Classic stands in until sprites are ready.
+  `BlockPickers.tsx` shows them; saved as `settings.tile` / `settings.block`.
+- Review pending (2026-12-15): the user is choosing which ants, tiles and
+  blocks to keep; drop the rest afterwards.
+- The look is our own: the user asked (2026-12-15) to match a screenshot of
+  another studio's ant game, and that was declined as cloning.
+- `render.ts` — Canvas 2D board, hole, dock. Performance (the user's
+  iPhone felt laggy, 2026-12-13): the board is cached in its own canvas and
+  only the 3×3 cells around a taken block are repainted; ant bodies are cached
+  sprites per colour × 36 facings (legs still drawn live); canvas density is
+  capped at 2× and the loop at 60 fps (ProMotion fires rAF at 120 Hz). With
+  ~70 ants a frame went from ~2.4 ms to ~0.8 ms on desktop. In dev,
+  `window.__ah.current` is the live game. `Game.tsx` — loop + queue
+  (DOM, FLIP on shifts) + overlays. Speed 2x is a saved setting.
+
+## Deploy and updates
+- Hosting target `ant-haul`, site https://ant-haul-game.web.app (live since 2026-12-16); phone channel https://ant-haul-game--phone-8s1wzia3.web.app.
+- `pnpm run phone` → preview channel first; `pnpm run release` → live, only
+  when the user asks.

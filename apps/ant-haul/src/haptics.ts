@@ -1,0 +1,72 @@
+// Little buzzes when ants drop their blocks in the hole.
+//
+// Android Chrome has navigator.vibrate. iOS Safari doesn't, but since iOS 18 a
+// native <input type="checkbox" switch> gives a system haptic tick when it is
+// toggled, including by a label click, so we keep a hidden one and click it.
+// Older iPhones get nothing (no web API exists there), and iOS 26.5 is reported
+// to ignore these scripted clicks. A switch the player's own finger toggles
+// always buzzes, so on iPhones the queue lays real, invisible ones over its
+// front tiles (`usesSwitches`).
+
+const MIN_GAP_MS = 55;
+let last = 0;
+let lastTap = 0;
+let label: HTMLLabelElement | null = null;
+let enabled = true;
+
+function iosSwitch(): HTMLLabelElement | null {
+  if (label) return label;
+  if (typeof document === "undefined") return null;
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.setAttribute("switch", "");
+  input.id = "haptic-switch";
+  input.tabIndex = -1;
+  input.setAttribute("aria-hidden", "true");
+  label = document.createElement("label");
+  label.htmlFor = input.id;
+  label.setAttribute("aria-hidden", "true");
+  label.style.cssText = "position:fixed;left:-100px;top:-100px;width:1px;height:1px;opacity:0;pointer-events:none;";
+  label.appendChild(input);
+  document.body.appendChild(label);
+  return label;
+}
+
+/** iPhones: no vibrate(), but native switches that buzz when tapped. */
+export const usesSwitches = (): boolean =>
+  typeof navigator !== "undefined" && typeof navigator.vibrate !== "function" && "switch" in HTMLInputElement.prototype;
+
+export function setHaptics(on: boolean): void {
+  enabled = on;
+}
+
+/** A short tick. Throttled, so a stream of ants feels like a patter. */
+export function tick(strength: "light" | "strong" = "light"): void {
+  if (!enabled) return;
+  const now = performance.now();
+  // A tap always gets its buzz; ants only fill the gaps around it. (They used
+  // to share one throttle, so busy ants swallowed most taps.)
+  if (strength === "strong") lastTap = now;
+  else if (now - last < MIN_GAP_MS || now - lastTap < 120) return;
+  last = now;
+  if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+    navigator.vibrate(strength === "strong" ? 30 : 12);
+    return;
+  }
+  iosSwitch()?.click();
+}
+
+/** The player just toggled a real switch, which buzzed by itself: keep ants quiet. */
+export function tapped(): void {
+  lastTap = performance.now();
+}
+
+/** A few ticks in a row, for a win. */
+export function celebrate(): void {
+  if (!enabled) return;
+  if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+    navigator.vibrate([30, 60, 30, 60, 60]);
+    return;
+  }
+  [0, 110, 220].forEach((ms) => window.setTimeout(() => iosSwitch()?.click(), ms));
+}

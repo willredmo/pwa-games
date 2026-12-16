@@ -1,0 +1,29 @@
+{
+  "name": "ant-haul",
+  "private": true,
+  "version": "1.1.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "deals": "node tools/deals.mjs",
+    "icons": "node scripts/icons.mjs",
+    "release": "pnpm build && firebase deploy --only hosting:ant-haul",
+    "phone": "pnpm build && firebase hosting:channel:deploy phone --only ant-haul --expires 30d"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11",
+    "vite-plugin-pwa": "^0.21.1",
+    "workbox-window": "7.4.1"
+  }
+}
