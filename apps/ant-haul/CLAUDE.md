@@ -1,7 +1,7 @@
 # Ant Haul
 
-Single-player block puzzle PWA (not a roguelike). Fully client-side: no
-backend, progress in localStorage.
+Single-player block puzzle PWA (not a roguelike). Client-side, with progress
+in localStorage; the only thing that touches a server is player feedback.
 
 ## Rules (v1)
 - 54 pictures on 36–48-block grids (560–2160 blocks), drawn with vector shapes
@@ -108,7 +108,7 @@ simulator. Guaranteed haptics for timed events need a native wrapper.
   colour like the ants (`raymarch.ts` is the shared WebGL core). Oblique view:
   a block's top fills its cell and its front hangs over the row below, so rows
   are drawn top to bottom. Classic stands in until sprites are ready.
-  `BlockPickers.tsx` shows them; saved as `settings.tile` / `settings.block`.
+  `LookSheet.tsx` shows them; saved as `settings.tile` / `settings.block`.
 - Review pending (2026-12-15): the user is choosing which ants, tiles and
   blocks to keep; drop the rest afterwards.
 - The look is our own: the user asked (2026-12-15) to match a screenshot of
@@ -123,6 +123,25 @@ simulator. Guaranteed haptics for timed events need a native wrapper.
   ~70 ants a frame went from ~2.4 ms to ~0.8 ms on desktop. In dev,
   `window.__ah.current` is the live game. `Game.tsx` — loop + queue
   (DOM, FLIP on shifts) + overlays. Speed 2x is a saved setting.
+
+## Feedback
+"Send feedback" (menu, pause, win and stuck sheets) is `FeedbackSheet.tsx` +
+`feedback.ts`: one HTTPS PUT to `feedback/ant-haul/<day>-<random>` in the shared
+Realtime Database, no Firebase library. It carries the message, optional
+contact, level state in words, a JPEG of the board, version, browser and the
+install's random id. Rules (`database.rules.json` at the root) make reports
+create-only and unreadable to players; deploy them with
+`firebase deploy --only database`. In dev it posts to the local emulator.
+- Read: `pnpm feedback` (same options as Duel Deck's) or `pnpm feedback:ui`, in this
+  folder; from the repo root, `corepack pnpm --filter ant-haul feedback:ui`
+  (http://localhost:5184). `tools/feedback.mjs` runs Duel Deck's scripts with
+  `FEEDBACK_GAME=ant-haul`. Close reports, don't delete them.
+
+## Looks
+"Change the look" (`LookSheet.tsx`, under Play and in the pause sheet) holds the
+block, ant and colony choosers. They used to sit below the level list, where
+54 levels buried them and the user couldn't find the new blocks (2026-12-17).
+`NEW_STYLES` in blocks3d.ts puts the "New" tags on.
 
 ## Deploy and updates
 - Hosting target `ant-haul`, site https://ant-haul-game.web.app (live since 2026-12-16); phone channel https://ant-haul-game--phone-8s1wzia3.web.app.

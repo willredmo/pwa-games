@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { DIFFICULTIES, newGame, pickColumn, pickPlan, update, WORLD_H, WORLD_W, type Game as GameState, type Tile } from "./sim";
+import { describe, snapshot, type Where } from "./feedback";
+import { FeedbackSheet } from "./FeedbackSheet";
 import { LEVELS, pictureFor } from "./levels";
+import { LookSheet } from "./LookSheet";
 import { drawPicture, render } from "./render";
 import { shades } from "./color";
-import { AntPicker } from "./AntPicker";
-import { BlockPicker, TilePicker } from "./BlockPickers";
 import { awaiting, tileArt, type TileStyle } from "./blocks3d";
 import { celebrate, tapped, tick, usesSwitches } from "./haptics";
 import * as sound from "./sound";
@@ -200,6 +201,15 @@ export function Game({ level, settings, onSettings, onWin, onNext, onMenu }: Pro
     anim.oncancel = () => ghost.remove();
   };
 
+  const [feedback, setFeedback] = useState<Where | null>(null);
+  const [look, setLook] = useState(false);
+  const openFeedback = () =>
+    setFeedback({
+      ctx: describe(gameRef.current, `Level ${level + 1} ${LEVELS[level].name}`, `${settings.ant}/${settings.tile}/${settings.block}${settings.fast ? " 2x" : ""}`),
+      shot: snapshot(canvasRef.current),
+    });
+  const feedbackButton = <button className="btn btn--ghost btn--sm" onClick={openFeedback}>Send feedback</button>;
+
   const restart = () => {
     gameRef.current = newGame(level);
     rerender();
@@ -240,6 +250,7 @@ export function Game({ level, settings, onSettings, onWin, onNext, onMenu }: Pro
           <p className="muted">{def.name} is safely underground.</p>
           {onNext && <button className="btn btn--primary" onClick={onNext}>Next picture</button>}
           <button className="btn btn--ghost" onClick={onMenu}>Menu</button>
+          {feedbackButton}
         </Overlay>
       )}
       {g.phase === "stuck" && (
@@ -248,6 +259,7 @@ export function Game({ level, settings, onSettings, onWin, onNext, onMenu }: Pro
           <p className="muted">Every colony in the dock is waiting for blocks it can't reach. It's the same puzzle each time, and it can be solved.</p>
           <button className="btn btn--primary" onClick={restart}>Try again</button>
           <button className="btn btn--ghost" onClick={onMenu}>Menu</button>
+          {feedbackButton}
         </Overlay>
       )}
       {paused && g.phase === "playing" && (
@@ -265,13 +277,14 @@ export function Game({ level, settings, onSettings, onWin, onNext, onMenu }: Pro
             Sound
           </label>
           </div>
-          <AntPicker strip value={settings.ant} onChange={(ant) => onSettings({ ...settings, ant })} />
-          <TilePicker strip value={settings.tile} onChange={(tile) => onSettings({ ...settings, tile })} />
-          <BlockPicker strip value={settings.block} onChange={(block) => onSettings({ ...settings, block })} />
+          <button className="btn btn--soft" onClick={() => setLook(true)}>Change the look</button>
           <button className="btn btn--ghost" onClick={() => { setPaused(false); restart(); }}>Restart level</button>
           <button className="btn btn--ghost" onClick={onMenu}>Menu</button>
+          {feedbackButton}
         </Overlay>
       )}
+      {look && <LookSheet settings={settings} onSettings={onSettings} onClose={() => setLook(false)} />}
+      {feedback && <FeedbackSheet where={feedback} onClose={() => setFeedback(null)} />}
     </div>
   );
 }

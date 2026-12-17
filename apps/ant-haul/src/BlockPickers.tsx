@@ -1,23 +1,23 @@
 import { useEffect, useRef } from "react";
-import { BLOCK_STYLES, TILE_STYLES, awaiting, blockSet, tileArt, TILE_SPAN, type BlockStyle, type TileStyle } from "./blocks3d";
+import { BLOCK_STYLES, NEW_STYLES, TILE_STYLES, awaiting, blockSet, tileArt, TILE_SPAN, type BlockStyle, type TileStyle } from "./blocks3d";
 import { shades } from "./color";
 import { drawBlock } from "./render";
 
 const W = 84;
 const H = 78;
+/** Two big cards a row: blocks are tiny in play, so this is where you can see them properly. */
+const ZOOM = 1.7;
 
 interface PickerProps<T extends string> {
   value: T;
   onChange: (v: T) => void;
-  /** One scrolling row instead of a grid. */
-  strip?: boolean;
 }
 
 /**
  * Cards with a still preview each. `draw` returns false while a style's
  * sprites aren't ready, and is tried again until they are.
  */
-function StylePicker<T extends string>({ styles, label, draw, value, onChange, strip }: PickerProps<T> & {
+function StylePicker<T extends string>({ styles, label, draw, value, onChange }: PickerProps<T> & {
   styles: readonly { id: T; name: string }[];
   label: string;
   draw: (ctx: CanvasRenderingContext2D, id: T, dpr: number) => boolean;
@@ -25,9 +25,7 @@ function StylePicker<T extends string>({ styles, label, draw, value, onChange, s
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = root.current!;
-    const on = el.querySelector<HTMLElement>(".ant-card--on");
-    if (strip && on) el.scrollLeft = on.offsetLeft - el.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3) * ZOOM;
     const canvases = [...el.querySelectorAll("canvas")];
     for (const c of canvases) {
       c.width = W * dpr;
@@ -46,14 +44,14 @@ function StylePicker<T extends string>({ styles, label, draw, value, onChange, s
     };
     work();
     return () => clearTimeout(timer);
-  }, [styles, draw, strip]);
+  }, [styles, draw]);
 
   return (
-    <div className={strip ? "ants ants--strip" : "ants"} ref={root} role="group" aria-label={label}>
+    <div className="ants ants--big" ref={root} role="group" aria-label={label}>
       {styles.map((d) => (
         <button key={d.id} className={`ant-card ${value === d.id ? "ant-card--on" : ""}`} aria-pressed={value === d.id} onClick={() => onChange(d.id)}>
-          <canvas className="style-card__art" aria-hidden="true" style={{ width: W, height: H }} />
-          <span>{d.name}</span>
+          <canvas className="style-card__art" aria-hidden="true" style={{ width: W * ZOOM, height: H * ZOOM }} />
+          <span>{d.name}{NEW_STYLES.has(d.id) && <b className="new">New</b>}</span>
         </button>
       ))}
     </div>

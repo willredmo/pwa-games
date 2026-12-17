@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { AntPicker } from "./AntPicker";
-import { BlockPicker, TilePicker } from "./BlockPickers";
+import { FeedbackSheet } from "./FeedbackSheet";
 import { Game, PictureThumb } from "./Game";
 import { LEVELS } from "./levels";
+import { LookSheet } from "./LookSheet";
 import { DIFFICULTIES } from "./sim";
 import { UpdatePrompt } from "./UpdatePrompt";
 import { setHaptics } from "./haptics";
@@ -16,6 +16,9 @@ export default function App() {
   const [progress, setProgress] = useState(loadProgress);
   const [settings, setSettings] = useState(loadSettings);
   const [playing, setPlaying] = useState<number | null>(null);
+
+  const [feedback, setFeedback] = useState(false);
+  const [look, setLook] = useState(false);
 
   useEffect(() => {
     setHaptics(settings.haptics);
@@ -75,6 +78,9 @@ export default function App() {
           <button className="btn btn--primary btn--big" onClick={() => play(upNext)}>
             Play {LEVELS[upNext].name}
           </button>
+          <button className="btn btn--soft" onClick={() => setLook(true)}>
+            Change the look <span className="muted">blocks, ants, colonies</span>
+          </button>
           <h2 className="menu__h2">Pictures <small className="muted">{total} of {LEVELS.length} cleared</small></h2>
           <p className="muted menu__note">Each picture you clear opens another.</p>
           <div className="levels">
@@ -89,12 +95,6 @@ export default function App() {
               );
             })}
           </div>
-          <h2 className="menu__h2">Your ants</h2>
-          <AntPicker value={settings.ant} onChange={(ant) => changeSettings({ ...settings, ant })} />
-          <h2 className="menu__h2">Colony tiles</h2>
-          <TilePicker value={settings.tile} onChange={(tile) => changeSettings({ ...settings, tile })} />
-          <h2 className="menu__h2">Picture blocks</h2>
-          <BlockPicker value={settings.block} onChange={(block) => changeSettings({ ...settings, block })} />
           <details className="how">
             <summary>How to play</summary>
             <p>Tap a colony at the front of the queue to send it to the dock. Its ants fetch blocks of their own colour, but only ones they can walk right up to, so the picture is eaten from the outside in.</p>
@@ -102,9 +102,12 @@ export default function App() {
             <p>Grey colonies hide their colour until they reach the front. Colonies joined by a bar go to the dock together: both must be at the front, with two free slots. They stay joined in the dock, and leave only when both are empty.</p>
             <p>Every picture has its own difficulty. Harder ones mean a smaller dock, more hidden and linked colonies, and fronts you won't need until later. Every puzzle can be won.</p>
           </details>
+          <button className="btn btn--ghost" onClick={() => setFeedback(true)}>Send feedback</button>
           <p className="version">v{__APP_VERSION__}</p>
         </main>
       )}
+      {look && <LookSheet settings={settings} onSettings={changeSettings} onClose={() => setLook(false)} />}
+      {feedback && <FeedbackSheet where={{ ctx: `Menu, ${total} of ${LEVELS.length} cleared`, shot: null }} onClose={() => setFeedback(false)} />}
       <UpdatePrompt />
     </>
   );

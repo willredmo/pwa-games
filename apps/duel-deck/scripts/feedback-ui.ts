@@ -17,7 +17,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { closeReport, deviceLabels, readReports, removeReport, reopenReport, type Report } from "./feedbackDb";
 
-const PORT = 5180;
+/** Other games run this page too (see feedbackDb.ts), each on its own port. */
+const GAME = process.env.FEEDBACK_TITLE ?? "Duel Deck";
+const PORT = Number(process.env.FEEDBACK_PORT ?? 5180);
 const ORIGINS = new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]);
 const VERSION: string = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")).version;
 
@@ -94,7 +96,7 @@ const PAGE = /* html */ `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Duel Deck feedback</title>
+<title>${GAME} feedback</title>
 <style>
   :root { color-scheme: dark; --bg: #14121f; --panel: #1f1b2e; --line: #3a3454; --fg: #eeeaf8; --muted: #9a93b8; --gold: #f0b429; --red: #ff8a7a; --green: #7fdc9a; }
   * { box-sizing: border-box; }
@@ -133,7 +135,7 @@ const PAGE = /* html */ `<!doctype html>
 </head>
 <body>
 <header>
-  <h1>🐞 Duel Deck feedback</h1>
+  <h1>🐞 ${GAME} feedback</h1>
   <div class="group" id="tabs">
     <button data-tab="open" aria-pressed="true">Open</button>
     <button data-tab="closed" aria-pressed="false">Closed</button>

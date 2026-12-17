@@ -109,6 +109,22 @@
           "shot": { ".validate": "newData.isString() && newData.val().length <= 1000000 && newData.val().beginsWith('data:image/')" },
           "$other": { ".validate": false }
         }
+      },
+      "ant-haul": {
+        "$id": {
+          ".write": "!data.exists()",
+          ".validate": "$id.length <= 40 && newData.hasChildren(['kind', 'text', 'at', 'v'])",
+          "kind": { ".validate": "newData.val() === 'bug' || newData.val() === 'idea'" },
+          "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 2000" },
+          "contact": { ".validate": "newData.isString() && newData.val().length <= 120" },
+          "at": { ".validate": "newData.isNumber()" },
+          "v": { ".validate": "newData.isString() && newData.val().length <= 16" },
+          "c": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "ua": { ".validate": "newData.isString() && newData.val().length <= 400" },
+          "ctx": { ".validate": "newData.isString() && newData.val().length <= 500" },
+          "shot": { ".validate": "newData.isString() && newData.val().length <= 1000000 && newData.val().beginsWith('data:image/')" },
+          "$other": { ".validate": false }
+        }
       }
     },
     "users": {

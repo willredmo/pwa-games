@@ -41,6 +41,9 @@ button:disabled { cursor: default; }
 }
 .btn:active { transform: scale(0.96); }
 .btn--primary { background: var(--accent); color: #fff; box-shadow: inset 0 -5px 0 var(--accent-dark); }
+.btn--soft { background: var(--card); box-shadow: inset 0 -4px 0 rgba(150, 90, 40, 0.18); }
+.btn--soft .muted { display: block; font-size: 13px; font-weight: 600; }
+.sheet .btn--soft { background: #fffdf8; }
 .btn--ghost { background: transparent; color: var(--accent-dark); }
 .btn--sm { padding: 8px 12px; font-size: 15px; }
 .btn--big { font-size: 22px; padding: 18px 22px; }
@@ -89,15 +92,8 @@ button:disabled { cursor: default; }
 .level__name { font-size: 12px; font-weight: 700; }
 /* Ant designs: a card each, with the ant walking on it. */
 .ants { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.ants--strip {
-  display: flex;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  margin: 0 -22px;
-  padding: 4px 22px 8px;
-  flex: none;
-}
-.ants--strip .ant-card { flex: 0 0 96px; }
+.ants--big { grid-template-columns: 1fr 1fr; }
+.ant-card { flex: 0 0 96px; }
 .ant-card {
   background: var(--card);
   border-radius: 14px;
@@ -111,7 +107,8 @@ button:disabled { cursor: default; }
   transition: transform 0.08s;
 }
 .ant-card:active { transform: scale(0.96); }
-.ant-card--on { outline: 3px solid var(--accent); }
+.ant-card--on { outline: 3px solid var(--accent); outline-offset: -1px; }
+.new { margin-left: 6px; padding: 1px 7px; border-radius: 9px; background: #e0403a; color: #fff; font-size: 11px; }
 .sheet .ant-card { background: #fffdf8; }
 .style-card__art { display: block; }
 .how { background: var(--card); border-radius: 14px; padding: 12px 14px; }
@@ -256,6 +253,45 @@ button:disabled { cursor: default; }
 .toggle { display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 700; padding: 6px; }
 .toggle input { width: 22px; height: 22px; }
 .toggle input[switch] { width: auto; height: auto; min-width: 22px; min-height: 22px; }
+
+/* ---------- look chooser ---------- */
+.look { overflow: hidden; }
+.look__list { overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 0; margin: 0 -22px; padding: 3px 22px 8px; }
+.look .btn { flex: none; }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; flex: none; }
+.tab { padding: 10px 4px; border-radius: 13px; font-weight: 800; background: rgba(150, 90, 40, 0.12); }
+.tab--on { background: var(--accent); color: #fff; }
+
+/* ---------- feedback ---------- */
+/* At the top, clear of the keyboard. */
+.overlay--form { place-items: start center; padding-top: calc(env(safe-area-inset-top) + 20px); }
+.feedback { text-align: left; }
+.feedback h2 { text-align: center; }
+.feedback__kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.feedback__kind { padding: 11px 6px; border-radius: 13px; font-weight: 800; background: rgba(150, 90, 40, 0.12); }
+.feedback__kind--on { background: var(--accent); color: #fff; }
+.feedback__field { display: grid; gap: 5px; font-weight: 700; }
+.feedback__field small { font-weight: 500; }
+.feedback__field textarea, .feedback__field input {
+  width: 100%;
+  border: 2px solid rgba(150, 90, 40, 0.28);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #fffdf8;
+  color: inherit;
+  font: inherit;
+  font-size: 16px; /* smaller, and iPhones zoom in on focus */
+  font-weight: 500;
+  resize: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.feedback__field textarea:focus, .feedback__field input:focus { outline: none; border-color: var(--accent); }
+.feedback__shot { justify-content: flex-start; }
+.feedback__shot img { height: 72px; margin-left: auto; border-radius: 8px; }
+.feedback__note { font-size: 13px; line-height: 1.35; }
+.feedback__error { color: #b3261e; font-weight: 700; }
+.feedback .btn:disabled { opacity: 0.5; }
 
 .toast {
   position: fixed;

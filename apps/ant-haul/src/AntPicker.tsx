@@ -10,8 +10,8 @@ const SIZE = 40;
 const LOOP = 3.2;
 const PICK_AT = 1.3;
 
-/** Cards of live ants; tapping one changes how every ant looks. `strip` is one scrolling row. */
-export function AntPicker({ value, onChange, strip = false }: { value: AntDesign; onChange: (d: AntDesign) => void; strip?: boolean }) {
+/** Cards of live ants; tapping one changes how every ant looks. */
+export function AntPicker({ value, onChange }: { value: AntDesign; onChange: (d: AntDesign) => void }) {
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -22,9 +22,6 @@ export function AntPicker({ value, onChange, strip = false }: { value: AntDesign
       c.height = H * dpr;
     }
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    // In the strip, start with the current design in view.
-    const on = root.current!.querySelector<HTMLElement>(".ant-card--on");
-    if (strip && on) root.current!.scrollLeft = on.offsetLeft - root.current!.offsetLeft - (root.current!.clientWidth - on.offsetWidth) / 2;
     const draw = (time: number) => {
       // 3D sprites bake a couple of frames at a time, so this doesn't stall.
       let canBake = true;
@@ -51,10 +48,10 @@ export function AntPicker({ value, onChange, strip = false }: { value: AntDesign
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [strip]);
+  }, []);
 
   return (
-    <div className={strip ? "ants ants--strip" : "ants"} ref={root} role="group" aria-label="Ant design">
+    <div className="ants" ref={root} role="group" aria-label="Ant design">
       {ANT_DESIGNS.map((d) => (
         <button key={d.id} className={`ant-card ${value === d.id ? "ant-card--on" : ""}`} aria-pressed={value === d.id} onClick={() => onChange(d.id)}>
           <canvas aria-hidden="true" style={{ width: W, height: H }} />

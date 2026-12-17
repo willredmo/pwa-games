@@ -12,7 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const PROJECT = "roguelike-games";
-const ROOT = "/feedback/duel-deck";
+/** Whose reports: Ant Haul runs these scripts too, with FEEDBACK_GAME=ant-haul. */
+const ROOT = `/feedback/${process.env.FEEDBACK_GAME ?? "duel-deck"}`;
 
 export interface Report {
   kind: "bug" | "idea";

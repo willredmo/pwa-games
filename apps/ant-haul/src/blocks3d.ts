@@ -22,17 +22,19 @@ export type Tile3D = Exclude<TileStyle, "classic">;
 
 export const BLOCK_STYLES = [
   { id: "classic", name: "Classic" },
-  { id: "candy", name: "Candy" },
-  { id: "gem", name: "Gem" },
-  { id: "marble", name: "Marble" },
-  { id: "tower", name: "Towers" },
-  { id: "glass", name: "Glass" },
   { id: "knit", name: "Knit" },
   { id: "bead", name: "Beads" },
   { id: "blossom", name: "Blossom" },
   { id: "bolt", name: "Bolts" },
   { id: "origami", name: "Origami" },
+  { id: "candy", name: "Candy" },
+  { id: "gem", name: "Gem" },
+  { id: "marble", name: "Marble" },
+  { id: "tower", name: "Towers" },
+  { id: "glass", name: "Glass" },
 ] as const;
+/** Marked "New" in the chooser. */
+export const NEW_STYLES: ReadonlySet<string> = new Set(["knit", "bead", "blossom", "bolt", "origami"]);
 export type BlockStyle = (typeof BLOCK_STYLES)[number]["id"];
 export type Block3D = Exclude<BlockStyle, "classic">;
 

@@ -1,7 +1,7 @@
 {
   "name": "ant-haul",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "deals": "node tools/deals.mjs",
+    "feedback": "node tools/feedback.mjs",
+    "feedback:ui": "node tools/feedback.mjs --ui",
     "icons": "node scripts/icons.mjs",
     "release": "pnpm build && firebase deploy --only hosting:ant-haul",
     "phone": "pnpm build && firebase hosting:channel:deploy phone --only ant-haul --expires 30d"

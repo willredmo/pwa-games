@@ -16,7 +16,10 @@ document.addEventListener(
   },
   { passive: false },
 );
-document.addEventListener("contextmenu", (e) => e.preventDefault());
+// (Text fields keep theirs, for pasting.)
+document.addEventListener("contextmenu", (e) => {
+  if (!(e.target as Element).closest?.("input, textarea")) e.preventDefault();
+});
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
