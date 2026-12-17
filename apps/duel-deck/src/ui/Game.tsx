@@ -2027,6 +2027,20 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         ? 0
         : nextAugmentRound(round, playerAug.current) - round;
 
+  /**
+   * The last round's gains and Trade gold, waiting to be shown on the board.
+   * Played once the player is back at their row: they used to run (and
+   * chime) behind the upgrade or event choice the round opened with, or the
+   * pass-and-play cover.
+   */
+  const roundShow = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (phase !== "pick" || covered) return;
+    const show = roundShow.current;
+    roundShow.current = null;
+    show?.();
+  }, [phase, covered]);
+
   useEffect(() => {
     if (phase !== "battle" || !result) return;
     setFeed([]);
@@ -2165,25 +2179,29 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           // units stood in the bigger battle layout (far off on a phone).
           setGains(grew);
           otherRound.current.gains = enemyGrew;
-          if (grew.length > 0) {
-            timeout(() => {
-              const live = viewRef.current?.board;
-              if (live) flashGrowth(live, grew);
-            }, prefersReducedMotion() ? 100 : BOARD_ZOOM_MS);
-          }
-          // Merchants' and Tax collectors' gold pops on each, one after another
-          // (Bounty hunters' popped on their kills during the battle).
-          lastTrade.current
-            .filter((l) => l.unit && l.kind !== "bounty")
-            .forEach((l, i) => {
+          const zoomed = performance.now() + (prefersReducedMotion() ? 100 : BOARD_ZOOM_MS);
+          roundShow.current = () => {
+            const wait = Math.max(150, zoomed - performance.now());
+            if (grew.length > 0) {
               timeout(() => {
                 const live = viewRef.current?.board;
-                const cell = live && findUnitCell(live, l.unit!);
-                if (!live || !cell) return;
-                fxAt(live, cell, "stat-gain", { text: `+${l.gold}🪙${l.kind === "levy" ? " levy" : ""}` });
-                sfx("coin");
-              }, (prefersReducedMotion() ? 100 : BOARD_ZOOM_MS) + (grew.length ? 500 : 0) + i * 380);
-            });
+                if (live) flashGrowth(live, grew);
+              }, wait);
+            }
+            // Merchants' and Tax collectors' gold pops on each, one after another
+            // (Bounty hunters' popped on their kills during the battle).
+            lastTrade.current
+              .filter((l) => l.unit && l.kind !== "bounty")
+              .forEach((l, i) => {
+                timeout(() => {
+                  const live = viewRef.current?.board;
+                  const cell = live && findUnitCell(live, l.unit!);
+                  if (!live || !cell) return;
+                  fxAt(live, cell, "stat-gain", { text: `+${l.gold}🪙${l.kind === "levy" ? " levy" : ""}` });
+                  sfx("coin");
+                }, wait + (grew.length ? 500 : 0) + i * 380);
+              });
+          };
         }
       }, scaled(RESULT_MS) + (boom ? scaled(EXPLOSION_DELAY_MS) + EXPLOSION_MS : 0) + (blast ? BAR_BLAST_DELAY_MS + HP_BAR_BLAST_MS : 0));
     };

@@ -19,6 +19,13 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.27.1",
+    date: "Dec 17, 2026",
+    notes: [
+      "The gold and gains your units earned in a round now wait until you've chosen your upgrade or event. They used to play behind that screen, where you couldn't see them.",
+    ],
+  },
+  {
     version: "1.27.0",
     date: "Dec 17, 2026",
     notes: [

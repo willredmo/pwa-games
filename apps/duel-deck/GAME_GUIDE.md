@@ -1,6 +1,6 @@
 # Duel Deck: how the game works
 
-**Snapshot of v1.27.0 (2026-12-17).** A plain-language guide to the game as it
+**Snapshot of v1.27.1 (2026-12-17).** A plain-language guide to the game as it
 stands: what a match is, every unit, the gold economy, upgrades, modes and
 progression. Numbers and the tables in the appendices come from the code, so
 they're correct for this version. To refresh this file after the game

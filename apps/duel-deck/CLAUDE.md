@@ -1343,6 +1343,9 @@ behind on health first (a tie is a coin toss from the seed).
   player waits on it (`showTheirEvent`, held until this device is on that round), and
   the first has `EVENT_SECONDS` 20 before the first offer is taken. What it gave
   travels in the commit as usual. A rematch clears `events`.
+- **Effects after a round wait for the row** (1.27.1): gains and coin pops go in `roundShow`,
+  played when the phase is "pick" and the phone uncovered. A bare `timeout` after
+  `startRound` plays behind whatever choice the round opens with.
 - Setting `MatchRules.events` (absent = on; also in the room's rules), telemetry `ev/<n>`:
   **deploy the database rules before the release**, or hosting fails.
 - **`pnpm lab --events`** (6000 each, one event against none, at rounds 4 / 8 / 16):
