@@ -24,6 +24,8 @@ import {
 // About folded away (open by itself when an update is waiting).
 
 export interface MenuPanelProps {
+  /** A Gauntlet fight: the only way out is back to the run, which keeps it. */
+  gauntlet?: boolean;
   onClose: () => void;
   onCodex: () => void;
   onNotes: () => void;
@@ -60,7 +62,7 @@ export interface MenuPanelProps {
 type CheckState = "idle" | "checking" | "done";
 
 export function MenuPanel(props: MenuPanelProps) {
-  const { onClose, onCodex, onNotes, onHelp, onFeedback, onNewMatch, onPlayAgain, restart, onExit, sound, onSound, music, onMusic, look, onLook, graphics, onGraphics, difficultyLabel, rulesLabel, online, hotseat } = props;
+  const { onClose, onCodex, onNotes, onHelp, onFeedback, onNewMatch, onPlayAgain, restart, onExit, sound, onSound, music, onMusic, look, onLook, graphics, onGraphics, difficultyLabel, rulesLabel, online, hotseat, gauntlet } = props;
   const waiting = usePwaUpdate();
   const [latest, setLatest] = useState<DeployInfo | null>(null);
   const [check, setCheck] = useState<CheckState>("idle");
@@ -140,7 +142,7 @@ export function MenuPanel(props: MenuPanelProps) {
           <span>
             {hotseat ? `🤝 ${hotseat[0]} vs ${hotseat[1]}` : online ? "🌐 Online duel" : `🤖 vs ${difficultyLabel}`} · ⚙️ {rulesLabel}
           </span>
-          <small>Fixed for this match{online ? "" : ". New match to change them"}.</small>
+          <small>Fixed for this match{online || gauntlet ? "" : ". New match to change them"}.</small>
         </p>
 
         {confirmNew ? (
@@ -156,6 +158,12 @@ export function MenuPanel(props: MenuPanelProps) {
                 <button className="primary-btn primary-btn--danger" onClick={onNewMatch}>New match</button>
               )}
             </span>
+          </div>
+        ) : gauntlet ? (
+          <div className="menu-actions menu-actions--one">
+            <button className="menu-action" onClick={onExit}>
+              🏰 Leave the fight<small>Come back to it from the Gauntlet</small>
+            </button>
           </div>
         ) : online ? (
           <div className={`menu-actions${restart ? "" : " menu-actions--one"}`}>

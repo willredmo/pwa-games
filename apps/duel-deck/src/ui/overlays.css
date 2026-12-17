@@ -1478,3 +1478,42 @@ button.econ-bar__gold:hover { border-color: #e2b24a; }
   .tabs--three { gap: 0.25rem; }
   .tabs--three .tab { padding-inline: 0.4rem; font-size: 0.74rem; }
 }
+
+/* The Gauntlet between fights (ui/Gauntlet.tsx). */
+.gauntlet { width: min(100%, 27rem); max-height: min(100%, 50rem); overflow-y: auto; display: grid; gap: 0.65rem; align-content: start; }
+.gauntlet > * { margin-block: 0; min-width: 0; }
+.run-map { display: grid; grid-template-columns: repeat(8, 1fr); gap: 0.3rem; list-style: none; padding: 0; }
+.run-map__pip { display: grid; place-items: center; height: 1.9rem; border-radius: 8px; background: #1f1b2e; border: 1px solid #3a3454; color: var(--muted); font-size: 0.8rem; font-weight: 800; }
+.run-map__pip--boss { border-color: #a7842f; }
+.run-map__pip--won { background: rgba(126, 226, 160, 0.14); border-color: #3f8f5c; color: #7ee2a0; }
+.run-map__pip--next { background: rgba(240, 180, 41, 0.18); border-color: #f0b429; color: #ffd666; }
+.run-map__pip--lost { background: rgba(255, 133, 119, 0.14); border-color: #a5463c; color: #ff8577; }
+.run-state { display: grid; gap: 0.45rem; }
+.run-hp { position: relative; overflow: hidden; height: 1.5rem; border-radius: 999px; background: #1f1b2e; border: 1px solid #3a3454; display: grid; place-items: center; font-size: 0.8rem; }
+.run-hp__fill { position: absolute; inset: 0; background: linear-gradient(90deg, #2f6fb0, #4f9bff); transform-origin: left; }
+.run-hp b { position: relative; }
+.run-kept { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.run-kept:empty { display: none; }
+.run-chip { padding: 0.2rem 0.55rem; border-radius: 999px; background: #2a2540; border: 1px solid #3a3454; font-size: 0.74rem; font-weight: 700; }
+.run-chip--relic { border-color: #a7842f; color: #ffd666; }
+.run-title { font-size: 1rem; }
+.run-title--big { font-size: 1.35rem; text-align: center; }
+.run-note { font-size: 0.82rem; color: var(--muted); }
+.run-options { display: grid; gap: 0.45rem; }
+.run-options--two { grid-template-columns: 1fr 1fr; }
+.run-options--units { grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); }
+.run-option { font: inherit; color: var(--fg); display: flex; flex-direction: column; align-items: center; gap: 0.3rem; min-width: 0; padding: 0.6rem 0.5rem; text-align: center; border-radius: 12px; border: 2px solid #3a3454; background: #1f1b2e; cursor: pointer; }
+.run-option small { display: block; color: var(--muted); font-size: 0.75rem; line-height: 1.3; }
+.run-option--wide { flex-direction: row; text-align: left; gap: 0.7rem; padding: 0.55rem 0.7rem; }
+.run-option__icon { font-size: 1.5rem; line-height: 1; }
+.run-option--on { border-color: #f0b429; background: rgba(240, 180, 41, 0.12); }
+.run-option:focus-visible { outline: 2px solid #f0b429; outline-offset: 2px; }
+.run-option:active { transform: translateY(1px); }
+.run-foe__units { display: flex; justify-content: center; align-items: center; min-height: 2.2rem; }
+.run-reward { margin-top: auto; width: 100%; padding-top: 0.45rem; border-top: 1px solid #3a3454; font-size: 0.84rem; }
+.run-reward b { color: #ffd666; }
+.run-rarity--gold { color: #ffd666; }
+.run-rarity--prismatic { color: #d9b6ff; }
+.run-go { position: sticky; bottom: 0; }
+.run-quit { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.5rem; font-size: 0.84rem; }
+.run-quit__yes { color: #ff8577; }

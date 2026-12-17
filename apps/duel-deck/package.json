@@ -1,7 +1,7 @@
 {
   "name": "duel-deck",
   "private": true,
-  "version": "1.27.1",
+  "version": "1.28.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -18,6 +18,7 @@
     "feedback": "esbuild scripts/feedback.ts --bundle --platform=node --format=cjs --log-level=error --outfile=node_modules/.cache/feedback.cjs && node node_modules/.cache/feedback.cjs",
     "feedback:ui": "esbuild scripts/feedback-ui.ts --bundle --platform=node --format=cjs --log-level=error --outfile=node_modules/.cache/feedback-ui.cjs && node node_modules/.cache/feedback-ui.cjs",
     "lab": "esbuild scripts/lab.ts --bundle --platform=node --format=cjs --log-level=error --outfile=node_modules/.cache/lab.cjs && node node_modules/.cache/lab.cjs",
+    "gauntlet": "esbuild scripts/gauntlet.ts --bundle --platform=node --format=cjs --log-level=error --outfile=node_modules/.cache/gauntlet.cjs && node node_modules/.cache/gauntlet.cjs",
     "guide": "esbuild scripts/guide.ts --bundle --platform=node --format=cjs --log-level=error --outfile=node_modules/.cache/guide.cjs && node node_modules/.cache/guide.cjs",
     "upgrades": "esbuild scripts/upgrades.ts --bundle --platform=node --format=cjs --log-level=error --outfile=node_modules/.cache/upgrades.cjs && node node_modules/.cache/upgrades.cjs",
     "quick": "tsc --noEmit && pnpm -s upgrades | tail -3 && pnpm -s netcheck 120 && pnpm -s sim 1500 --aug=random --brief",

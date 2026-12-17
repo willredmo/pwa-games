@@ -1,6 +1,6 @@
 # Duel Deck: how the game works
 
-**Snapshot of v1.27.1 (2026-12-17).** A plain-language guide to the game as it
+**Snapshot of v1.28.0 (2026-12-17).** A plain-language guide to the game as it
 stands: what a match is, every unit, the gold economy, upgrades, modes and
 progression. Numbers and the tables in the appendices come from the code, so
 they're correct for this version. To refresh this file after the game
@@ -180,9 +180,40 @@ tutorial and the daily challenge have no events.
 - **Daily challenge:** one round, the same for everyone that day (from the
   date). Seven free units, 30🪙 for levels, slots and the day's upgrades, and
   a fixed enemy row. Rated easy, medium or hard. Progression doesn't apply.
+- **🏰 Gauntlet:** eight short fights in a row on one life (see below).
 - **Tutorial:** a guided first match vs Easy, never saved.
 - **Replay:** watch the last fight again.
 - Matches save at the start of every build phase; Continue resumes them.
+
+### The Gauntlet
+
+A run of eight fights against the CPU on one pool of 100 health, which carries
+from fight to fight. The 4th fight is a mini-boss and the 8th the final boss.
+
+- **Start:** choose a tier (Bronze; Silver and Gold open once you win all
+  eight on the tier below) and which upgrades you can be offered (as Unlocks
+  in a match). Then pick 1 of 3 commanders for the whole run.
+- **Before each fight:** choose between two opponents. Each shows its units,
+  its health (25 at first, up to 100) and its reward. One of the two always
+  gives a relic; the other gold (8 for the next fight), training (2 levels
+  for the unit you keep) or rest (30 more health).
+- **Opponents:** six themed ones (Raiders, Shield wall, Young order, Temple,
+  Caravan, Pike line), each mostly dealt its own few units. Bosses break a
+  rule: 🪞 the Mirror starts with your kept unit, commander and upgrade; 🏛️ the
+  Tax Office takes 1 gold from your income every round; 🏯 the Wall has Iron
+  Line from round 1; 🐝 the Swarm has all 8 slots open, with less health.
+- **After a win:** heal 15 (35 after a boss), then keep one unit, at half its
+  levels, and one upgrade that isn't a choose-a-unit one. Everything else on
+  the row goes.
+- **Relics** last the run: 🗡️ +1 attack to your units, 🛡️ +3 health,
+  🪶 +2 attack and +3 health to your front unit, 👛 4 more gold each fight,
+  📿 1 more gold a round, 🏕️ one more slot, 🎲 one more free reroll,
+  📘 2 extra levels on your first card each fight, 🧰 heal 10 more after fights.
+- **The CPU** plays Normal, and Hard for Gold's bosses. Silver and Gold
+  opponents start with higher levels.
+- **XP:** 60 a fight won, 120 a boss, 200 more for finishing, plus 25% on
+  Silver and 50% on Gold. Giving up keeps what the fights won earned. Your
+  best run is kept on your account. A run saves separately from matches.
 
 ## 9. Match settings
 

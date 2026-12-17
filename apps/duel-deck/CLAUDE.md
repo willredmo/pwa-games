@@ -1325,6 +1325,33 @@ ones are noisy). Judge the low ones in real play. **Also seen:** under gold
 everywhere Apotheosis (81%), Golden age (76%) and Legion (74%) read far above
 the rest (they were ~71/60/56): worth a balance pass.
 
+### The Gauntlet (2026-12-17, roadmap step 7; no `PROTOCOL` change)
+`game/gauntlet.ts` (rules, the run and its save `duel-deck:gauntlet`), `game/relics.ts`,
+`ui/Gauntlet.tsx` (everything between fights). Eight fights, bosses 4th and 8th.
+- **A fight is a saved match.** `startFight` builds a `SavedMatch` at round 1 with both
+  rows placed, and Game resumes it. Its `gauntlet` prop only redirects saving (`onSave`),
+  reports the end (`onEnd`, before the result screen shows, so closing the app there
+  loses nothing) and names the opponent. No telemetry, no match XP.
+- **The enemy has its own full health** (`Board.foeHp`): pass the side to
+  `startHpOf(board, side)`. Catch-up gold (`lead`) and event order compare shares.
+- **Opponents are held to their units by bans** on their purse. The fewer types a side
+  buys, the faster it merges, so early fights mix in `EXTRA_TYPES` others, and the
+  Easy CPU (all its gold on cards) is *stronger* than Normal here: never use it.
+- Boss rules: `AugmentState.forced` (the Wall's class bonus), `Econ.office` (a levy with
+  no collector), slots (Swarm), `revive` (Mirror). Choose-a-unit upgrades do nothing through
+  `takeAugment` alone: an opponent can't hold one, and a player can't carry one (`canKeep`).
+- Relics: `AugmentState.relics`; stats in `applyAugments` (`rel-*` auras), the rest set on
+  the purse in `startFight`. Two choices come from the seed, so a reload shows the same.
+- Best run: `runScore` (8 a tier), on the device and at `users/<uid>/duel-deck/run`.
+  **Deploy the database rules before the release**, or accounts don't keep it.
+- Kept units carry half their levels and growth (`halved`): whole, one unit won the
+  next fight in two rounds.
+- **`pnpm gauntlet [runs] --tier=1|2|3 [--bot=normal|hard]`** plays whole runs. Hard bot
+  finishes Bronze ~12%, Silver ~3%, Gold ~1%; fights are 4-9 rounds. Bosses win most
+  (Wall, Tax Office), the Young order least.
+- **Testing tip:** editing `match.board.hp.enemy` down makes the CPU spend its gold healing
+  and field nothing. Lower `foeHp` with it.
+
 ### Round events (2026-12-17, roadmap step 6; `PROTOCOL` 34)
 `game/events.ts`: nine offers; on event rounds (`isEventRound`: 4, 8, 13, 16, 20, 25…,
 never an upgrade round) both players see the same three and take one each, the one

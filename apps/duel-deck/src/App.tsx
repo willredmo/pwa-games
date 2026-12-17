@@ -21,8 +21,10 @@ import { startAccount, useAccount, useUsername } from "./online/account";
 import { AccountPanel } from "./ui/Account";
 import { ProgressPanel } from "./ui/Progress";
 import { ChallengeScreen } from "./ui/Challenge";
+import { GauntletScreen } from "./ui/Gauntlet";
+import { FIGHTS, endFight, fightLabel, getFoe, loadRun, runScore, runXp, saveRun, type Gauntlet } from "./game/gauntlet";
 import { dailyChallenge, dayKey, loadResults, recordTry } from "./game/challenge";
-import { useProgress } from "./online/progress";
+import { awardRun, recordRun, useProgress, type XpAward } from "./online/progress";
 import { seatNames } from "./game/hotseat";
 import { styleUnlockLevel } from "./game/progression";
 import "./App.css";
@@ -62,6 +64,8 @@ interface Run {
   tutorial?: boolean;
   /** A daily challenge (its UTC day). */
   challenge?: { day: string };
+  /** A fight of the Gauntlet run in progress. */
+  gauntlet?: boolean;
 }
 
 /** A code from a shared invite link (?join=CODE), taken once at startup. */
@@ -111,6 +115,22 @@ export default function App() {
   const [progressOpen, setProgressOpen] = useState(false);
   /** The daily challenge screen: which day, the last answer and how it went. */
   const [challengeView, setChallengeView] = useState<{ day: string; last?: boolean } | null>(null);
+
+  /** The Gauntlet run (its own save), its screen, and what it earned once over. */
+  const [gauntlet, setGauntlet] = useState<Gauntlet | null>(loadRun);
+  const [gauntletOpen, setGauntletOpen] = useState(false);
+  const [runAward, setRunAward] = useState<XpAward | undefined>();
+  const keepRun = (next: Gauntlet | null) => {
+    setGauntlet(next);
+    saveRun(next);
+    if (next?.stage !== "over") setRunAward(undefined);
+  };
+
+  /** A run is over, however it ended: XP for the fights won. */
+  const endRun = (over: Gauntlet) => {
+    keepRun(over);
+    if (over.fight > 0) setRunAward(awardRun(runXp(over)));
+  };
 
   // Follow the account only if this device signed in before; a guest loads nothing.
   useEffect(startAccount, []);
@@ -170,6 +190,14 @@ export default function App() {
     setScreen("game");
   };
 
+  /** Into the Gauntlet fight `g` holds: a new one, or the one left part-way. */
+  const startGauntlet = (g: Gauntlet) => {
+    if (settings.sound) unlockSound();
+    keepRun(g);
+    setRun({ id: ++runId.n, resume: g.match!, difficulty: g.match!.difficulty ?? "normal", gauntlet: true });
+    setScreen("game");
+  };
+
   /** Play a day's challenge in a Game (its picks on the normal board), then back to the calendar. */
   const startChallenge = (day: string) => {
     if (settings.sound) unlockSound();
@@ -217,6 +245,8 @@ export default function App() {
       saveSession(null);
       setSavedOnline(null);
     }
+    // A Gauntlet fight goes back to its run.
+    if (run?.gauntlet) setGauntletOpen(true);
     setRun(null);
     setScreen("title");
     setSaved(loadMatch()); // may have been cleared, or advanced several rounds
@@ -254,6 +284,26 @@ export default function App() {
           online={run.online}
           hotseat={run.hotseat}
           tutorial={run.tutorial}
+          gauntlet={
+            run.gauntlet && gauntlet
+              ? {
+                  foe: getFoe(gauntlet.foe)!,
+                  label: fightLabel(gauntlet.fight),
+                  onSave: (match) => setGauntlet((g) => {
+                    if (!g || g.stage !== "fight") return g;
+                    const next = { ...g, match };
+                    saveRun(next);
+                    return next;
+                  }),
+                  onEnd: (end) => {
+                    const next = endFight(gauntlet, end);
+                    if (next.fight > 0) recordRun(runScore(next));
+                    if (next.stage === "over") endRun(next);
+                    else keepRun(next);
+                  },
+                }
+              : undefined
+          }
           challenge={
             run.challenge && {
               ch: dailyChallenge(run.challenge.day),
@@ -287,7 +337,7 @@ export default function App() {
           onExit={toTitle}
           onRematch={(match) => run.online && startOnline({ ...run.online, match })}
           onPlayAgain={
-            run.online || run.tutorial || run.challenge
+            run.online || run.tutorial || run.challenge || run.gauntlet
               ? undefined
               : (difficulty, rules) => {
                   if (settings.sound) unlockSound();
@@ -324,6 +374,8 @@ export default function App() {
           onHelp={() => setHelp(true)}
           onCodex={() => setUnits(true)}
           onChallenge={() => setChallengeView({ day: dayKey() })}
+          onGauntlet={() => setGauntletOpen(true)}
+          gauntletNote={gauntlet && gauntlet.stage !== "over" ? `In progress · ${gauntlet.fight} of ${FIGHTS} won` : "Eight fights, one life"}
           challengeDone={!!loadResults()[dayKey()]?.wonAt}
           onNotes={() => {
             setNotes(true);
@@ -380,6 +432,24 @@ export default function App() {
           onDay={(day) => setChallengeView({ day })}
           onPlay={startChallenge}
           onClose={() => setChallengeView(null)}
+        />
+      )}
+      {gauntletOpen && screen === "title" && (
+        <GauntletScreen
+          run={gauntlet}
+          best={progress.bestRun}
+          xp={runAward}
+          rules={rulesFrom(settings)}
+          onUnlocks={(unlocks) => setSettings((s) => ({ ...s, unlocks }))}
+          onRun={keepRun}
+          onGiveUp={() => gauntlet && (gauntlet.fight > 0 ? endRun({ ...gauntlet, stage: "over", won: false, foe: undefined, match: undefined }) : keepRun(null))}
+          onFight={startGauntlet}
+          onProgress={() => setProgressOpen(true)}
+          onClose={() => {
+            setGauntletOpen(false);
+            // A finished run has been read: the next visit starts a new one.
+            if (gauntlet?.stage === "over") keepRun(null);
+          }}
         />
       )}
       {help && <HelpPanel onClose={() => setHelp(false)} />}

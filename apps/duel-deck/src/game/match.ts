@@ -90,7 +90,7 @@ export const UNIT_REROLLS = 1;
 export const AUGMENT_REROLLS = 1;
 
 export function unitRerollsFor(state: AugmentState): number {
-  return UNIT_REROLLS + (hasAugment(state, "scout") ? 1 : 0) + (state.commander === "gambler" ? GAMBLER_REROLLS : 0);
+  return UNIT_REROLLS + (hasAugment(state, "scout") ? 1 : 0) + (state.commander === "gambler" ? GAMBLER_REROLLS : 0) + (state.relics?.includes("dice") ? 1 : 0);
 }
 
 /** Whether this side chooses an upgrade this round: every 3rd, with Strategist's first brought forward. */
@@ -234,8 +234,9 @@ export function clampStartHp(n: number): number | null {
   return Number.isFinite(n) ? Math.min(START_HP_MAX, Math.max(START_HP_MIN, Math.round(n))) : null;
 }
 
-/** The pool this match started with (saves from before the setting read as 200). */
-export function startHpOf(board: Board): number {
+/** The pool this match started with, or one side's full health, which can differ in the Gauntlet (saves from before the setting read as 200). */
+export function startHpOf(board: Board, side?: Side): number {
+  if (side === ENEMY && board.foeHp) return board.foeHp;
   return board.startHp ?? START_HP;
 }
 
@@ -756,7 +757,7 @@ function hardUpgrade(
 ): { def: AugmentDef; target: Unit | null } | null {
   const opp: Side = side === PLAYER ? ENEMY : PLAYER;
   const units = sideUnits(board, side);
-  const startHp = startHpOf(board);
+  const startHp = startHpOf(board, side);
   const scout = cloneBoard(board);
   const predicted = cloneBoard(board);
   predictPicks(predicted, opp, oppAug);
@@ -992,7 +993,7 @@ export function aiEconomyCommit(
 ): string[] {
   const e = econOf(state);
   const difficulty = opts.difficulty ?? "normal";
-  const startHp = startHpOf(board);
+  const startHp = startHpOf(board, side);
   const sinks = difficulty !== "easy" && opts.sinks !== false;
   if (sinks) {
     // Low on health: heal first, it's what keeps the match going.
@@ -1272,7 +1273,7 @@ export function aiTakeAugment(
   allowed?: ReadonlySet<string>,
 ): string | null {
   const units = sideUnits(board, side);
-  const startHp = startHpOf(board);
+  const startHp = startHpOf(board, side);
   const ctx = { board, side, allowed };
   const offer = offerAugments(state, augmentOfferCount(state), rarity, ctx);
   if (difficulty !== "easy") {
@@ -1449,8 +1450,8 @@ export function refreshForRound(
   const pCap = board.mods.player!.capacity!;
   const eCap = board.mods.enemy!.capacity!;
   const { startHp, synergies } = rulesOf(board);
-  applyAugments(p, playerAug, board.hp.player, e.length, pCap, synergies ? synergyOf(p, pCap) : null, startHp, levelCapOf(board));
-  applyAugments(e, enemyAug, board.hp.enemy, p.length, eCap, synergies ? synergyOf(e, eCap) : null, startHp, levelCapOf(board));
+  applyAugments(p, playerAug, board.hp.player, e.length, pCap, synergies ? (playerAug.forced ?? synergyOf(p, pCap)) : null, startHp, levelCapOf(board));
+  applyAugments(e, enemyAug, board.hp.enemy, p.length, eCap, synergies ? (enemyAug.forced ?? synergyOf(e, eCap)) : null, startHpOf(board, ENEMY), levelCapOf(board));
   // Sabotage reaches across: each side's holds the other's front down. After
   // both sides are computed, since it acts on the opponent's finished stats.
   if (hasAugment(playerAug, "sabotage")) sabotage(e[0]);

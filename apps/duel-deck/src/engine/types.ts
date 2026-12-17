@@ -228,6 +228,8 @@ export interface Board {
   hp: Record<Side, number>;
   /** The pool both players started the match with (the title screen's choice; absent = 200). */
   startHp?: number;
+  /** The enemy's full health, when it isn't `startHp` (a Gauntlet fight). */
+  foeHp?: number;
   /**
    * Extra row slots each side has earned by bringing units to the level cap
    * (one per unit, up to MAX_EARNED_SLOTS). Never shrinks, so replacing a

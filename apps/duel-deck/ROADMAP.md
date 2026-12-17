@@ -16,7 +16,7 @@ updates the patch notes, `CLAUDE.md` and (`pnpm guide`) the game guide.
 | 4 | 1.25.0 | Pass and play, QR joining | M | live since 2026-12-17 |
 | 5 | 1.26.0 | Commanders | M | live since 2026-12-17 |
 | 6 | 1.27.0 | Round events | M | live since 2026-12-17 |
-| 7 | 1.28.0 | Gauntlet run | L | 5, 6 |
+| 7 | 1.28.0 | Gauntlet run | L | live since 2026-12-17 |
 | 8 | 1.29.0 | Ghost duels | L | 2 |
 | 9 | 1.30.0 | Unit art at four detail levels | L | none; before 10 |
 | 10 | 2.0.0 | Menu and UI redesign | L | 4-9 |
@@ -129,26 +129,16 @@ player behind on health picks first**, and what they take is gone.
   timer that takes the first offer.
 - A match setting. Falls on rounds without an upgrade choice (12 moves to 13).
 
-## 7. Gauntlet run (1.28.0)
+## 7. Gauntlet run (1.28.0): live
 
-The roguelike run. Eight fights in a row, one life.
+Eight fights in a row, one life. As planned, with these changes from the sims:
 
-- **Map:** 3 fights, a mini-boss, 3 fights, a boss. Before each fight you choose
-  between 2 opponents, each showing its theme and reward.
-- **Short fights:** 60 health each, so about 10-12 rounds. Your health carries
-  over, with a small heal between fights.
-- **Keep between fights:** your commander, one unit and one upgrade of your
-  choice, plus the reward. The enemy's starting row grows to match.
-- **Bosses** break a rule: the Mirror (copies your kept unit), the Tax Office
-  (levies all game), the Wall (Iron Line from round 1), the Swarm (8 slots).
-- **Rewards:** relics (small permanent passives, sharing the commander code),
-  gold, a level, a heal.
-- **After a run:** XP by fights won, and a best run on your profile. Difficulty
-  tiers open as you win.
-- Saved separately from a normal match, so both can be in progress.
-
-Size check: a full run is ~80-90 rounds. If that's too long on a phone, cut
-to five fights before cutting the bosses.
+- **100 health, not 60**, and enemies with less (25 to 100): at 60 a fight was
+  over in two rounds. A full run is ~50-65 rounds.
+- **The kept unit drops to half its levels.** Whole, it won the next fight alone.
+- **Opponents:** six themed ones and four bosses. One of each pair gives a relic.
+- **Tiers:** Bronze, Silver, Gold. The Hard CPU finishes about 12%, 3% and 1% of
+  runs. Players beat it far more often than it beats this, so judge in real play.
 
 ## 8. Ghost duels (1.29.0)
 

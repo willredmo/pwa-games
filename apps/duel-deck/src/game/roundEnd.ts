@@ -61,7 +61,7 @@ export function settleRound(
   if (state.econ) {
     state.econ.lossBonus = lost && (result.lead ?? 0) >= catchUpGap(startHpOf(result.board)) ? ECON.lossGold : 0;
     // Last reserves: once, the first round that ends with the pool low.
-    if (hasAugment(state, "last-reserves") && !state.econ.reservesUsed && result.board.hp[side] < startHpOf(result.board) * RESERVES_BELOW) {
+    if (hasAugment(state, "last-reserves") && !state.econ.reservesUsed && result.board.hp[side] < startHpOf(result.board, side) * RESERVES_BELOW) {
       state.econ.reserves = RESERVES_GOLD;
       state.econ.reservesUsed = true;
     }
@@ -117,10 +117,10 @@ export function settleRound(
     const def = getAugment(id);
     return sum + (def?.healEachRound ?? 0) + (won ? (def?.healOnWin ?? 0) : 0);
   }, 0);
-  const heal = Math.round(share * startHpOf(result.board));
+  const heal = Math.round(share * startHpOf(result.board, side));
   if (heal > 0 && !result.matchWinner) {
     const hp = result.board.hp[side];
-    healed = Math.max(0, Math.min(heal, startHpOf(result.board) - hp));
+    healed = Math.max(0, Math.min(heal, startHpOf(result.board, side) - hp));
     result.board.hp[side] = hp + healed;
   }
   return healed;
@@ -241,6 +241,8 @@ export function settleTrade(result: RoundResult, committed: Board, player: Augme
       const earn = best.g * (boost("iron-ledger") ? 2 : 1);
       lines.push({ side, unit: best.u.id, key: best.u.key, merges: best.u.merges, kind: "levy", gold: earn });
     }
+    const office = state[side].econ?.office ?? 0;
+    if (office > levy[side]) levy[side] = office;
     if (synergyOf(row, capacityOf(committed, side)) === "trade") {
       guild[side] = true;
       gain[side] += GUILD_GOLD;

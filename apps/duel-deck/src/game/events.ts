@@ -79,7 +79,9 @@ export function giftFor(seed: string, round: number, a: AugmentState, b: Augment
  */
 export function dealEvent(seed: string, round: number, board: Board, player: AugmentState, enemy: AugmentState, startHp: number, playerIsA = true, upgrades = true): EventDeal {
   const states = [player, enemy];
-  const low = Math.min(board.hp.player, board.hp.enemy);
+  // As shares of full, since a Gauntlet enemy's pool can be smaller.
+  const foe = board.foeHp ? Math.round((board.hp.enemy * startHp) / board.foeHp) : board.hp.enemy;
+  const low = Math.min(board.hp.player, foe);
   const gift = upgrades ? giftFor(seed, round, player, enemy) : undefined;
   // Only offers that are some use to whoever is left with them.
   const ok = (id: string) =>
@@ -92,7 +94,7 @@ export function dealEvent(seed: string, round: number, board: Board, player: Aug
     .sort((x, y) => x.at - y.at)
     .slice(0, 3)
     .map((x) => x.id);
-  const gap = board.hp.player - board.hp.enemy;
+  const gap = board.hp.player - foe;
   const aFirst = hash01(`${seed}:first:${round}`) < 0.5;
   const first: Side = gap < 0 ? "player" : gap > 0 ? "enemy" : aFirst === playerIsA ? "player" : "enemy";
   return { round, ids, ...(gift && ids.includes("gift") ? { gift } : {}), first, ...(gap === 0 ? { tied: true } : {}) };

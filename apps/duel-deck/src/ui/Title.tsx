@@ -46,6 +46,9 @@ export interface TitleProps {
   onResumeHotseat: () => void;
   onHelp: () => void;
   onCodex: () => void;
+  /** Open the Gauntlet, and where its run stands. */
+  onGauntlet: () => void;
+  gauntletNote: string;
   /** Open the daily challenge. */
   onChallenge: () => void;
   /** Today's challenge is won on this device. */
@@ -135,14 +138,14 @@ export function Title(props: TitleProps) {
           </button>
         )}
 
-        <button className="title-nudge title-nudge--daily" onClick={props.onChallenge}>
-          <span aria-hidden="true">📅</span>
-          <span className="title-nudge__text">
-            <strong>Daily challenge</strong>
-            <small>{props.challengeDone ? "✓ Done today · try past days" : "One round, the same for everyone today"}</small>
-          </span>
-          <span className="title-nudge__go" aria-hidden="true">›</span>
-        </button>
+        <div className="title__row">
+          <button className="title-btn" onClick={props.onGauntlet}>
+            🏰 Gauntlet <small>{props.gauntletNote}</small>
+          </button>
+          <button className="title-btn" onClick={props.onChallenge}>
+            📅 Daily challenge <small>{props.challengeDone ? "✓ Done today" : "One round a day"}</small>
+          </button>
+        </div>
 
         <section className="title-card" aria-labelledby="title-cpu">
           <h2 id="title-cpu" className="title-card__label">

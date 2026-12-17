@@ -21,7 +21,7 @@ const HOTSEAT_KEY = "duel-deck:hotseat";
 export type MatchKind = "cpu" | "hotseat";
 const keyOf = (kind: MatchKind) => (kind === "hotseat" ? HOTSEAT_KEY : MATCH_KEY);
 /** Bump when the saved shape changes — older saves are then ignored. */
-const SAVE_VERSION = 6;
+export const SAVE_VERSION = 6;
 
 export interface SavedMatch {
   version: number;

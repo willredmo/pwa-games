@@ -1,4 +1,5 @@
 import type { Econ } from "./economy";
+import { BUCKLER_HP, PLUME, WHETTED_ATK, getRelic } from "./relics";
 import { CAPTAIN, CHAPLAIN_BONUS, CHAPLAIN_RELAY, DRILLMASTER_RATIO } from "./commanders";
 import type { Archetype, AuraDetail, SideMods, Side, Unit, UnitTraits } from "../engine/types";
 import { KNIGHT_LEVEL, MAX_LEVEL, SYNERGIES, UNITS, UNIT_KEYS, innateTraits, isMastered } from "../engine/units";
@@ -175,6 +176,10 @@ export interface AugmentState {
   commander?: string;
   /** The last round event taken, and its round (game/events.ts). */
   event?: { r: number; id: string };
+  /** Relics won in a Gauntlet run (game/relics.ts). */
+  relics?: string[];
+  /** The Wall (a Gauntlet boss): this class bonus is on whatever the row holds. */
+  forced?: Archetype;
   /** Feast: extra stats for every unit this round; cleared by `settleRound`. */
   feast?: boolean;
   /** One-time grants baked onto specific units (e.g. Last Stand). */
@@ -1817,6 +1822,23 @@ export function applyAugments(
     delete unit.shieldLeft; // a fresh round, a fresh shield
   });
 
+  // Relics: the Gauntlet's passives, badged and itemised like an upgrade.
+  if (state.relics?.length) {
+    const held = (id: string) => state.relics!.includes(id);
+    const give = (u: Unit, id: string, atk: number, hp: number) => {
+      u.atk += atk;
+      u.maxHp += hp;
+      u.hp = u.maxHp;
+      u.auras!.push(`rel-${id}`);
+      const r = getRelic(id)!;
+      u.auraDetails!.push({ id: `rel-${id}`, label: `${r.icon} ${r.name}`, atk, hp });
+    };
+    units.forEach((u, i) => {
+      if (held("blade")) give(u, "blade", WHETTED_ATK, 0);
+      if (held("buckler")) give(u, "buckler", 0, BUCKLER_HP);
+      if (held("plume") && i === 0) give(u, "plume", PLUME.atk, PLUME.hp);
+    });
+  }
   // Feast (a round event): everyone, this round.
   if (state.feast) {
     for (const u of units) {

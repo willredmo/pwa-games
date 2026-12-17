@@ -23,6 +23,8 @@ import { accountState, onAccountChange } from "./account";
 // claim reach a level the stored XP has reached. That bounds a tampered
 // client, which can only unlock upgrades for itself anyway.
 
+/** The best Gauntlet run on this device, guest or not. */
+const BEST_KEY = "duel-deck:gauntlet-best";
 const PENDING_KEY = "duel-deck:xp-pending";
 /** The last verified account's XP and claims, so its unlocks apply before auth loads (or offline). */
 const CACHE_KEY = "duel-deck:xp-cache";
@@ -68,6 +70,8 @@ export interface ProgressState {
   unlockedLevel: number;
   /** The highest level that can be claimed now: reached by the XP the server holds. */
   claimable: number;
+  /** The best Gauntlet run (`runScore`): this device's, or the account's if higher. */
+  bestRun: number;
   /** Upgrades reached but not claimed yet: the chip's badge. */
   newUpgrades: number;
 }
@@ -75,6 +79,8 @@ export interface ProgressState {
 let uid: string | null = null;
 let accountXp = 0;
 let accountClaimed = 1;
+let accountBest = 0;
+let localBest = readNumber(BEST_KEY);
 let pending = readNumber(PENDING_KEY);
 let state: ProgressState = compute();
 const listeners = new Set<() => void>();
@@ -86,7 +92,7 @@ function compute(): ProgressState {
   // Signed in before and auth is still loading: trust the last account's.
   const cache = acc.status === "loading" && hasAccountHint() ? readCache() : null;
   if (cache) return withClaims("loading", cache.xp, cache.claimed);
-  return { owner: "guest", xp: 0, level: 1, unlockedLevel: 1, claimable: 1, newUpgrades: 0 };
+  return { owner: "guest", xp: 0, level: 1, unlockedLevel: 1, claimable: 1, bestRun: localBest, newUpgrades: 0 };
 }
 
 /** An account's state from what the server holds (`stored`) and its claimed level. */
@@ -96,7 +102,7 @@ function withClaims(owner: "account" | "loading", stored: number, claimed: numbe
   const claimable = levelOf(stored).level;
   let newUpgrades = 0;
   for (let lv = claimed + 1; lv <= level; lv++) newUpgrades += rewardsAt(lv).length;
-  return { owner, xp, level, unlockedLevel: Math.min(claimed, level), claimable, newUpgrades };
+  return { owner, xp, level, unlockedLevel: Math.min(claimed, level), claimable, bestRun: Math.max(localBest, uid ? accountBest : 0), newUpgrades };
 }
 
 function update() {
@@ -114,14 +120,17 @@ function follow() {
   uid = next;
   accountXp = 0;
   accountClaimed = 1;
+  accountBest = 0;
   if (uid) {
     const me = uid;
     const cache = readCache();
     if (cache?.uid === me) [accountXp, accountClaimed] = [cache.xp, cache.claimed];
-    stopWatch = watchAt<{ xp?: number; claimed?: number }>(`users/${me}/duel-deck`, (v) => {
+    stopWatch = watchAt<{ xp?: number; claimed?: number; run?: number }>(`users/${me}/duel-deck`, (v) => {
       if (uid !== me) return;
       accountXp = typeof v?.xp === "number" ? v.xp : 0;
       accountClaimed = typeof v?.claimed === "number" ? v.claimed : 1;
+      accountBest = typeof v?.run === "number" ? v.run : 0;
+      sendBest();
       store(CACHE_KEY, JSON.stringify({ uid: me, xp: accountXp, claimed: accountClaimed }));
       update();
     });
@@ -130,6 +139,23 @@ function follow() {
   update();
 }
 onAccountChange(follow);
+
+/** Keep the account's best run up with this device's. */
+function sendBest() {
+  if (!uid || localBest <= accountBest) return;
+  accountBest = localBest;
+  // Refused or offline: it goes again the next time the account is read.
+  writeAt(`users/${uid}/duel-deck/run`, localBest).catch(() => {});
+}
+
+/** A Gauntlet run ended with this score. */
+export function recordRun(score: number) {
+  if (score <= state.bestRun) return;
+  localBest = score;
+  store(BEST_KEY, String(score));
+  sendBest();
+  update();
+}
 
 let flushing = false;
 /** Add pending XP to the verified account, in steps the rules allow. */
@@ -206,8 +232,12 @@ export interface XpAward {
 }
 
 /** Award a finished match's XP (to an account; a guest earns none). The tutorial and replays never call this. */
-export function awardMatch(won: boolean, startHp: number): XpAward {
-  const gained = matchXp(won, startHp);
+export const awardMatch = (won: boolean, startHp: number): XpAward => award(matchXp(won, startHp));
+
+/** A Gauntlet run's XP (`runXp`), when it ends. */
+export const awardRun = (gained: number): XpAward => award(Math.min(MAX_MATCH_XP, gained));
+
+function award(gained: number): XpAward {
   if (state.owner === "guest") return { gained, from: 0, to: 0, unlocked: [], counts: false };
   const from = state.xp;
   pending += gained;

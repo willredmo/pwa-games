@@ -152,7 +152,7 @@ export function LevelChip({ onClick }: { onClick: () => void }) {
 }
 
 /** The result screen's block: XP earned, the bar filling, anything it unlocked. A guest gets a sign-in nudge. */
-export function XpResult({ award, onOpen }: { award: XpAward; onOpen?: () => void }) {
+export function XpResult({ award, onOpen, what = "match" }: { award: XpAward; onOpen?: () => void; what?: string }) {
   // After the panel's own entrance. Seen here, so the track doesn't run it again.
   const run = useXpRun(award.counts ? award.from : award.to, award.to, XP_RESULT_DELAY_MS);
   useEffect(() => {
@@ -162,7 +162,7 @@ export function XpResult({ award, onOpen }: { award: XpAward; onOpen?: () => voi
     return (
       <div className="xp-result">
         <p className="xp-result__note">
-          ⭐ Sign in to earn XP. This match would have given <b>+{award.gained} XP</b> toward unlocking new units,
+          ⭐ Sign in to earn XP. This {what} would have given <b>+{award.gained} XP</b> toward unlocking new units,
           upgrades and styles.
         </p>
         {onOpen && (

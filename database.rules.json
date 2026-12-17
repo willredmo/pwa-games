@@ -163,6 +163,9 @@
           "claimed": {
             ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 67 && (!data.exists() || newData.val() > data.val()) && newData.parent().child('xp').val() >= 150 * (newData.val() - 1) + 15 * (newData.val() - 1) * (newData.val() - 2) / 2"
           },
+          "run": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 24 && (!data.exists() || newData.val() > data.val())"
+          },
           "$other": { ".validate": false }
         },
         "$other": { ".validate": false }

@@ -112,6 +112,8 @@ export interface Econ {
   salvaged?: number;
   /** Round events (game/events.ts): Gold mines, extra levels on the next card, and what the next sale is multiplied by. */
   mine?: number;
+  /** The Tax Office (a Gauntlet boss): a levy every round, whatever is on its row. */
+  office?: number;
   recruit?: number;
   sale?: number;
   /** The last round's row was a Trade Guild: interest goes up to `interestCap` + 1 this payday. */

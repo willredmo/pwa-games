@@ -53,6 +53,8 @@ import { ECON, affordable, cardPrice, payCard, earnRound, earnings, econOf, inco
 import { EVENTS, EVENT_BOOST, EVENT_GOLD, EVENT_PROMOTE, dealEvent, eventTaken, isEventRound, nextEventRound, takeEvent, type EventDeal } from "../src/game/events";
 import { BANKER_PER, CAPTAIN, CHAPLAIN_BONUS, CHAPLAIN_RELAY, COMMANDERS, SCAVENGER_KILLS, STRATEGIST_GOLD, dealCommanders, getCommander, takeCommander } from "../src/game/commanders";
 import { joinRows, mirrorBoard, mirrorFight } from "../src/game/hotseat";
+import { BOSSES, FIGHTS, FOES, MAX_SCORE, RUN_HP, TIERS, canKeep, choicesFor, endFight, getFoe, halved, isBoss, newRun, runScore, runXp, startFight, takeSpoils, tiersOpen } from "../src/game/gauntlet";
+import { BUCKLER_HP, PLUME, PURSE_GOLD, RELICS, WHETTED_ATK } from "../src/game/relics";
 import { qrMatrix } from "../src/ui/qr";
 import { packCommit, unpackCommit } from "../src/online/room";
 import { MAX_LEVEL as PROGRESSION_MAX, MAX_MATCH_XP, STARTER, TRACK, levelOf, matchXp, unlockedAt, xpToNext } from "../src/game/progression";
@@ -1463,6 +1465,77 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("hotseat", "the locked row arrives whole, with its upgrades", joined);
   check("hotseat", "both players' own health is kept", pools);
   check("hotseat", "a fight replays the same from either side", fights);
+}
+
+// --- The Gauntlet --------------------------------------------------------------
+
+{
+  const known = [...FOES, ...BOSSES].every((f) => f.units.every((k) => OFFER_KEYS.includes(k)) && (f.id === "mirror" || getCommander(f.commander)) && f.upgrades.every(canKeep));
+  check("gauntlet", "every opponent's units, commander and upgrades exist", known);
+  const unit = { key: "guard", atk: 9, hp: 40, merges: 3 };
+  let pairs = true;
+  let bosses = true;
+  let same = true;
+  let health = true;
+  let dealt = true;
+  let saves = true;
+  for (let i = 0; i < 40; i++) {
+    let run = { ...newRun(1), commander: "captain", stage: "choose" as const, unit, upgrade: "sharpened-edge" };
+    const met = new Set<string>();
+    for (let fight = 0; fight < FIGHTS; fight++) {
+      run = { ...run, fight, hp: 63 };
+      const two = choicesFor(run);
+      same &&= JSON.stringify(two) === JSON.stringify(choicesFor(JSON.parse(JSON.stringify(run))));
+      pairs &&= two.length === 2 && two[0].foe.id !== two[1].foe.id && two.some((c) => c.reward.kind === "relic");
+      bosses &&= two.every((c) => !!c.foe.boss === isBoss(fight));
+      if (isBoss(fight)) two.forEach((c) => met.add(c.foe.id));
+      for (const { foe, reward } of two) {
+        const m = startFight(run, foe, reward).match!;
+        health &&= m.board.hp.player === 63 && m.board.hp.enemy === m.board.foeHp && m.board.startHp === RUN_HP && cloneBoard(m.board).foeHp === m.board.foeHp;
+        dealt &&= !isBoss(fight) || foe.id === "mirror" || rollOffer(60, m.enemy).every((k) => foe.units.includes(k));
+        const again = JSON.parse(JSON.stringify(m)) as typeof m;
+        refreshForRound(again.board, again.player, again.enemy);
+        saves &&= JSON.stringify(sideUnits(again.board, "enemy")) === JSON.stringify(sideUnits(m.board, "enemy"));
+      }
+    }
+    bosses &&= met.size === BOSSES.length;
+  }
+  check("gauntlet", "two different opponents each fight, one with a relic", pairs);
+  check("gauntlet", "bosses only on boss fights, all four in a run", bosses);
+  check("gauntlet", "a reload shows the same choices", same);
+  check("gauntlet", "health carries in, and the enemy has its own", health);
+  check("gauntlet", "a boss is only dealt its own units", dealt);
+  check("gauntlet", "a saved fight comes back the same", saves);
+
+  const at = (id: string, relics: string[] = []) => startFight({ ...newRun(1), fight: 3, commander: "captain", unit, relics }, getFoe(id)!, { kind: "gold" }).match!;
+  check("gauntlet", "the Wall starts with Iron Line", sideUnits(at("wall").board, "enemy").every((u) => !!u.traits?.shield));
+  check("gauntlet", "the Swarm has 8 slots", capacityOf(at("swarm").board, "enemy") === 8);
+  check("gauntlet", "the Mirror leads with your unit", sideUnits(at("mirror").board, "enemy")[0].key === "guard" && sideUnits(at("mirror").board, "enemy")[0].baseAtk === unit.atk);
+  const office = at("office");
+  office.board.slots.enemy[0] = office.board.slots.enemy[0].map(() => null);
+  settleTrade(resolveRound(office.board), office.board, office.player, office.enemy);
+  check("gauntlet", "the Tax Office levies with no collector standing", office.player.econ?.taxed === 1, office.player.econ?.taxed);
+
+  const bare = sideUnits(at("wall").board, "player")[0];
+  const decked = at("wall", ["blade", "buckler", "plume", "purse", "tent", "dice"]);
+  const front = sideUnits(decked.board, "player")[0];
+  check("gauntlet", "the stat relics add up", front.atk - bare.atk === WHETTED_ATK + PLUME.atk && front.maxHp - bare.maxHp === BUCKLER_HP + PLUME.hp, [front.atk - bare.atk, front.maxHp - bare.maxHp]);
+  check("gauntlet", "Deep purse, Camp tent and Bone dice", econOf(decked.player).gold - econOf(at("wall").player).gold === PURSE_GOLD && capacityOf(decked.board, "player") === ECON.startSlots + 1 && unitRerollsFor(decked.player) === UNIT_REROLLS + 1);
+  check("gauntlet", "every relic has an icon of its own", new Set(RELICS.map((r) => r.icon)).size === RELICS.length);
+
+  const half = halved({ key: "guard", atk: 3 + 8, hp: 10 + 40, merges: 7 });
+  check("gauntlet", "a kept unit keeps half its levels and growth", half.merges === 3 && half.atk < 11 && half.atk > 3 && half.hp < 50 && half.hp > 10, half);
+  const m = at("wall");
+  const started = startFight({ ...newRun(2), fight: 3, commander: "captain", unit }, getFoe("wall")!, { kind: "relic", relic: "blade" });
+  const beaten = endFight(started, { won: true, hp: 20, rounds: 5, board: m.board, player: m.player });
+  const next = takeSpoils(beaten, 0);
+  check("gauntlet", "a win moves on, heals and gives the relic", beaten.stage === "spoils" && next.stage === "choose" && next.fight === 4 && next.hp > 20 && next.relics.includes("blade") && !next.match);
+  check("gauntlet", "a loss ends the run", endFight(started, { won: false, hp: 0, rounds: 5, board: m.board, player: m.player }).stage === "over");
+  check("gauntlet", "a run's XP fits one award", TIERS.every((tier) => runXp({ fight: FIGHTS, tier }) <= MAX_MATCH_XP) && runXp({ fight: 0, tier: 3 }) === 0);
+  check("gauntlet", "winning a tier opens the next", tiersOpen(0) === 1 && tiersOpen(7) === 1 && tiersOpen(runScore({ fight: FIGHTS, tier: 1 })) === 2 && tiersOpen(MAX_SCORE) === 3);
+  check("gauntlet", "choose-a-unit upgrades aren't carried", !canKeep("field-promotion") && canKeep("sharpened-edge"));
+  const rules = readFileSync("../../database.rules.json", "utf8");
+  check("gauntlet", "the database accepts the best run", new RegExp(`"run": \\{[^}]*<= ${MAX_SCORE} `).test(rules));
 }
 
 // --- The invite link's QR code ---------------------------------------------------

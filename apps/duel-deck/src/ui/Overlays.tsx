@@ -13,6 +13,7 @@ import { levelLabel, levelTier } from "../board/render";
 import type { Unit } from "../engine/types";
 import { AUGMENT_EVERY } from "../game/match";
 import { COMMANDERS, getCommander } from "../game/commanders";
+import { getRelic } from "../game/relics";
 import { ECON, banCost, cardPrice, earnings, incomeCost, interestOf, levelCost, slotCost, healAmount, type Earned, type Econ, catchUpGap, upgradeGold, interestStep } from "../game/economy";
 import { mvpOf, roundsPlayed, type MatchStats, type UnitTally } from "../game/stats";
 import { prefersReducedMotion } from "../board/anim";
@@ -446,6 +447,12 @@ export function AugmentsView({ player, enemy, onClose }: AugmentsViewProps) {
         </div>
 
         {tab !== "all" && <CommanderCard id={current.commander} />}
+        {tab !== "all" && current.relics?.map(getRelic).map((r) => r && (
+          <div key={r.id} className="commander-card">
+            <span className="commander-card__icon" aria-hidden="true">{r.icon}</span>
+            <span><strong>{r.name}</strong> <small>Relic</small><span className="commander-card__text">{r.description}</span></span>
+          </div>
+        ))}
         {tab === "all" ? (
           <AllAugments player={player} enemy={enemy} />
         ) : (
@@ -1631,6 +1638,7 @@ export function HelpPanel({ onClose }: HelpPanelProps) {
 
         <h3>Getting stronger</h3>
         <ul className="rules">
+          <li><strong>🏰 Gauntlet</strong>: eight short fights on one life. Your health carries over, and after each win you keep one unit and one upgrade.</li>
           <li>Before round 1 you pick a <strong>commander</strong>: a perk for the whole match.</li>
           <li>About every 4th round there's an <strong>event</strong>: the same 3 offers for both players, one each, and whoever is behind on health picks first.</li>
           <li><strong>Merging</strong> adds half the card's stats and a level, the cheap way to grow. At the level cap (MAX, {MAX_LEVEL} unless the match settings change it) a unit's ability gets stronger, merging stops, and only gold levels take it further.</li>

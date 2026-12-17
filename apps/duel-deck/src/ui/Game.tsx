@@ -71,6 +71,7 @@ import { growthSince, permanentStats, settleRound, settleTrade, type Growth, typ
 const auraIcon = (id: string) =>
   getAugment(id)?.icon ??
   (id === "evt-feast" ? "🍖" : undefined) ??
+  (id.startsWith("rel-") ? getRelic(id.slice(4))?.icon : undefined) ??
   (id.startsWith("cmd-") ? getCommander(id.slice(4))?.icon : undefined) ??
   (id === "herald" ? "📯" : id === "warden" ? "🔰" : id === "acolyte" ? "💞" : id === "drill" ? "🎯" : id === "train" ? "🏋️" : id.startsWith("syn-") ? (SYNERGIES[id.slice(4) as Archetype]?.icon ?? "✦") : "✦");
 import { cellCenter, pixelToCell, unitCenter, type Cell } from "../board/render";
@@ -105,7 +106,9 @@ import {
 } from "./Overlays";
 import { emptyStats, mvpOf, recordRound, type MatchStats } from "../game/stats";
 import { MatchLog, rowLog, type PickLog } from "../game/telemetry";
-import { SPEEDS, clearMatch, saveMatch, type Look, type SavedMatch, type Speed } from "../game/save";
+import type { Foe } from "../game/gauntlet";
+import { getRelic } from "../game/relics";
+import { SAVE_VERSION, SPEEDS, clearMatch, saveMatch, type Look, type SavedMatch, type Speed } from "../game/save";
 import { sfx } from "../game/sound";
 import { setMusic } from "../game/music";
 import { askRematch, matchOf, packCommit, otherPlayer, sendCommit, sendEvent, unpackCommit, watchRoom, type Commit, type EventPick, type Session } from "../online/room";
@@ -267,6 +270,15 @@ export interface GameProps {
    * it was, and Try again keeps the row and upgrades (2026-11-12 review: a
    * retry used to start from nothing, 17 taps each time).
    */
+  /** One fight of a Gauntlet run (game/gauntlet.ts): `resume` holds it, App keeps the run. */
+  gauntlet?: {
+    foe: Foe;
+    /** "Fight 3", "Mini-boss". */
+    label: string;
+    onSave: (match: SavedMatch) => void;
+    /** Decided, before the result shows. */
+    onEnd: (end: { won: boolean; hp: number; rounds: number; board: Board; player: AugmentState }) => void;
+  };
   challenge?: {
     ch: Challenge;
     /** A try was played: record it, and return the day's record. */
@@ -278,7 +290,7 @@ export interface GameProps {
   };
 }
 
-export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, sound, onSound, music, onMusic, look, onLook, graphics, onGraphics, battleLog, onBattleLog, onExit, online, tutorial, rules: startRules, onRematch, onPlayAgain, onFeedback, onProgress, challenge, hotseat }: GameProps) {
+export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, sound, onSound, music, onMusic, look, onLook, graphics, onGraphics, battleLog, onBattleLog, onExit, online, tutorial, rules: startRules, onRematch, onPlayAgain, onFeedback, onProgress, challenge, hotseat, gauntlet }: GameProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   /** The match being resumed, if any; resuming always lands in the pick phase. */
@@ -358,11 +370,12 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     // the opponent's, so a local restore would put the two devices out of
     // step. Reloading rejoins through the room instead.
     // The tutorial isn't saved either: it mustn't replace a real match in progress.
-    if (!online && !tutorial && !challenge) saveMatch(s);
+    if (gauntlet) gauntlet.onSave({ version: SAVE_VERSION, ...s });
+    else if (!online && !tutorial && !challenge) saveMatch(s);
   };
   /** Balance telemetry for this match (game/telemetry.ts). */
   const [matchLog] = useState(() =>
-    tutorial || challenge || hotseat ? MatchLog.none() : online ? MatchLog.online(online.code, online.me, matchOf(online)) : MatchLog.cpu(!!saved, saved?.difficulty ?? startDifficulty),
+    tutorial || challenge || hotseat || gauntlet ? MatchLog.none() : online ? MatchLog.online(online.code, online.me, matchOf(online)) : MatchLog.cpu(!!saved, saved?.difficulty ?? startDifficulty),
   );
   useEffect(() => {
     matchLog.config({ hp: rules.startHp, cap: rules.levelCap, syn: rules.synergies, up: rules.upgrades, easy: rules.easy, ...(rules.economy ? { eco: true } : {}) });
@@ -382,7 +395,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   /** The win's slow-motion HP-bar explosion is playing (and the bar stays gone). */
   const [barBlast, setBarBlast] = useState(false);
   /** Commanders: this match has them (the setting; never in the tutorial or a challenge). */
-  const commandersOn = rules.commanders !== false && !tutorial && !challenge;
+  const commandersOn = rules.commanders !== false && !tutorial && !challenge && !gauntlet;
   /** Round 1 opens on the commander choice, in the same phase as an upgrade's. */
   const commanderDue = (roundNum: number, state?: AugmentState) => commandersOn && roundNum === 1 && !state?.commander;
   /** A resumed round still has an event to pick from (a pass-and-play one can need either player's). */
@@ -723,7 +736,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   /** The phone is changing hands: everything is hidden until the next player says they have it. */
   const [covered, setCovered] = useState(!!hotseat && !eventPending);
   /** Pass and play: the names of the player on this side of the board. */
-  const seatName = (side: Side) => (hot.current ? hot.current.names[side === PLAYER ? hot.current.seat : otherSeat(hot.current.seat)] : side === PLAYER ? "You" : "Enemy");
+  const seatName = (side: Side) => (hot.current ? hot.current.names[side === PLAYER ? hot.current.seat : otherSeat(hot.current.seat)] : side === PLAYER ? "You" : (gauntlet?.foe.name ?? "Enemy"));
   /**
    * The board as committed, before any blows land — every unit alive and in
    * queue order. Fallen units respawn at the end of the round, so this snapshot
@@ -836,7 +849,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       return;
     }
     if (hot.current) return; // announced when the cover comes off
-    const changed = rulesSummary(rules);
+    if (gauntlet && round === 1) return showBanner(gauntlet.label, "neutral", gauntlet.foe.name);
+    const changed = gauntlet ? [] : rulesSummary(rules);
     showBanner(`Round ${round}`, "neutral", changed.length > 0 ? changed.join(" · ") : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1920,8 +1934,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   function cpuEvent(b: Board): string {
     const deal = eventRef.current!;
     const left = deal.ids.filter((id) => id !== eventTaken(playerAug.current, deal.round));
-    const id = aiEvent(left, b, ENEMY, enemyAug.current, deal.round, startHpOf(b), difficultyRef.current === "easy");
-    takeEvent(id, deal, b, ENEMY, enemyAug.current, startHpOf(b));
+    const id = aiEvent(left, b, ENEMY, enemyAug.current, deal.round, startHpOf(b, ENEMY), difficultyRef.current === "easy");
+    takeEvent(id, deal, b, ENEMY, enemyAug.current, startHpOf(b, ENEMY));
     refreshForRound(b, playerAug.current, enemyAug.current);
     return id;
   }
@@ -1948,7 +1962,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     sfx("upgrade");
     const next = cloneBoard(board);
     const before = permanentStats(sideUnits(next, eventSide), state);
-    takeEvent(id, deal, next, eventSide, state, startHpOf(next));
+    takeEvent(id, deal, next, eventSide, state, startHpOf(next, eventSide));
     const mine = eventCard(id, deal);
     const grew = growthSince(before, permanentStats(sideUnits(next, eventSide), state), mine.name, mine.icon);
     if (online) sendEvent(online, { r: deal.round, id });
@@ -2100,7 +2114,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       if (result.matchWinner) {
         // Progression XP: every finished match, more for a win. Not the tutorial.
         // Nor pass and play: one person could win both sides of it.
-        if (!tutorial && !hot.current) setXpAward(awardMatch(result.matchWinner === PLAYER, startHpOf(result.board)));
+        // A Gauntlet run earns its XP at its end.
+        if (gauntlet) gauntlet.onEnd({ won: result.matchWinner === PLAYER, hp: result.board.hp.player, rounds: round, board: committed, player: playerAug.current });
+        else if (!tutorial && !hot.current) setXpAward(awardMatch(result.matchWinner === PLAYER, startHpOf(result.board)));
         matchLog.end({
           won: result.matchWinner === PLAYER ? 1 : -1,
           rounds: round,
@@ -2164,7 +2180,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       t.after(() => {
         if (result.matchWinner) {
           // Online and tutorial matches were never saved; clearing would drop a real one.
-          if (!online && !tutorial) clearMatch(saveKind);
+          if (!online && !tutorial && !gauntlet) clearMatch(saveKind);
           sfx(result.matchWinner === PLAYER || hot.current ? "victory" : "defeat");
           setPhase("over");
         } else {
@@ -2232,7 +2248,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   /** Where the player is, for a feedback report: mode, round, phase. */
   const feedbackContext = () =>
     [
-      online ? `online ${online.me} match ${matchOf(online)} room ${online.code}` : tutorial ? "tutorial" : challenge ? "daily challenge" : hot.current ? `pass and play, turn ${hot.current.turn}` : `cpu ${difficulty}`,
+      online ? `online ${online.me} match ${matchOf(online)} room ${online.code}` : tutorial ? "tutorial" : challenge ? "daily challenge" : hot.current ? `pass and play, turn ${hot.current.turn}` : gauntlet ? `gauntlet vs ${gauntlet.foe.id}` : `cpu ${difficulty}`,
       `round ${round}`,
       phase,
       `hp ${board.hp.player}/${board.hp.enemy} of ${startHpOf(board)}`,
@@ -2285,7 +2301,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const flipResult = !!hot.current && result?.matchWinner === ENEMY;
 
   const newMatch = () => {
-    if (!online && !tutorial && !challenge) clearMatch(saveKind);
+    if (!online && !tutorial && !challenge && !gauntlet) clearMatch(saveKind);
     onExit();
   };
   /** Same opponent, same rules, a fresh match: this one's save goes. */
@@ -2346,7 +2362,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         player={playerAug.current}
         enemy={enemyAug.current}
         stats={statsRef.current}
-        difficulty={hot.current ? seatName(ENEMY) : DIFFICULTY_LABEL[difficulty]}
+        difficulty={hot.current ? seatName(ENEMY) : (gauntlet?.foe.name ?? DIFFICULTY_LABEL[difficulty])}
       />
       <header className="app__header">
         <button className="menu-btn" onClick={() => setShowMenu(true)} aria-label="Menu" title="Menu">
@@ -2384,7 +2400,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       </header>
 
       {/* A challenge is one round: the health pools never move, so they're hidden. */}
-      {!challenge && <HpBar side={ENEMY} label={seatName(ENEMY)} hp={Math.max(0, board.hp.enemy)} max={startHpOf(board)} blown={barBlast} />}
+      {!challenge && <HpBar side={ENEMY} label={seatName(ENEMY)} hp={Math.max(0, board.hp.enemy)} max={startHpOf(board, ENEMY)} blown={barBlast} />}
 
       <div className="app__stage" ref={stageRef}>
         {folded && (
@@ -2551,9 +2567,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             startHp={startHpOf(result.board)}
             upgrades={(flipResult ? enemyAug : playerAug).current.active}
             commander={(flipResult ? enemyAug : playerAug).current.commander}
-            opponent={hot.current ? "pass and play" : online ? "online duel" : `${DIFFICULTY_LABEL[difficulty]} AI`}
+            opponent={hot.current ? "pass and play" : online ? "online duel" : gauntlet ? gauntlet.foe.name : `${DIFFICULTY_LABEL[difficulty]} AI`}
             onNewMatch={newMatch}
-            newMatchLabel={online ? "Leave duel" : undefined}
+            newMatchLabel={online ? "Leave duel" : gauntlet ? "Continue" : undefined}
             onPlayAgain={playAgain}
             rematch={restart}
             onFeedback={() => onFeedback(feedbackContext())}
@@ -2645,7 +2661,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             onGraphics={onGraphics}
             battleLog={battleLog}
             onBattleLog={onBattleLog}
-            difficultyLabel={DIFFICULTY_LABEL[difficulty]}
+            difficultyLabel={gauntlet ? `${gauntlet.foe.name}, Gauntlet` : DIFFICULTY_LABEL[difficulty]}
+            gauntlet={!!gauntlet}
             hotseat={hot.current?.names}
             rulesLabel={rulesSummary(rules).join(" · ") || "Standard"}
             online={!!online}

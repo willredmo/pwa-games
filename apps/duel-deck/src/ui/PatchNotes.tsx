@@ -19,6 +19,18 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.28.0",
+    date: "Dec 17, 2026",
+    notes: [
+      "🏰 The Gauntlet: eight short fights in a row on one life. Your health carries over, with a little healing after each win. The 4th and 8th fights are bosses.",
+      "Before each fight you choose between two opponents, and see what each one plays and what beating it gives you: a relic, gold, levels or a bigger heal.",
+      "After a win you keep one unit (at half its levels) and one upgrade. Your commander and your relics stay for the whole run.",
+      "Nine relics: small perks that last the run, like 🗡️ +1 attack for all your units, 🏕️ one more slot or 📿 1 more gold a round.",
+      "Four bosses that break the rules: 🪞 the Mirror starts with your own unit, 🏛️ the Tax Office takes 1 gold from you every round, 🏯 the Wall has Iron Line from the start, and 🐝 the Swarm has all 8 slots open.",
+      "Win all eight on Bronze to open Silver, then Gold. A run earns XP for every fight you won, and saves itself separately from your other matches.",
+    ],
+  },
+  {
     version: "1.27.1",
     date: "Dec 17, 2026",
     notes: [

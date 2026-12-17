@@ -733,6 +733,9 @@ export function resolveRound(input: Board, opts?: { tickCap?: number }): RoundRe
   } else if (board.hp.enemy <= 0) matchWinner = "player";
   else if (board.hp.player <= 0) matchWinner = "enemy";
 
+  // Pools of different sizes (the Gauntlet) are compared as shares of full.
+  const level = (side: Side) =>
+    side === "enemy" && board.foeHp && board.startHp ? Math.round((board.hp.enemy * board.startHp) / board.foeHp) : board.hp[side];
   return {
     board,
     ticks,
@@ -742,7 +745,7 @@ export function resolveRound(input: Board, opts?: { tickCap?: number }): RoundRe
     survivors: { ids: survivors.map((u) => u.id), damage: survivorDamage },
     kills,
     ...(bounty > 0 ? { bounty } : {}),
-    ...(roundWinner ? { lead: board.hp[roundWinner] - board.hp[otherSide(roundWinner)] } : {}),
+    ...(roundWinner ? { lead: level(roundWinner) - level(otherSide(roundWinner)) } : {}),
     ...(ascendantHit > 0 ? { ascendantHit } : {}),
     ...(opening.length > 0 ? { opening } : {}),
     matchWinner,
