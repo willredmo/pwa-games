@@ -102,6 +102,7 @@ export interface Settings {
   easy: boolean;
   synergies: boolean;
   upgrades: boolean;
+  commanders: boolean;
   /** Gold economy for a CPU match (MatchRules.economy). */
   economy: boolean;
   /** Level cap (LEVEL_CAP_OPTIONS in match.ts). */
@@ -133,6 +134,7 @@ const DEFAULTS: Settings = {
   easy: false,
   synergies: true,
   upgrades: true,
+  commanders: true,
   economy: false,
   levelCap: 10,
   unlocks: "mine",
@@ -181,6 +183,7 @@ export function loadSettings(): Settings {
     easy: saved.easy ?? DEFAULTS.easy,
     synergies: saved.synergies ?? DEFAULTS.synergies,
     upgrades: saved.upgrades ?? DEFAULTS.upgrades,
+    commanders: saved.commanders ?? DEFAULTS.commanders,
     economy: saved.economy ?? DEFAULTS.economy,
     levelCap: LEVEL_CAPS.includes(saved.levelCap as number) ? (saved.levelCap as number) : DEFAULTS.levelCap,
     unlocks: saved.unlocks === "even" || saved.unlocks === "all" ? saved.unlocks : DEFAULTS.unlocks,

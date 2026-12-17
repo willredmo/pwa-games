@@ -1325,6 +1325,34 @@ ones are noisy). Judge the low ones in real play. **Also seen:** under gold
 everywhere Apotheosis (81%), Golden age (76%) and Legion (74%) read far above
 the rest (they were ~71/60/56): worth a balance pass.
 
+### Commanders (2026-12-17, roadmap step 5; `PROTOCOL` 33)
+`game/commanders.ts`: eight, 1 of 3 picked before round 1, held as `AugmentState.commander`
+(saved, sent in the commit by `unpackCommit`, swapped in pass and play).
+- **Dealt from the match's seed** (`dealCommanders(seed, who)`), so a reload deals the same
+  three and nothing about the choice needs saving.
+- **The choice is the "augment" phase in round 1** (`commanderDue`, `choosingCommander` in
+  Game.tsx), shown by `AugmentPanel` with its own `title` and `tags`.
+- Effects: Captain and Chaplain in `applyAugments` (`cmd-*` auras, before Banner of hope
+  and the doublings), Drillmaster in `mergeRatioFor`, Gambler in `unitRerollsFor`, the gold
+  ones on the purse (`takeCommander`). Interest reads the purse: `interestOf(gold, guild, purse)`.
+- **Strategist puts the sides out of step:** always pass the side's state,
+  `isAugmentRound(round, state)`. The CPU chooses with you (`onPickAugment`), or in
+  `openTurn` in a round when only it is due.
+- Setting `MatchRules.commanders` (absent = on), in the room's rules too, and telemetry
+  `cmd` = `{ p, e? }`: **deploy the database rules before the release**, or hosting fails.
+- Not in the tutorial or a daily challenge.
+- **Two players on one machine:** run the dev server and open it at `localhost` and at `[::1]`
+  in two tabs: separate storage, so separate players (no telemetry in dev). The room is
+  real: leave the duel afterwards.
+- **`pnpm lab --commanders`**: each against a random other, 8000 matches, where no commander
+  at all scores 44.6%: Scavenger 53.9, Strategist 52.6, Quartermaster 52.3, Captain 52.2,
+  Drillmaster 48.9, Chaplain 48.9. Banker (46.5) and Gambler (45.0) need a player who
+  saves or rerolls, which the CPU doesn't (it never picks them: `cpu: false`); a side that
+  holds 12 gold scores 60.8 with Banker and 57.9 without. First tries: Scavenger at 3 kills
+  66%, Drillmaster at 60% 55%, Banker per 4 gold 67% against 55%.
+- +1 gold every round is worth about 16 points, and 3 gold at the start about 8. Useful
+  when pricing anything new.
+
 ### Pass and play, QR joining (2026-12-17, roadmap step 4; no `PROTOCOL` change)
 **Pass and play** (Game's `hotseat` prop, `game/hotseat.ts`, `ui/PassCover.tsx`): the
 player holding the phone is always `PLAYER`; `hot.current` (`Hotseat`) holds the

@@ -40,13 +40,16 @@ import {
   aiEconomyCommit,
   aiTakeAugment,
   rulesOf,
+  isAugmentRound,
+  nextAugmentRound,
   refreshForRound,
   unitRerollsFor,
   type MatchRules,
   rollOffer,
 } from "../src/game/match";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
-import { ECON, affordable, cardPrice, payCard, earnRound, earnings, econOf, incomeCost, interestOf, levelCost, slotCost, LEVY_CAP, TRADE_GOLD_CAP, merchantGold } from "../src/game/economy";
+import { ECON, affordable, cardPrice, payCard, earnRound, earnings, econOf, incomeCost, interestOf, levelCost, slotCost, sellValue, LEVY_CAP, TRADE_GOLD_CAP, merchantGold } from "../src/game/economy";
+import { BANKER_PER, CAPTAIN, CHAPLAIN_BONUS, CHAPLAIN_RELAY, COMMANDERS, SCAVENGER_KILLS, STRATEGIST_GOLD, dealCommanders, getCommander, takeCommander } from "../src/game/commanders";
 import { joinRows, mirrorBoard, mirrorFight } from "../src/game/hotseat";
 import { qrMatrix } from "../src/ui/qr";
 import { packCommit, unpackCommit } from "../src/online/room";
@@ -1245,7 +1248,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   for (const k of ["merchant", "hoarder", "bounty", "taxman", "golem"]) only("guild-charter", k, 1, 2);
 
   const ci = purse(["compound-interest"]).e;
-  const ints = [3, 4, 12, 20, 99].map((g) => interestOf(g, false, ci.interestUp));
+  const ints = [3, 4, 12, 20, 99].map((g) => interestOf(g, false, ci));
   check("compound-interest", "+1 per 4 held, up to +5", ints.join() === "0,1,3,5,5", ints);
 
   const wb = purse(["war-bonds"]);
@@ -1284,6 +1287,67 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   const fr = resolveRound(f.board);
   const swings = attacks(fr).filter((a) => a.attacker === f.p[0].id && !a.tag).map((a) => a.damage);
   check("feint", "+1/+3, and +6 attack after the dodge", f.p[0].atk === 6 && f.p[0].maxHp === 53 && swings[0] === 6 && swings[1] === 12 && buffs(fr).some((x) => x.label === "Feint" && x.atk === 6), swings);
+}
+
+// --- Commanders --------------------------------------------------------------
+
+{
+  const seen = new Set<string>();
+  const led = (id: string) => {
+    seen.add(id);
+    const s = createAugmentState();
+    econOf(s);
+    takeCommander(s, id);
+    return s;
+  };
+  const row: U[] = ["guard", "herald", "medic", "warden", "acolyte"];
+  const bare = setup(row, ["guard"]);
+  const under = (id: string, r = row) => setup(r, ["guard"], [], { aug: led(id) });
+  const relay = (s: Setup) => s.p[1].traits?.relay ?? 0;
+
+  const cap = under("captain").p;
+  check("captain", "only the front unit gains +1/+2", cap[0].atk - bare.p[0].atk === CAPTAIN.atk && cap[0].maxHp - bare.p[0].maxHp === CAPTAIN.hp && cap.slice(1).every((u, i) => u.atk === bare.p[i + 1].atk && u.maxHp === bare.p[i + 1].maxHp));
+
+  const ch = under("chaplain").p;
+  const gain = (i: number, k: "rally" | "mend" | "barrier") => (ch[i].traits?.[k] ?? 0) - (bare.p[i].traits?.[k] ?? 0);
+  check("chaplain", "Rally, Mend and Barrier 2 stronger, Beacons ×0.2, Lifebond gives 2 more", gain(1, "rally") === CHAPLAIN_BONUS && gain(2, "mend") === CHAPLAIN_BONUS && gain(3, "barrier") === CHAPLAIN_BONUS && relay(under("chaplain", ["guard", "beacon"])) - relay(setup(["guard", "beacon"], ["guard"])) === CHAPLAIN_RELAY && ch[4].maxHp - bare.p[4].maxHp === CHAPLAIN_BONUS * 2 && ch[0].maxHp === bare.p[0].maxHp, ch.map((u) => u.traits));
+
+  const qm = led("quartermaster");
+  check("quartermaster", "5 slots to start, and the next costs what a 6th does", qm.econ!.slots === ECON.startSlots + 1 && slotCost(qm.econ!) === ECON.slot + ECON.slotStep);
+  const bk = led("banker").econ!;
+  const ints = [BANKER_PER - 1, BANKER_PER, BANKER_PER * 3, 99].map((g) => interestOf(g, false, bk));
+  check("banker", "+1 per 5 gold, up to +3", ints.join() === "0,1,3,3", ints);
+  const both = led("banker");
+  takeAugment(both, "compound-interest", []);
+  check("banker", "adds to Compound interest: per 4, up to +6", interestOf(99, false, both.econ!) === 6 && interestOf(4, false, both.econ!) === 1);
+  check("drillmaster", "merges give 58%, and 68% with Fusion", mergeRatioFor(led("drillmaster")) === 0.58 && Math.abs(mergeRatioFor({ ...led("drillmaster"), active: ["fusion"] }) - 0.68) < 1e-9);
+  check("gambler", "one more free reroll", unitRerollsFor(led("gambler")) === UNIT_REROLLS + 1);
+
+  const st = led("strategist");
+  const when = [1, 2, 3, 4, 5, 6, 9].filter((r) => isAugmentRound(r, st));
+  check("strategist", "upgrades in rounds 2, 6, 9 and 2 gold", when.join() === "2,6,9" && nextAugmentRound(1, st) === 2 && nextAugmentRound(2, st) === 6 && nextAugmentRound(1) === 3 && st.econ!.gold === STRATEGIST_GOLD, when);
+
+  const paidAfter = (foes: number) => {
+    const s = setup(["berserker"], ["guard"], [], { aug: led("scavenger") });
+    settleRound({ ...resolveRound(s.board), kills: { player: foes, enemy: 0 } }, PLAYER, s.pAug, s.board);
+    const first = earnRound(s.pAug).upgrades;
+    return [first, earnRound(s.pAug).upgrades].join();
+  };
+  check("scavenger", "1 gold after defeating 6, once; none for 5", paidAfter(SCAVENGER_KILLS) === "1,0" && paidAfter(SCAVENGER_KILLS - 1) === "0,0", [paidAfter(6), paidAfter(5)]);
+  const sv = led("scavenger").econ!;
+  const worst = Array.from({ length: 15 }, (_, m) => sellValue(m, sv) - ECON.unit * (m + 1));
+  check("scavenger", "sells for its levels plus 1, never more than the cards cost", sellValue(0, sv) === 2 && sellValue(4, sv) === 6 && sellValue(4) === 4 && worst.every((x) => x <= 0), worst);
+
+  const a = dealCommanders("seed", "p1");
+  check("commanders", "three different, the same after a reload", new Set(a.map((c) => c.id)).size === 3 && dealCommanders("seed", "p1").map((c) => c.id).join() === a.map((c) => c.id).join());
+  const counts = new Map<string, number>();
+  for (let i = 0; i < 4000; i++) for (const c of dealCommanders(`s${i}`, "player")) counts.set(c.id, (counts.get(c.id) ?? 0) + 1);
+  check("commanders", "each is dealt about as often", COMMANDERS.every((c) => Math.abs((counts.get(c.id) ?? 0) / 4000 - 3 / 8) < 0.05), [...counts]);
+  check("commanders", "no Strategist in a match without upgrades", Array.from({ length: 200 }, (_, i) => dealCommanders(`s${i}`, "p", false)).flat().every((c) => c.id !== "strategist"));
+  const sent = unpackCommit(JSON.parse(JSON.stringify(packCommit(1, [[]], led("captain")))), ENEMY, 1).aug;
+  check("commanders", "arrives with an online commit", sent.commander === "captain");
+  check("commanders", "the setting survives on the board", rulesOf(cloneBoard(newBoard({ commanders: false }))).commanders === false && rulesOf(newBoard()).commanders === true);
+  for (const c of COMMANDERS) check("commanders", `${c.id} has a check`, seen.has(c.id) && getCommander(c.id) === c);
 }
 
 // --- Pass and play: the two sides swap when the phone does -----------------------

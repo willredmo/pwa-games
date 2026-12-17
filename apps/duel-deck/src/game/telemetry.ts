@@ -116,6 +116,11 @@ export class MatchLog {
     send(`${this.base}/cfg`, entry);
   }
 
+  /** The commanders picked: yours, and the CPU's. */
+  commander(entry: { p: string; e?: string }) {
+    send(`${this.base}/cmd`, entry);
+  }
+
   /** What the CPU did and thought this round (`AiTrace`). */
   cpu(n: number, entry: { p: string[]; o?: string[]; rr?: number; pred?: string[]; est?: number; ao?: string[] }) {
     send(`${this.base}/cpu/${n}`, entry);

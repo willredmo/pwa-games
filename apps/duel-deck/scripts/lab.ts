@@ -7,6 +7,7 @@
 //   pnpm lab                              every upgrade, by rarity, against its band
 //   pnpm lab apotheosis,legion [--n=2000] just these
 //   pnpm lab --rarity=gold [--hp=1000] [--at=9]
+//   pnpm lab --commanders [--n=4000]      each commander against a random other
 //   pnpm lab --health=100,200,1000        match length and lopsidedness instead
 //
 // An upgrade built around a unit (`units`, or SEED below) is tested with one of
@@ -20,6 +21,7 @@ import { cloneBoard, insertUnit, makeUnit, sideUnits, upgradeUnit } from "../src
 import { resolveRound } from "../src/engine/combat";
 import type { Side } from "../src/engine/types";
 import { OFFERED_AUGMENTS, aiTarget, applyTarget, createAugmentState, newUpgradeSeed, offerAugments, rarityOf, rollRarity, takeAugment } from "../src/game/augments";
+import { COMMANDERS, takeCommander } from "../src/game/commanders";
 import { earnRound } from "../src/game/economy";
 import { aiEconomyCommit, augmentOfferCount, isAugmentRound, newBoard, refreshForRound, upgradeTier } from "../src/game/match";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
@@ -42,9 +44,9 @@ const flag = (n: string) => args.find((a) => a.startsWith(`--${n}=`))?.split("="
 const SIDES: Side[] = ["player", "enemy"];
 const CAP = 300;
 
-interface Opts { hp: number; grant?: string; at?: number; seed?: string }
+interface Opts { hp: number; grant?: string; at?: number; seed?: string; cmd?: string; save?: boolean }
 
-function play({ hp, grant, at = 3, seed }: Opts) {
+function play({ hp, grant, at = 3, seed, cmd, save }: Opts) {
   let board = newBoard({ startHp: hp });
   if (seed) for (const s of SIDES) {
     // A Beacon does nothing without a support behind it.
@@ -54,11 +56,17 @@ function play({ hp, grant, at = 3, seed }: Opts) {
     if (seed === "squire") for (let i = 0; i < 3; i++) upgradeUnit(board, s, 0, 0, seed);
   }
   const aug = { player: createAugmentState(), enemy: createAugmentState() };
+  if (cmd) {
+    takeCommander(aug.player, cmd);
+    const rest = COMMANDERS.filter((c) => c.id !== cmd);
+    takeCommander(aug.enemy, rest[Math.floor(Math.random() * rest.length)].id);
+  }
   const raritySeed = newUpgradeSeed();
   for (let round = 1; round <= CAP; round++) {
     const c = cloneBoard(board);
     const rarity = rollRarity(raritySeed, upgradeTier(round));
-    if (isAugmentRound(round)) for (const s of SIDES) {
+    for (const s of SIDES) {
+      if (!isAugmentRound(round, aug[s])) continue;
       const only = grant && round === at;
       if (only && s === "enemy") continue;
       const cards = only ? [] : offerAugments(aug[s], augmentOfferCount(aug[s]), rarity, { board: c, side: s });
@@ -70,8 +78,13 @@ function play({ hp, grant, at = 3, seed }: Opts) {
     }
     const scout = cloneBoard(c);
     for (const s of SIDES) earnRound(aug[s]);
+    // `save`: the player keeps back what earns the most interest, as a saver would.
+    const purse = aug.player.econ!;
+    const kept = save && round >= 4 ? Math.min(12, Math.max(0, purse.gold - 4)) : 0;
+    purse.gold -= kept;
     aiEconomyCommit(c, "player", aug.player, round, { difficulty: "normal", oppAug: aug.enemy, scout }, rarity);
     aiEconomyCommit(c, "enemy", aug.enemy, round, { difficulty: "normal", oppAug: aug.player, scout }, rarity);
+    purse.gold += kept;
     refreshForRound(c, aug.player, aug.enemy);
     const res = resolveRound(c);
     for (const s of SIDES) settleRound(res, s, aug[s], c);
@@ -89,7 +102,7 @@ const seedOf = (id: string) => {
   return u === "knight" ? "squire" : u;
 };
 
-type Job = { grant?: string; hp: number; at: number; n: number };
+type Job = { cmd?: string; save?: boolean | undefined; seed?: string | undefined; grant?: string; hp: number; at: number; n: number };
 type Out = Job & { wins: number; rounds: number[]; left: number[] };
 
 if (flag("job")) {
@@ -97,7 +110,7 @@ if (flag("job")) {
   const out: Out[] = (JSON.parse(Buffer.from(flag("job")!, "base64").toString()) as Job[]).map((j) => {
     const r: Out = { ...j, wins: 0, rounds: [], left: [] };
     for (let i = 0; i < j.n; i++) {
-      const m = play({ hp: j.hp, grant: j.grant, at: j.at, seed: j.grant ? seedOf(j.grant) : undefined });
+      const m = play({ hp: j.hp, grant: j.grant, at: j.at, seed: j.seed ?? (j.grant ? seedOf(j.grant) : undefined), cmd: j.cmd, save: j.save });
       if (m.winner === "player") r.wins++;
       r.rounds.push(m.rounds);
       r.left.push(m.left);
@@ -137,6 +150,26 @@ async function main() {
     return;
   }
   const n = Number(flag("n") ?? 1500);
+  if (args.includes("--commanders")) {
+    // Each against a random other one, the target 47-53%. Split into parts to share the cores.
+    const PARTS = 4;
+    const rows = [
+      ...COMMANDERS.map((c) => ({ cmd: c.id, label: c.id })),
+      { cmd: "none", label: "(no commander: what doing nothing scores)" },
+      // What a plan adds: a support on both rows, and a side that saves its gold.
+      { cmd: "chaplain", seed: "herald", label: "chaplain, a Herald on both rows" },
+      { cmd: "chaplain", seed: "warden", label: "chaplain, a Warden on both rows" },
+      { cmd: "banker", save: true, label: "banker, saving 12 gold" },
+      { cmd: "gambler", save: true, label: "(gambler, saving 12 gold, to compare)" },
+    ];
+    const outs = await run(rows.flatMap((r) => Array.from({ length: PARTS }, () => ({ cmd: r.cmd, seed: r.seed, save: r.save, hp, at, n: Math.ceil(n / PARTS) }))));
+    console.log(`commanders, each against a random other · ♥${hp} · ${n} matches each (±${(98 / Math.sqrt(n)).toFixed(1)})`);
+    for (const r of rows) {
+      const mine = outs.filter((o) => o.cmd === r.cmd && o.seed === r.seed && o.save === r.save);
+      console.log(`  ${((100 * mine.reduce((a, o) => a + o.wins, 0)) / mine.reduce((a, o) => a + o.n, 0)).toFixed(1).padStart(5)}%  ${r.label}`);
+    }
+    return;
+  }
   const asked = args.find((a) => !a.startsWith("--"))?.split(",");
   for (const id of asked ?? []) if (!defOf(id)) throw new Error(`no offered upgrade "${id}"`);
   const ids = asked ?? OFFERED_AUGMENTS.filter((a) => !flag("rarity") || rarityOf(a) === flag("rarity")).map((a) => a.id);

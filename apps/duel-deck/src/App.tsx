@@ -40,6 +40,7 @@ const rulesFrom = (s: Settings): MatchRules => ({
   easy: s.easy,
   synergies: s.synergies,
   upgrades: s.upgrades,
+  commanders: s.commanders,
   levelCap: s.levelCap,
   unlocks: s.unlocks,
   // Every match is a gold match (newBoard forces it); the old switch is ignored.
@@ -77,6 +78,9 @@ function takeJoinCode(): string | undefined {
   }
 }
 
+/** Read as the page loads, not in a useState initialiser: in dev React runs those twice, and the first run had already used the code up. */
+const JOIN_CODE = takeJoinCode();
+
 export default function App() {
   const [screen, setScreen] = useState<Screen>("title");
   const [settings, setSettings] = useState<Settings>(loadSettings);
@@ -91,8 +95,7 @@ export default function App() {
   /** An online duel this device was in, offered for rejoining after a reload. */
   const [savedOnline, setSavedOnline] = useState<Session | null>(loadSession);
   const [lobby, setLobby] = useState<Pick<LobbyProps, "kind" | "session" | "code"> | null>(() => {
-    const code = takeJoinCode();
-    return code ? { kind: "join", code } : null;
+    return JOIN_CODE ? { kind: "join", code: JOIN_CODE } : null;
   });
   const [notice, setNotice] = useState<string | null>(null);
   /** The open feedback form, with the screenshot taken just before it opened. */

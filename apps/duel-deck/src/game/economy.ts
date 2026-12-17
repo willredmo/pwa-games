@@ -99,13 +99,17 @@ export interface Econ {
   dealReady?: boolean;
   /** Training grounds: gold off every gold level. */
   lessons?: number;
-  /** Compound interest: how much further interest goes (and it needs less held, `interestStep`). */
+  /** Compound interest, Banker: how much further interest goes, and the gold held for each +1 (`interestStep`). */
   interestUp?: number;
+  interestPer?: number;
   /** War bonds: rounds still to be paid `BOND_GOLD`. */
   bonds?: number;
   /** Last reserves: gold waiting for the next income, and that it's been used. */
   reserves?: number;
   reservesUsed?: boolean;
+  /** Scavenger: units sell for more, and the last round paid `salvaged` for its kills. */
+  salvage?: boolean;
+  salvaged?: number;
   /** The last round's row was a Trade Guild: interest goes up to `interestCap` + 1 this payday. */
   guild?: boolean;
   /**
@@ -121,11 +125,13 @@ export function econOf(state: AugmentState): Econ {
   return (state.econ ??= { gold: 0, slots: ECON.startSlots, incomes: 0, tier: 1 });
 }
 
-/** Gold held for each +1 of interest; Compound interest (`up`) lowers it. */
-export const interestStep = (up = 0) => (up > 0 ? COMPOUND_PER : ECON.interestPer);
-const COMPOUND_PER = 4;
-/** Interest on `gold`: `guild` and Compound interest (`up`) raise how far it goes. */
-export const interestOf = (gold: number, guild = false, up = 0) => Math.min(ECON.interestCap + (guild ? 1 : 0) + up, Math.floor(gold / interestStep(up)));
+type Interest = Pick<Econ, "interestUp" | "interestPer">;
+export const COMPOUND_PER = 4;
+/** Gold held for each +1 of interest. (A save from before `interestPer` only has `interestUp` from Compound interest.) */
+export const interestStep = (e: Interest = {}) => e.interestPer ?? (e.interestUp ? COMPOUND_PER : ECON.interestPer);
+/** Interest on `gold`: `guild` and the purse's own perks raise how far it goes. */
+export const interestOf = (gold: number, guild = false, e: Interest = {}) =>
+  Math.min(ECON.interestCap + (guild ? 1 : 0) + (e.interestUp ?? 0), Math.floor(gold / interestStep(e)));
 
 // --- Economy upgrades (2026-12-17). Each sets its perk on the purse when taken,
 // so every price and payday reads it from there, on both devices. ---
@@ -143,10 +149,10 @@ export const catchUpGap = (startHp: number) => Math.round(startHp * ECON.lossGap
 
 /** What a side will earn next round, as things stand (a round lost while well behind adds `lossGold`; Trade gold and levies too). Never below 0. */
 export const earnings = (e: Econ) =>
-  Math.max(0, ECON.income + e.incomes + interestOf(e.gold, e.guild, e.interestUp) + (e.lossBonus ?? 0) + upgradeGold(e) + (e.trade ?? 0) - (e.taxed ?? 0));
+  Math.max(0, ECON.income + e.incomes + interestOf(e.gold, e.guild, e) + (e.lossBonus ?? 0) + upgradeGold(e) + (e.trade ?? 0) - (e.taxed ?? 0));
 
-/** What War bonds and Last reserves pay next round. */
-export const upgradeGold = (e: Econ) => ((e.bonds ?? 0) > 0 ? BOND_GOLD : 0) + (e.reserves ?? 0);
+/** What War bonds, Last reserves and the Scavenger pay next round. */
+export const upgradeGold = (e: Econ) => ((e.bonds ?? 0) > 0 ? BOND_GOLD : 0) + (e.reserves ?? 0) + (e.salvaged ?? 0);
 
 // --- Trade units (2026-12-03) ---------------------------------------------
 /** The Trade Guild (5 Trade units on the row): this much gold a round, and interest up to one more. */
@@ -203,7 +209,7 @@ export interface Earned {
   income: number;
   interest: number;
   lost: number;
-  /** War bonds and Last reserves. */
+  /** War bonds, Last reserves and the Scavenger. */
   upgrades: number;
   /** Trade units' gold, and what the enemy's levy took. */
   trade: number;
@@ -214,13 +220,14 @@ export interface Earned {
 /** A new round's gold, interest on what was kept included. Returns the breakdown. */
 export function earnRound(state: AugmentState): Earned {
   const e = econOf(state);
-  const paid: Earned = { held: e.gold, per: interestStep(e.interestUp), most: ECON.interestCap + (e.guild ? 1 : 0) + (e.interestUp ?? 0), base: ECON.income, income: e.incomes, interest: interestOf(e.gold, e.guild, e.interestUp), lost: e.lossBonus ?? 0, upgrades: upgradeGold(e), trade: e.trade ?? 0, taxed: e.taxed ?? 0, total: earnings(e) };
+  const paid: Earned = { held: e.gold, per: interestStep(e), most: ECON.interestCap + (e.guild ? 1 : 0) + (e.interestUp ?? 0), base: ECON.income, income: e.incomes, interest: interestOf(e.gold, e.guild, e), lost: e.lossBonus ?? 0, upgrades: upgradeGold(e), trade: e.trade ?? 0, taxed: e.taxed ?? 0, total: earnings(e) };
   // No limit on gold held (the user's call, 2026-12-03; it was 30, then 40).
   // Interest stops at `interestCap`, so saving still tops out.
   e.gold += paid.total;
   e.lossBonus = 0;
   if (e.bonds) e.bonds--;
   e.reserves = 0;
+  e.salvaged = 0;
   e.dealReady = !!e.bargain;
   e.trade = 0;
   e.taxed = 0;
@@ -292,4 +299,5 @@ export const slotCost = (e: Econ): number | null =>
 export const levelCost = (merges: number, levelCap = Infinity, e?: Econ) =>
   Math.max(1, ECON.levelBase - (e?.lessons ?? 0)) + levelOf(merges) + ECON.levelOverCap * Math.max(0, levelOf(merges) - levelCap + 1);
 
-export const sellValue = (merges: number) => ECON.sell + Math.floor(levelOf(merges) / 2);
+/** What a unit sells for. Never more than its cards cost (2 each), or buying to sell would be free gold. */
+export const sellValue = (merges: number, e?: Econ) => (e?.salvage ? levelOf(merges) + 1 : ECON.sell + Math.floor(levelOf(merges) / 2));

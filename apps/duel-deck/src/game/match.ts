@@ -1,3 +1,4 @@
+import { GAMBLER_REROLLS, STRATEGIST_ROUND } from "./commanders";
 import {
   capacityOf,
   createBoard,
@@ -89,11 +90,20 @@ export const UNIT_REROLLS = 1;
 export const AUGMENT_REROLLS = 1;
 
 export function unitRerollsFor(state: AugmentState): number {
-  return UNIT_REROLLS + (hasAugment(state, "scout") ? 1 : 0);
+  return UNIT_REROLLS + (hasAugment(state, "scout") ? 1 : 0) + (state.commander === "gambler" ? GAMBLER_REROLLS : 0);
 }
 
-export function isAugmentRound(round: number): boolean {
+/** Whether this side chooses an upgrade this round: every 3rd, with Strategist's first brought forward. */
+export function isAugmentRound(round: number, state?: AugmentState): boolean {
+  if (state?.commander === "strategist" && round <= AUGMENT_EVERY) return round === STRATEGIST_ROUND;
   return round % AUGMENT_EVERY === 0;
+}
+
+/** The next round after this one with an upgrade choice for this side. */
+export function nextAugmentRound(round: number, state?: AugmentState): number {
+  let r = round + 1;
+  while (!isAugmentRound(r, state)) r++;
+  return r;
 }
 
 /**
@@ -140,6 +150,8 @@ export interface MatchRules {
    * Never sent online: a duel always deals each player their own unlocks.
    */
   unlocks?: Unlocks;
+  /** Each player picks a commander before round 1 (absent = yes). */
+  commanders?: boolean;
 }
 
 export type Unlocks = "mine" | "even" | "all";
@@ -149,7 +161,7 @@ export const UNLOCK_OPTIONS: { id: Unlocks; icon: string; label: string; hint: s
   { id: "all", icon: "🔓", label: "All", hint: "Every upgrade open to both sides" },
 ];
 
-export const DEFAULT_RULES: MatchRules = { startHp: START_HP, easy: false, synergies: true, upgrades: true, levelCap: MAX_LEVEL };
+export const DEFAULT_RULES: MatchRules = { startHp: START_HP, easy: false, synergies: true, upgrades: true, levelCap: MAX_LEVEL, commanders: true };
 
 /**
  * Level caps a match can be played at. Not below 8: a Squire is knighted at
@@ -172,6 +184,7 @@ export function newBoard(rules: Partial<MatchRules> = {}): Board {
       ...(r.economy ? { economy: true } : {}),
       ...(!r.synergies ? { synergies: false } : {}),
       ...(!r.upgrades ? { upgrades: false } : {}),
+      ...(r.commanders === false ? { commanders: false } : {}),
     };
   }
   // A gold match opens on the slots it starts with, before any refresh.
@@ -189,6 +202,7 @@ export function rulesOf(board: Board): MatchRules {
     levelCap: levelCapOf(board),
     economy: board.rules?.economy === true,
     unlocks: board.rules?.unlocks ?? "mine",
+    commanders: board.rules?.commanders !== false,
   };
 }
 
@@ -199,6 +213,7 @@ export function rulesSummary(r: MatchRules): string[] {
     ...(r.easy ? ["Easy mode"] : []),
     ...(!r.synergies ? ["No class bonuses"] : []),
     ...(!r.upgrades ? ["No upgrades"] : []),
+    ...(r.commanders === false ? ["No commanders"] : []),
     ...(r.levelCap && r.levelCap !== MAX_LEVEL ? [`Level cap ${r.levelCap}`] : []),
     ...(r.unlocks === "even" ? ["⚖️ Even unlocks"] : r.unlocks === "all" ? ["🔓 All unlocked"] : []),
   ];

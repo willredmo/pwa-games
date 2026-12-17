@@ -35,6 +35,7 @@ import {
   aiEconomyCommit,
   type Difficulty,
   isAugmentRound,
+  nextAugmentRound,
   knightAt,
   unitRerollsFor,
   upgradeTier,
@@ -69,6 +70,7 @@ import { growthSince, permanentStats, settleRound, settleTrade, type Growth, typ
 /** Badge glyph for an augment id — "✦" if an id ever outlives its definition. */
 const auraIcon = (id: string) =>
   getAugment(id)?.icon ??
+  (id.startsWith("cmd-") ? getCommander(id.slice(4))?.icon : undefined) ??
   (id === "herald" ? "📯" : id === "warden" ? "🔰" : id === "acolyte" ? "💞" : id === "drill" ? "🎯" : id === "train" ? "🏋️" : id.startsWith("syn-") ? (SYNERGIES[id.slice(4) as Archetype]?.icon ?? "✦") : "✦");
 import { cellCenter, pixelToCell, unitCenter, type Cell } from "../board/render";
 import { POSE_MS, prefersReducedMotion, type Pose, type PoseState } from "../board/anim";
@@ -82,6 +84,7 @@ import { blastOn, type Graphics } from "../game/graphics";
 import { RoundBanner, type BannerTone } from "./RoundBanner";
 import { PatchNotes } from "./PatchNotes";
 import { PassCover } from "./PassCover";
+import { aiCommander, dealCommanders, getCommander, takeCommander } from "../game/commanders";
 import { emptySeat, joinRows, mirrorBoard, mirrorFight, otherSeat, type Hotseat } from "../game/hotseat";
 import { UnitPortrait } from "./UnitPortrait";
 import { OfferInfo, UnitInfo, type Dock } from "./UnitInfo";
@@ -372,7 +375,11 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   });
   /** The win's slow-motion HP-bar explosion is playing (and the bar stays gone). */
   const [barBlast, setBarBlast] = useState(false);
-  const [phase, setPhase] = useState<Phase>(saved?.augmentPending ? "augment" : "pick");
+  /** Commanders: this match has them (the setting; never in the tutorial or a challenge). */
+  const commandersOn = rules.commanders !== false && !tutorial && !challenge;
+  /** Round 1 opens on the commander choice, in the same phase as an upgrade's. */
+  const commanderDue = (roundNum: number, state?: AugmentState) => commandersOn && roundNum === 1 && !state?.commander;
+  const [phase, setPhase] = useState<Phase>(saved?.augmentPending || commanderDue(saved?.round ?? 1, saved?.player) ? "augment" : "pick");
   /**
    * Everything gained since the last fight began (Veteran and Fortify from it,
    * pick-time gains after it), behind the ⬆ Gains button. A round's gains
@@ -883,7 +890,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       posesRef.current = poses;
       // Upgrade rounds open with the upgrade, so it can shape this round's picks.
       // The pool is never refilled, so an exhausted one just skips the choice.
-      const augs = rules.upgrades && isAugmentRound(roundNum)
+      const due = rules.upgrades && isAugmentRound(roundNum, playerAug.current);
+      // The CPU chooses when you do. When only it has a choice (a Strategist on
+      // either side moves the first one), it takes it as the round opens.
+      if (rules.upgrades && !due && !online && !hot.current && !challengeRef.current && isAugmentRound(roundNum, enemyAug.current)) {
+        aiTakeAugment(next, ENEMY, enemyAug.current, rarityFor(roundNum), difficultyRef.current, playerAug.current, aiTrace.current, cpuAllowed());
+        refreshForRound(next, playerAug.current, enemyAug.current);
+      }
+      const augs = due
         ? offerAugments(playerAug.current, augmentOfferCount(playerAug.current), rarityFor(roundNum), { board: next, side: PLAYER, allowed: playerAllowed() })
         : [];
       save({
@@ -920,7 +934,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       announcedSyn.current = syn;
       if (hot.current) setCovered(true);
       else showBanner(augs.length > 0 ? `Round ${roundNum} · Upgrade!${synNote}` : `Round ${roundNum}${synNote}`, "neutral");
-      setPhase(augs.length > 0 ? "augment" : "pick");
+      setPhase(augs.length > 0 || commanderDue(roundNum, playerAug.current) ? "augment" : "pick");
     },
     [showBanner],
   );
@@ -968,7 +982,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const uncover = () => {
     setCovered(false);
     const changed = round === 1 ? rulesSummary(rules) : [];
-    showBanner(`Round ${round}${phase === "augment" ? " · Upgrade!" : ""}`, "neutral", changed.length > 0 ? changed.join(" · ") : null);
+    showBanner(`Round ${round}${choosingCommander ? "" : phase === "augment" ? " · Upgrade!" : ""}`, "neutral", changed.length > 0 ? changed.join(" · ") : null);
   };
 
   /**
@@ -1671,7 +1685,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     if (phase !== "pick" || !unit || row.length < 2) return;
     pushUndo();
     const e = econOf(playerAug.current);
-    e.gold += sellValue(unit.merges);
+    e.gold += sellValue(unit.merges, e);
     const next = cloneBoard(board);
     writeLane(next, PLAYER, g.lane, row.filter((u) => u !== unit));
     refreshForRound(next, playerAug.current, enemyAug.current);
@@ -1838,7 +1852,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     // commit, so there's nothing to do here but take ours.
     const enemyHad = enemyAug.current.active.length;
     // A bought upgrade is this side's alone: the CPU buys its own with gold.
-    if (!online && !hot.current && !bought) aiTakeAugment(next, ENEMY, enemyAug.current, rarityFor(round), difficultyRef.current, playerHad, aiTrace.current, cpuAllowed());
+    if (!online && !hot.current && !bought && isAugmentRound(round, enemyAug.current)) aiTakeAugment(next, ENEMY, enemyAug.current, rarityFor(round), difficultyRef.current, playerHad, aiTrace.current, cpuAllowed());
     matchLog.augment(round, {
       o: augOffers.map((a) => a.id),
       t: id,
@@ -1864,6 +1878,26 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     setPhase("pick");
   };
 
+  const choosingCommander = phase === "augment" && commanderDue(round, playerAug.current);
+  /** Your three: fixed by the match's seed, different for each player. */
+  const myCommanders = choosingCommander ? dealCommanders(upgradeSeed, hot.current ? `seat${hot.current.seat}` : online ? online.me : "player", rules.upgrades) : [];
+  const onPickCommander = (id: string) => {
+    sfx("upgrade");
+    takeCommander(playerAug.current, id);
+    // The CPU picks at the same moment; another player's shows with their first row.
+    if (!online && !hot.current) takeCommander(enemyAug.current, aiCommander(dealCommanders(upgradeSeed, "cpu", rules.upgrades)).id);
+    matchLog.commander({ p: id, ...(!online ? { e: enemyAug.current.commander } : {}) });
+    const next = refreshed(board);
+    save({ board: next, round, offer, player: playerAug.current, enemy: enemyAug.current, difficulty: difficultyRef.current, stats: statsRef.current, frozen });
+    setBoard(next);
+    setUnitRerolls(unitRerollsFor(playerAug.current));
+    setPicksLeft(affordable(econOf(playerAug.current)));
+    setEconTick((n) => n + 1);
+    const c = getCommander(id);
+    if (c) showBanner(`${c.icon} ${c.name}`, "neutral", c.tag);
+    setPhase("pick");
+  };
+
   /**
    * Rounds until the next upgrade choice: 0 while choosing one, null once the
    * pool is exhausted.
@@ -1871,9 +1905,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const upgradeIn =
     challenge || !rules.upgrades || AUGMENTS.length - playerAug.current.active.length <= 0
       ? null
-      : phase === "augment"
+      : phase === "augment" && !choosingCommander
         ? 0
-        : (Math.floor(round / AUGMENT_EVERY) + 1) * AUGMENT_EVERY - round;
+        : nextAugmentRound(round, playerAug.current) - round;
 
   useEffect(() => {
     if (phase !== "battle" || !result) return;
@@ -2147,7 +2181,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const phaseLabel =
     phase === "pick"
       ? "Build your row"
-      : phase === "augment"
+      : choosingCommander
+        ? "Choose a commander"
+        : phase === "augment"
         ? "Choose an upgrade"
         : phase === "battle"
           ? "Battle!"
@@ -2256,7 +2292,25 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             }}
           />
         )}
-        {phase === "augment" && (
+        {choosingCommander && (
+          <AugmentPanel
+            key="commander"
+            title="Choose your commander"
+            tags={Object.fromEntries(myCommanders.map((c) => [c.id, c.tag]))}
+            hint={online || hot.current ? "A perk for the whole match. Your opponent sees yours when you first battle." : "A perk for the whole match. The computer picks one too."}
+            hideRerolls
+            round={round}
+            offers={myCommanders.map((c) => ({ ...c, category: "strategy" as const, rarity: "gold" as const }))}
+            onPick={onPickCommander}
+            peeking={peeking}
+            onPeek={() => setPeeking((p) => !p)}
+            rerollsLeft={[]}
+            onReroll={() => {}}
+            units={[]}
+            canTarget={() => false}
+          />
+        )}
+        {phase === "augment" && !choosingCommander && (
           <AugmentPanel
             // A challenge: a fresh panel for each purchase.
             key={challenge ? `challenge-${playerAug.current.active.length}` : undefined}
@@ -2313,6 +2367,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             hp={flipResult ? { player: result.board.hp.enemy, enemy: result.board.hp.player } : result.board.hp}
             startHp={startHpOf(result.board)}
             upgrades={(flipResult ? enemyAug : playerAug).current.active}
+            commander={(flipResult ? enemyAug : playerAug).current.commander}
             opponent={hot.current ? "pass and play" : online ? "online duel" : `${DIFFICULTY_LABEL[difficulty]} AI`}
             onNewMatch={newMatch}
             newMatchLabel={online ? "Leave duel" : undefined}
@@ -2550,7 +2605,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         >
           ↶<span className="hud__wide-only"> Undo</span>
         </button>
-        <button className="ghost-btn" onClick={() => setShowAugments(true)} title="Upgrades: yours / the enemy's">
+        <button className="ghost-btn" onClick={() => setShowAugments(true)} title="Commander and upgrades: yours / the enemy's">
+          {getCommander(playerAug.current.commander) && <span aria-label={`Commander: ${getCommander(playerAug.current.commander)!.name}`}>{getCommander(playerAug.current.commander)!.icon} </span>}
           <span className="hud__long">Upgrades </span>
           <span className="hud__short" aria-hidden="true">⬆ </span>
           {playerAug.current.active.length}/{enemyAug.current.active.length}
@@ -2630,7 +2686,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
               </button>
               {sellable.canSell && (
                 <button className="econ-btn econ-btn--sell econ-bar__unit" onClick={() => sellUnit(sellable.grab)} title="Sell this unit">
-                  Sell +{sellValue(sellable.merges)}
+                  Sell +{sellValue(sellable.merges, purse)}
                 </button>
               )}
             </>
@@ -2857,7 +2913,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             </ol>
             )
           ) : (
-            <p className="hand__empty">{phase === "augment" ? "Choose an upgrade above." : ""}</p>
+            <p className="hand__empty">{choosingCommander ? "Choose a commander above." : phase === "augment" ? "Choose an upgrade above." : ""}</p>
           )
         )}
       </div>

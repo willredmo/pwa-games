@@ -12,6 +12,7 @@ import { SynergyMeter, type SynergyGoal } from "./game/SynergyMeter";
 import { levelLabel, levelTier } from "../board/render";
 import type { Unit } from "../engine/types";
 import { AUGMENT_EVERY } from "../game/match";
+import { COMMANDERS, getCommander } from "../game/commanders";
 import { ECON, banCost, cardPrice, earnings, incomeCost, interestOf, levelCost, slotCost, healAmount, type Earned, type Econ, catchUpGap, upgradeGold, interestStep } from "../game/economy";
 import { mvpOf, roundsPlayed, type MatchStats, type UnitTally } from "../game/stats";
 import { prefersReducedMotion } from "../board/anim";
@@ -52,6 +53,9 @@ interface AugmentPanelProps {
   onCancel?: () => void;
   /** No reroll buttons (a challenge's cards can't be rerolled). */
   hideRerolls?: boolean;
+  /** Commanders: their own title, and each card's tag (instead of an upgrade's category). */
+  title?: string;
+  tags?: Record<string, string>;
 }
 
 /**
@@ -96,6 +100,8 @@ export function AugmentPanel({
   onCancel,
   hideRerolls,
   preview,
+  title,
+  tags,
 }: AugmentPanelProps) {
   // Two steps, so one stray tap can't lock in an upgrade for the whole match:
   // tapping a card only selects it, and "Take" commits the selection.
@@ -140,7 +146,9 @@ export function AugmentPanel({
       <div className={`panel panel--wide aug-panel aug-panel--${rarity}${peeking ? " panel--peek" : ""}`}>
         <div className="panel__head">
           <h2 className="aug-panel__title">
-            {hint ? (
+            {title ? (
+              title
+            ) : hint ? (
               preview ? "Today's upgrades" : "Choose an upgrade"
             ) : (
               <>
@@ -151,7 +159,7 @@ export function AugmentPanel({
           {/* Several upgrades scale off your board, so let the player check it. */}
           {!preview && (
             <button className="ghost-btn ghost-btn--sm peek-toggle" onClick={onPeek}>
-              {peeking ? "← Back to upgrades" : "View board"}
+              {peeking ? (title ? "← Back to choosing" : "← Back to upgrades") : "View board"}
             </button>
           )}
         </div>
@@ -222,7 +230,7 @@ export function AugmentPanel({
                         {a.icon}
                       </span>
                       <span className="aug-card__name">{a.name}</span>
-                      <span className="aug-card__tag">{a.target ? "Choose a unit" : CATEGORY_LABEL[a.category]}</span>
+                      <span className="aug-card__tag">{tags?.[a.id] ?? (a.target ? "Choose a unit" : CATEGORY_LABEL[a.category])}</span>
                       {a.repeatable && !onBack && <span className="aug-card__again">🔁 Can pick again</span>}
                       <span className="aug-card__desc">{a.description}</span>
                     </span>
@@ -259,7 +267,7 @@ export function AugmentPanel({
                     Take {selectedDef.icon} {selectedDef.name}
                   </>
                 ) : (
-                  "Tap an upgrade to choose it"
+                  (tags ? "Tap a commander to choose it" : "Tap an upgrade to choose it")
                 )}
               </button>
             )}
@@ -428,6 +436,7 @@ export function AugmentsView({ player, enemy, onClose }: AugmentsViewProps) {
           <button className="close-btn" onClick={onClose} aria-label="Close">✕</button>
         </div>
 
+        {tab !== "all" && <CommanderCard id={current.commander} />}
         {tab === "all" ? (
           <AllAugments player={player} enemy={enemy} />
         ) : (
@@ -435,7 +444,7 @@ export function AugmentsView({ player, enemy, onClose }: AugmentsViewProps) {
           ids={current.active}
           empty={
             tab === "you"
-              ? "No upgrades yet — you're offered one every 3rd round."
+              ? "No upgrades yet. You're offered one every 3rd round."
               : "The enemy has no upgrades yet."
           }
         />
@@ -476,6 +485,7 @@ interface ResultPanelProps {
   startHp: number;
   /** Your upgrades, in pick order. */
   upgrades: string[];
+  commander?: string;
   /** Who it was against, e.g. "Normal AI" or "online duel". */
   opponent: string;
   onNewMatch: () => void;
@@ -756,7 +766,7 @@ function UnitLedger({ stats, winner, cap, round, seats }: { seats?: [string, str
   );
 }
 
-export function ResultPanel({ seats, winner, round, stats, hp, startHp, upgrades, opponent, onNewMatch, newMatchLabel, onReplay, rematch, onPlayAgain, onFeedback, levelCap, xp, onProgress }: ResultPanelProps) {
+export function ResultPanel({ seats, winner, round, stats, hp, startHp, upgrades, commander, opponent, onNewMatch, newMatchLabel, onReplay, rematch, onPlayAgain, onFeedback, levelCap, xp, onProgress }: ResultPanelProps) {
   const won = winner === "player";
   const mvp = mvpOf(stats);
   const rounds = stats.won + stats.lost + stats.drawn;
@@ -819,8 +829,13 @@ export function ResultPanel({ seats, winner, round, stats, hp, startHp, upgrades
 
         <UnitLedger stats={stats} winner={winner} cap={levelCap} seats={seats} />
 
-        {upgrades.length > 0 && (
+        {(upgrades.length > 0 || commander) && (
           <div className="result-upgrades">
+            {getCommander(commander) && (
+              <span className="result-upgrade result-upgrade--gold" title={getCommander(commander)!.description}>
+                {getCommander(commander)!.icon} {getCommander(commander)!.name}
+              </span>
+            )}
             {stacked(upgrades).map(([id, n], i) => {
               const def = getAugment(id);
               if (!def) return null;
@@ -859,12 +874,27 @@ export function ResultPanel({ seats, winner, round, stats, hp, startHp, upgrades
   );
 }
 
-type CodexTab = "units" | "upgrades";
+type CodexTab = "units" | "upgrades" | "commanders";
 const CLASS_ORDER = ["attack", "defense", "support", "trade"] as const;
 const unitAnchor = (key: string) => `codex-unit-${key}`;
 const augAnchor = (id: string) => `codex-aug-${id}`;
 /** The upgrades built around a unit (not the ones that touch every unit). */
 const upgradesFor = (key: string) => AUGMENTS.filter((a) => !isGeneral(a.id) && (AFFECTS.get(a.id) ?? []).includes(key));
+
+/** One commander: yours or the enemy's in the upgrades panel, all of them in the Codex. */
+function CommanderCard({ id, tag }: { id?: string; tag?: boolean }) {
+  const c = getCommander(id);
+  if (!c) return null;
+  return (
+    <div className="commander-card">
+      <span className="commander-card__icon" aria-hidden="true">{c.icon}</span>
+      <span>
+        <strong>{c.name}</strong> <small>{tag ? c.tag : "Commander"}</small>
+        <span className="commander-card__text">{c.description}</span>
+      </span>
+    </div>
+  );
+}
 
 /**
  * The codex: every unit (by class, with its ability, story and upgrades) and
@@ -905,10 +935,10 @@ export function CodexView({ onClose, initialTab = "units" }: { onClose: () => vo
       <div ref={scroller} className="panel panel--wide panel--scroll panel--codex" onClick={(e) => e.stopPropagation()}>
         <div className="panel__head panel__head--sticky">
           <h2>Codex</h2>
-          <div className="tabs" role="tablist">
-            {(["units", "upgrades"] as const).map((t) => (
+          <div className="tabs tabs--three" role="tablist">
+            {(["units", "upgrades", "commanders"] as const).map((t) => (
               <button key={t} role="tab" aria-selected={tab === t} className={`tab${tab === t ? " tab--on" : ""}`} onClick={() => switchTab(t)}>
-                {t === "units" ? `Units (${UNIT_KEYS.length})` : `Upgrades (${AUGMENTS.length})`}
+                {t === "units" ? "Units" : t === "upgrades" ? "Upgrades" : "Commanders"}
               </button>
             ))}
           </div>
@@ -916,6 +946,11 @@ export function CodexView({ onClose, initialTab = "units" }: { onClose: () => vo
         </div>
         {tab === "units" ? (
           <CodexUnits onUnit={(k) => go("units", unitAnchor(k))} onAug={(id) => go("upgrades", augAnchor(id))} />
+        ) : tab === "commanders" ? (
+          <>
+            <p className="panel__hint">Before round 1, each player picks 1 of 3 commanders: a perk for the whole match.</p>
+            {COMMANDERS.map((c) => <CommanderCard key={c.id} id={c.id} tag />)}
+          </>
         ) : (
           <CodexUpgrades onUnit={(k) => go("units", unitAnchor(k))} />
         )}
@@ -1349,8 +1384,8 @@ export function BanPanel({ keys, held, price, onBan, onClose }: { keys: string[]
  */
 function GoldInfo({ purse, startHp, upgradeBought }: { purse: Econ; startHp: number; upgradeBought: boolean }) {
   const most = ECON.interestCap + (purse.interestUp ?? 0);
-  const interest = Math.min(most, interestOf(purse.gold, false, purse.interestUp));
-  const toNext = interest >= most ? null : interestStep(purse.interestUp) * (interest + 1) - purse.gold;
+  const interest = Math.min(most, interestOf(purse.gold, false, purse));
+  const toNext = interest >= most ? null : interestStep(purse) * (interest + 1) - purse.gold;
   const slot = slotCost(purse);
   const row = (label: string, value: string, note?: string) => (
     <li className="gold-panel__row">
@@ -1370,11 +1405,11 @@ function GoldInfo({ purse, startHp, upgradeBought }: { purse: Econ; startHp: num
           {row("Every round", `+${ECON.income}`)}
           {row("Income bought", `+${purse.incomes}`, purse.incomes ? undefined : `buy +1 for ${incomeCost(purse)}🪙`)}
           {row("Catch-up", `+${ECON.lossGold}`, `if you lose this round and are ${catchUpGap(startHp)}♥ or more behind`)}
-          {upgradeGold(purse) > 0 && row("Your upgrades", `+${upgradeGold(purse)}`, "War bonds, Last reserves")}
+          {upgradeGold(purse) > 0 && row("Your upgrades", `+${upgradeGold(purse)}`, "War bonds, Last reserves, Scavenger")}
           {row(
             "Interest",
             `+${interest}`,
-            toNext === null ? `the most: +1 per ${interestStep(purse.interestUp)}🪙 held, up to +${most}` : `+1 per ${interestStep(purse.interestUp)}🪙 held: ${toNext}🪙 more for +${interest + 1}`,
+            toNext === null ? `the most: +1 per ${interestStep(purse)}🪙 held, up to +${most}` : `+1 per ${interestStep(purse)}🪙 held: ${toNext}🪙 more for +${interest + 1}`,
           )}
         </ul>
         <p className="panel__hint">Gold you don't spend carries over, with no limit.</p>
@@ -1472,7 +1507,7 @@ export function MatchInfoPanel({
             <ul className="gold-panel__list">
               <li className="gold-panel__row"><span>Every round</span><b>+{ECON.income}</b></li>
               <li className="gold-panel__row"><span>Income bought</span><b>+{foe.purse.incomes}</b></li>
-              <li className="gold-panel__row"><span>Interest<small>on the {foe.purse.gold}<Coin /> they hold</small></span><b>+{interestOf(foe.purse.gold, foe.purse.guild, foe.purse.interestUp)}</b></li>
+              <li className="gold-panel__row"><span>Interest<small>on the {foe.purse.gold}<Coin /> they hold</small></span><b>+{interestOf(foe.purse.gold, foe.purse.guild, foe.purse)}</b></li>
               {(foe.purse.lossBonus ?? 0) > 0 && <li className="gold-panel__row"><span>Catch-up<small>lost the round, well behind</small></span><b>+{foe.purse.lossBonus}</b></li>}
               {(foe.purse.taxed ?? 0) > 0 && <li className="gold-panel__row"><span>Levied by you<small>your Tax collectors</small></span><b>−{foe.purse.taxed}</b></li>}
               {foe.trade.map((l, i) => (

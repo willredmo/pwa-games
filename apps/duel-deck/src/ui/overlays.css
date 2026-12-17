@@ -1453,3 +1453,25 @@ button.econ-bar__gold:hover { border-color: #e2b24a; }
 /* Level / Sell for the selected unit: short labels so the bar never overflows. */
 .econ-bar--match .econ-bar__unit { flex: none; white-space: nowrap; padding: 0.15rem 0.35rem; font-size: 0.74rem; }
 .econ-bar--match > * { min-width: 0; }
+
+/* A commander: the upgrades panel and the Codex. */
+.commander-card {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin: 0.6rem 0;
+  padding: 0.7rem 0.8rem;
+  border-radius: 12px;
+  border: 1px solid rgba(231, 196, 108, 0.55);
+  background: rgba(231, 196, 108, 0.08);
+  text-align: left;
+}
+.commander-card__icon { font-size: 1.9rem; line-height: 1; }
+.commander-card small { margin-left: 0.35rem; color: #e7c46c; font-weight: 800; font-size: 0.72rem; }
+.commander-card__text { display: block; margin-top: 0.15rem; color: var(--muted); font-size: 0.85rem; }
+/* The Codex: three tabs and ✕ must fit beside the title on a 360px phone. */
+@media (max-width: 26rem) {
+  .panel--codex .panel__head h2 { display: none; }
+  .tabs--three { gap: 0.25rem; }
+  .tabs--three .tab { padding-inline: 0.4rem; font-size: 0.74rem; }
+}

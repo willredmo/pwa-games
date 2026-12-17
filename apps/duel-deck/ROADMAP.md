@@ -14,7 +14,7 @@ updates the patch notes, `CLAUDE.md` and (`pnpm guide`) the game guide.
 | 2 | 1.23.0 | Balance: catch-up gold, upgrades, Trade, the coin icon | M | live since 2026-12-17 |
 | 3 | 1.24.0 | New upgrades for the gaps | M | live since 2026-12-17 |
 | 4 | 1.25.0 | Pass and play, QR joining | M | live since 2026-12-17 |
-| 5 | 1.26.0 | Commanders | M | 2 |
+| 5 | 1.26.0 | Commanders | M | live since 2026-12-17 |
 | 6 | 1.27.0 | Round events | M | 2 |
 | 7 | 1.28.0 | Gauntlet run | L | 5, 6 |
 | 8 | 1.29.0 | Ghost duels | L | 2 |
@@ -89,7 +89,7 @@ Asked for in `305pnvev`.
 - Saved and resumable. No XP, no telemetry win rates, and both players get the
   upgrades this phone has unlocked.
 
-## 5. Commanders (1.26.0)
+## 5. Commanders (1.26.0): live
 
 At the start each player picks 1 of 3 dealt commanders: a passive for the whole
 match that points at a plan. Eight to start:
@@ -98,12 +98,12 @@ match that points at a plan. Eight to start:
 |---|---|
 | Captain | Your front unit has +1 attack and +2 health |
 | Quartermaster | Start with a 5th slot |
-| Banker | Interest up to +3 |
-| Drillmaster | Merges give 60% of the card's stats |
-| Chaplain | Support abilities are 1 stronger |
-| Scavenger | Selling pays 2 more |
+| Banker | Interest per 5 gold, up to +3 |
+| Drillmaster | Merges give 58% of the card's stats (60% read 55%) |
+| Chaplain | Support abilities are 2 stronger (1 did nothing) |
+| Scavenger | 1 gold for defeating 6+; sells for level + 1 ("2 more" was free gold: buy at 2, sell at 4) |
 | Gambler | Two free rerolls a round |
-| Warlord | First upgrade choice in round 2 |
+| Strategist | First upgrade choice in round 2, and 2 more gold (was "Warlord", an upgrade's name) |
 
 - Built like an upgrade held from round 1 (`AugmentState.commander`), so it
   saves, shows as a badge and travels online already.

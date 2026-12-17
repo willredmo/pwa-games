@@ -1,6 +1,6 @@
 # Duel Deck: how the game works
 
-**Snapshot of v1.25.0 (2026-12-17).** A plain-language guide to the game as it
+**Snapshot of v1.26.0 (2026-12-17).** A plain-language guide to the game as it
 stands: what a match is, every unit, the gold economy, upgrades, modes and
 progression. Numbers and the tables in the appendices come from the code, so
 they're correct for this version. To refresh this file after the game
@@ -20,11 +20,12 @@ third round pick an upgrade that lasts the whole match. Play against the CPU
 daily challenge.
 
 Everything is flat, geometric shapes in your colour (blue) against the
-enemy's (red). Matches run about 18-20 rounds.
+enemy's (red). Matches run about 23 rounds.
 
 ## 2. A match at a glance
 
-1. **Both players start with a health pool**, 200 by default.
+1. **Both players start with a health pool**, 200 by default, and each picks
+   a commander (section 7).
 2. **Build phase.** You get gold, see 5 unit cards, and buy the ones you
    want (2🪙 each). A card goes into an empty slot, or onto a unit of the
    same type to **merge** (it levels up). Reroll the cards for 1🪙 (the first
@@ -123,6 +124,25 @@ every price as it stands. Easy mode lets you undo purchases (and rerolls).
 - Badges on a unit show which upgrades are buffing it; the unit card lists
   them.
 
+### Commanders
+
+Before round 1 each player is dealt 3 of the 8 commanders and keeps one for
+the whole match. Both sides can see each other's from the first battle.
+
+- **⚓ Captain:** the front unit has +1 attack and +2 health.
+- **📦 Quartermaster:** start with a 5th slot.
+- **🏦 Banker:** interest pays +1 per 5🪙 held (not 6), up to +3 (not +2).
+- **🥁 Drillmaster:** merges give 58% of the merged unit's stats, not 50%.
+- **⛪ Chaplain:** Support abilities are 2 stronger (a Beacon relays at ×0.2
+  more, an Acolyte has 4 more health to share).
+- **🦝 Scavenger:** 1🪙 after a round where you defeat 6 or more enemies; units
+  sell for their level plus 1.
+- **🎰 Gambler:** 2 free rerolls each round, not 1.
+- **🗺️ Strategist:** the first upgrade comes in round 2, not round 3, and you
+  start with 2 more gold.
+
+The tutorial and the daily challenge don't use them.
+
 ## 8. Opponents and modes
 
 - **Easy CPU:** random cards and upgrades. **Normal:** values cards and
@@ -154,7 +174,7 @@ Chosen before a CPU or pass-and-play match (and by the host for a duel):
   everything), ⚖️ Even (both get only your unlocks), 🔓 All (everything for
   both).
 - **Easy mode** (undo takes back rerolls too), **Class bonuses** on/off,
-  **Upgrades** on/off.
+  **Commanders** on/off, **Upgrades** on/off.
 
 ## 10. Progression and accounts
 

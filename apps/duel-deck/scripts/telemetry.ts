@@ -54,6 +54,7 @@ interface MatchLog {
   meta?: { v: string; mode: string; diff: string; at: number; c: string };
   rounds?: Record<string, RoundLog> | RoundLog[];
   augs?: Record<string, AugLog> | AugLog[];
+  cmd?: { p: string; e?: string };
   end?: EndLog;
 }
 
@@ -104,6 +105,21 @@ for (const m of ended) {
 }
 table("Player results", [...byDiff].map(([k, e]) => [k, e.n, pct(e.won, e.n)]), ["opponent", "matches", "won"]);
 console.log(`Match length: median ${median(ended.map((m) => m.end!.rounds))} rounds\n`);
+
+// Commanders: how often each is picked and how its matches go.
+const cmds = new Map<string, { picked: number; n: number; won: number; aiN: number; aiWon: number }>();
+const cmdOf = (k: string) => cmds.get(k) ?? (cmds.set(k, { picked: 0, n: 0, won: 0, aiN: 0, aiWon: 0 }), cmds.get(k)!);
+for (const m of matches) {
+  if (!m.cmd) continue;
+  cmdOf(m.cmd.p).picked++;
+  if (!m.end) continue;
+  cmdOf(m.cmd.p).n++;
+  if (m.end.won > 0) cmdOf(m.cmd.p).won++;
+  if (!m.cmd.e) continue;
+  cmdOf(m.cmd.e).aiN++;
+  if (m.end.won < 0) cmdOf(m.cmd.e).aiWon++;
+}
+if (cmds.size) table("Commanders", [...cmds].map(([k, e]) => [k, e.picked, pct(e.won, e.n), pct(e.aiWon, e.aiN)]), ["commander", "picked", "won", "cpu won"]);
 
 // Units: how often a dealt card is taken, how it's used, and whether rows ending with it win.
 const unit = new Map<string, { offered: number; taken: number; merge: number; held: number; heldWon: number; aiHeld: number; aiWon: number }>();

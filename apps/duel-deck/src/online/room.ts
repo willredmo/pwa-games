@@ -47,7 +47,8 @@ efreshForRound compute (unit
 // 30 (2026-12-17): a row with a newly bought 6th-8th slot arrives whole.
 // 31 (2026-12-17): the balance release: catch-up gold, retuned upgrades, Tax collector and Hoarder.
 // 32 (2026-12-17): fourteen new upgrades (economy perks on the purse, Underdog's `lost`, shield breaking, Feint).
-export const PROTOCOL = 32;
+// 33 (2026-12-17): commanders, picked before round 1 and sent on the upgrade state.
+export const PROTOCOL = 33;
 
 export type Player = "p1" | "p2";
 export const otherPlayer = (p: Player): Player => (p === "p1" ? "p2" : "p1");
@@ -183,6 +184,7 @@ export function unpackCommit(
       kills: a.kills ?? 0,
       drill: a.drill ?? 0,
       lost: a.lost ?? false,
+      ...(a.commander ? { commander: a.commander } : {}),
       // A gold match's purse: its bought slots size the sender's row here.
       ...(a.econ ? { econ: { ...a.econ } } : {}),
       grants,

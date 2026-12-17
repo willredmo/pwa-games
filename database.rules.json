@@ -52,6 +52,13 @@
                 "$other": { ".validate": false }
               }
             },
+            "cmd": {
+              ".write": "!data.exists()",
+              ".validate": "newData.hasChildren(['p'])",
+              "p": { ".validate": "newData.isString() && newData.val().length <= 24" },
+              "e": { ".validate": "newData.isString() && newData.val().length <= 24" },
+              "$other": { ".validate": false }
+            },
             "cfg": {
               ".write": "!data.exists()",
               ".validate": "newData.hasChildren(['hp', 'cap'])",
@@ -246,6 +253,7 @@
             "synergies": { ".validate": "newData.isBoolean() && (!data.exists() || data.val() === newData.val())" },
             "upgrades": { ".validate": "newData.isBoolean() && (!data.exists() || data.val() === newData.val())" },
             "economy": { ".validate": "newData.isBoolean() && (!data.exists() || data.val() === newData.val())" },
+            "commanders": { ".validate": "newData.isBoolean() && (!data.exists() || data.val() === newData.val())" },
             "levelCap": { ".validate": "(newData.val() === 8 || newData.val() === 10 || newData.val() === 12 || newData.val() === 15) && (!data.exists() || data.val() === newData.val())" },
             "$other": { ".validate": false }
           },

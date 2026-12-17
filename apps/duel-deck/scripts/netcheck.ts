@@ -23,6 +23,7 @@ import { ENEMY, LEVEL_CAP_OPTIONS, PLAYER, chargeNewUpgrades, newBoard, refreshF
 import { OFFERED_AUGMENTS as AUGMENTS, aiTarget, applyTarget, createAugmentState, takeAugment, type AugmentState } from "../src/game/augments";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
 import { buyHeal, earnRound, econOf, slotCost } from "../src/game/economy";
+import { COMMANDERS, takeCommander } from "../src/game/commanders";
 import { packCommit, unpackCommit, type Commit } from "../src/online/room";
 
 const MATCHES = Number(process.argv[2]) || 200;
@@ -95,6 +96,8 @@ let bigRows = 0;
 for (let m = 0; m < MATCHES; m++) {
   const aAug = createAugmentState();
   const bAug = createAugmentState();
+  takeCommander(aAug, pick(COMMANDERS).id);
+  takeCommander(bAug, pick(COMMANDERS).id);
   let aRow: Unit[] = [];
   let bRow: Unit[] = [];
   // Each device keeps its own view of both pools, as the app does, so an HP

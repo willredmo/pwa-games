@@ -17,6 +17,7 @@ import { earnRound } from "../src/game/economy";
 import { synergyOf } from "../src/engine/units";
 import type { Side } from "../src/engine/types";
 import { newBoard, aiCommit, aiEconomyCommit, humanCommit, HARD_TUNING, drillFor, PICK_COUNT, type Difficulty, aiPickAugment, aiTakeAugment, isAugmentRound, refreshForRound, upgradeTier, augmentOfferCount } from "../src/game/match";
+import { COMMANDERS, takeCommander } from "../src/game/commanders";
 import { createAugmentState, offerAugments, takeAugment, OFFERED_AUGMENTS as AUGMENTS, aiTarget, applyTarget, newUpgradeSeed, rollRarity } from "../src/game/augments";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
 
@@ -88,11 +89,14 @@ const woundWin = { heal: [0, 0], none: [0, 0] };
 // Unit upgrades (an AugmentDef with `units`): holders split by whether they
 // field one of those units at match end, since the CPU doesn't build around them.
 const fieldWin: Record<string, [number, number]> = {};
+/** Commanders, dealt at random to both sides. `pnpm lab --commanders` measures them properly. */
+const cmdWin: Record<string, [number, number]> = {};
 
 for (let i = 0; i < N; i++) {
   let board = newBoard({ economy: eco, ...(startHp ? { startHp } : {}) });
   aug = { player: createAugmentState(), enemy: createAugmentState() };
   const seed = newUpgradeSeed();
+  for (const s of SIDES) takeCommander(aug[s], COMMANDERS[Math.floor(Math.random() * COMMANDERS.length)].id);
   let winner: Side | null = null, r = 0;
   const lastSyn: Record<Side, string | null> = { player: null, enemy: null };
   while (r < CAP) {
@@ -105,7 +109,8 @@ for (let i = 0; i < N; i++) {
     const rarity = rollRarity(seed, upgradeTier(r));
     // Both choose against the other's upgrades as they were (simultaneous).
     const had = { player: structuredClone(aug.player), enemy: structuredClone(aug.enemy) };
-    if (isAugmentRound(r)) for (const s of SIDES) {
+    for (const s of SIDES) {
+      if (!isAugmentRound(r, aug[s])) continue;
       if (augMode === "ai") {
         Object.assign(HARD_TUNING, tunings[s]);
         const d = diff[s];
@@ -185,6 +190,11 @@ for (let i = 0; i < N; i++) {
   }
   rounds.push(r); totRounds += r;
   if (winner) sideWins[winner]++;
+  if (winner) for (const s of SIDES) {
+    const t = (cmdWin[aug[s].commander!] ??= [0, 0]);
+    t[1]++;
+    if (winner === s) t[0]++;
+  }
   if (!winner) capHits++;
   else for (const s of SIDES) for (const id of aug[s].active) { augWin[id][1]++; if (winner === s) augWin[id][0]++; }
   if (winner) for (const s of SIDES) {
@@ -224,6 +234,7 @@ if (args.includes("--brief")) {
   console.log(`sim ${N}: ${diff.player} ${f(100 * sideWins.player / N)}% vs ${diff.enemy} ${f(100 * sideWins.enemy / N)}% · rounds median ${pct(0.5)} p90 ${pct(0.9)} max ${rounds[rounds.length - 1]} · cap hits ${capHits}`);
   console.log(`units outside ${BRIEF_BAND.join("-")}%: ${out(unitWin)}`);
   console.log(`upgrades outside ${BRIEF_BAND.join("-")}%: ${out(augWin)}`);
+  console.log(`commanders: ${Object.entries(cmdWin).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1]).map(([k, [w, n]]) => `${k} ${f(100 * w / n, 0)}%`).join(", ")}`);
   console.log(`class bonuses: ${Object.entries(synWin).filter(([, [, n]]) => n).map(([a, [w, n]]) => `${a} ${f(100 * w / n, 0)}% (n=${n})`).join(", ") || "none"}`);
   process.exit(0);
 }

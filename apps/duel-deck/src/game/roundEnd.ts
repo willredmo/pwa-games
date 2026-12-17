@@ -1,3 +1,4 @@
+import { SCAVENGER_KILLS } from "./commanders";
 import type { Board, RoundResult, Side, Unit } from "../engine/types";
 import { countBerserkerDeaths, getAugment, hasAugment, type AugmentState } from "./augments";
 import { startHpOf } from "./match";
@@ -69,6 +70,7 @@ export function settleRound(
     state.rally += countBerserkerDeaths(events, side);
   }
   state.kills = result.kills?.[side] ?? 0;
+  if (state.econ?.salvage) state.econ.salvaged = state.kills >= SCAVENGER_KILLS ? 1 : 0;
 
   if (hasAugment(state, "veteran")) {
     const fought = new Set<string>();

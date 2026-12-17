@@ -1,8 +1,9 @@
 import type { Econ } from "./economy";
+import { CAPTAIN, CHAPLAIN_BONUS, CHAPLAIN_RELAY, DRILLMASTER_RATIO } from "./commanders";
 import type { Archetype, AuraDetail, SideMods, Side, Unit, UnitTraits } from "../engine/types";
 import { KNIGHT_LEVEL, MAX_LEVEL, SYNERGIES, UNITS, UNIT_KEYS, innateTraits, isMastered } from "../engine/units";
 import { firstEmptySpot, levelCapOf, makeUnit, mergeGain, place, sideUnits } from "../engine/board";
-import { BOND_GOLD, BOND_ROUNDS, PIGGY_GOLD, golemGoldMultiplier, econOf, hoardOf } from "./economy";
+import { COMPOUND_PER, BOND_GOLD, BOND_ROUNDS, PIGGY_GOLD, golemGoldMultiplier, econOf, hoardOf } from "./economy";
 import type { Board } from "../engine/types";
 
 // Persistent upgrades ("augments") — the tracker doc's separate offer track.
@@ -36,7 +37,7 @@ export const RARITY_ODDS: [number, number, number] = [0.5, 0.35, 0.15];
  * thousandths apart (the last character only nudges it), so 91% of matches
  * got one rarity at every choice.
  */
-function hash01(s: string): number {
+export function hash01(s: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
@@ -167,6 +168,8 @@ export interface AugmentState {
   kills: number;
   /** Lost the last round (Underdog). Undefined in old saves = no. */
   lost?: boolean;
+  /** The commander picked before round 1 (game/commanders.ts); absent without one. */
+  commander?: string;
   /** One-time grants baked onto specific units (e.g. Last Stand). */
   grants: Record<string, Grant>; // unitId -> delta
   /**
@@ -1549,7 +1552,11 @@ export const AUGMENTS: AugmentDef[] = [
     description: "Interest pays +1 gold for every 4 you hold (not 6), up to +5 (not +2).",
     category: "strategy",
     rarity: "gold",
-    onPick: (s) => void (econOf(s).interestUp = 3),
+    onPick: (s) => {
+      const e = econOf(s);
+      e.interestUp = (e.interestUp ?? 0) + 3;
+      e.interestPer = COMPOUND_PER;
+    },
   },
   {
     id: "war-bonds",
@@ -1803,6 +1810,35 @@ export function applyAugments(
     delete unit.shieldLeft; // a fresh round, a fresh shield
   });
 
+  // Commanders that change units, badged and itemised like an upgrade.
+  if (state.commander === "captain" && units[0]) {
+    const front = units[0];
+    front.atk += CAPTAIN.atk;
+    front.maxHp += CAPTAIN.hp;
+    front.hp = front.maxHp;
+    front.auras.push("cmd-captain");
+    front.auraDetails!.push({ id: "cmd-captain", label: "⚓ Captain", atk: CAPTAIN.atk, hp: CAPTAIN.hp });
+  }
+  // Before Banner of hope and the doublings, which then count it too.
+  if (state.commander === "chaplain") {
+    for (const u of units) {
+      const t = u.traits!;
+      const gained: UnitTraits = {};
+      if (t.rally) gained.rally = CHAPLAIN_BONUS;
+      if (t.mend) gained.mend = CHAPLAIN_BONUS;
+      if (t.barrier) gained.barrier = CHAPLAIN_BONUS;
+      if (t.relay) gained.relay = CHAPLAIN_RELAY;
+      // Lifebond gives half the Acolyte's health, so more health is a bigger gift.
+      const hp = t.lifebond ? CHAPLAIN_BONUS * 2 : 0;
+      if (!hp && Object.keys(gained).length === 0) continue;
+      mergeTraits(t, gained);
+      u.maxHp += hp;
+      u.hp = u.maxHp;
+      u.auras.push("cmd-chaplain");
+      u.auraDetails!.push({ id: "cmd-chaplain", label: "⛪ Chaplain", atk: 0, hp, ...(hp ? {} : { traits: gained }) });
+    }
+  }
+
   // Banner of hope: a Herald's Rally also gives that much health. After the
   // loop, so it reads the finished Rally (War horn adds to it, whichever was
   // taken first), and before any doubling, which then doubles both.
@@ -1995,7 +2031,7 @@ export function sideModsFor(state: AugmentState): SideMods {
 
 /** Share of an absorbed unit's stats a merge grants (Fusion raises it). */
 export function mergeRatioFor(state: AugmentState): number {
-  return hasAugment(state, "fusion") ? 0.6 : 0.5;
+  return (hasAugment(state, "fusion") ? 0.6 : 0.5) + (state.commander === "drillmaster" ? DRILLMASTER_RATIO : 0);
 }
 
 /**

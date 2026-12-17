@@ -19,6 +19,16 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.26.0",
+    date: "Dec 17, 2026",
+    notes: [
+      "Commanders: before round 1, pick 1 of 3 for a perk that lasts the whole match. Your opponent picks one too, in duels, pass and play and against the computer.",
+      "For your row: ⚓ Captain (front unit +1 attack, +2 health), 📦 Quartermaster (start with a 5th slot), 🥁 Drillmaster (merges give 58%, not 50%) and ⛪ Chaplain (Support abilities are 2 stronger).",
+      "For your gold and cards: 🏦 Banker (more interest, up to +3), 🦝 Scavenger (1 gold for defeating 6 enemies in a round, and units sell for more), 🎰 Gambler (2 free rerolls a round) and 🗺️ Strategist (first upgrade in round 2, and 2 more gold to start).",
+      "All eight are in the Codex. Don't want them? Turn Commanders off in the match settings.",
+    ],
+  },
+  {
     version: "1.25.0",
     date: "Dec 17, 2026",
     notes: [
