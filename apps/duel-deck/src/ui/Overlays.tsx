@@ -12,7 +12,7 @@ import { SynergyMeter, type SynergyGoal } from "./game/SynergyMeter";
 import { levelLabel, levelTier } from "../board/render";
 import type { Unit } from "../engine/types";
 import { AUGMENT_EVERY } from "../game/match";
-import { ECON, banCost, cardPrice, earnings, incomeCost, interestOf, levelCost, slotCost, healAmount, type Earned, type Econ, catchUpGap } from "../game/economy";
+import { ECON, banCost, cardPrice, earnings, incomeCost, interestOf, levelCost, slotCost, healAmount, type Earned, type Econ, catchUpGap, upgradeGold, interestStep } from "../game/economy";
 import { mvpOf, roundsPlayed, type MatchStats, type UnitTally } from "../game/stats";
 import { prefersReducedMotion } from "../board/anim";
 import { UNIT_LORE } from "../game/lore";
@@ -1193,7 +1193,8 @@ export function RoundStatsPanel({ round, stats, winner, cap, earned, gold, growt
             {[
               ["Every round", earned.base, undefined],
               ["Income bought", earned.income, undefined],
-              ["Interest", earned.interest, `on the ${earned.held}🪙 you held: +1 per ${ECON.interestPer}, up to +${ECON.interestCap}`],
+              ["Interest", earned.interest, `on the ${earned.held}🪙 you held: +1 per ${earned.per}, up to +${earned.most}`],
+              ...(earned.upgrades ? [["Your upgrades", earned.upgrades, "War bonds, Last reserves"]] : []),
               ["Catch-up", earned.lost, earned.lost ? "you lost the round before, well behind on health" : `+${ECON.lossGold} after a lost round, once you're well behind on health`],
               ...(tradeLines
                 ? tradeLines.map((l) => [
@@ -1345,8 +1346,9 @@ export function BanPanel({ keys, held, price, onBan, onClose }: { keys: string[]
  * everything costs right now (opened by tapping the gold in a match).
  */
 function GoldInfo({ purse, startHp, upgradeBought }: { purse: Econ; startHp: number; upgradeBought: boolean }) {
-  const interest = interestOf(purse.gold);
-  const toNext = interest >= ECON.interestCap ? null : ECON.interestPer * (interest + 1) - purse.gold;
+  const most = ECON.interestCap + (purse.interestUp ?? 0);
+  const interest = Math.min(most, interestOf(purse.gold, false, purse.interestUp));
+  const toNext = interest >= most ? null : interestStep(purse.interestUp) * (interest + 1) - purse.gold;
   const slot = slotCost(purse);
   const row = (label: string, value: string, note?: string) => (
     <li className="gold-panel__row">
@@ -1366,10 +1368,11 @@ function GoldInfo({ purse, startHp, upgradeBought }: { purse: Econ; startHp: num
           {row("Every round", `+${ECON.income}`)}
           {row("Income bought", `+${purse.incomes}`, purse.incomes ? undefined : `buy +1 for ${incomeCost(purse)}🪙`)}
           {row("Catch-up", `+${ECON.lossGold}`, `if you lose this round and are ${catchUpGap(startHp)}♥ or more behind`)}
+          {upgradeGold(purse) > 0 && row("Your upgrades", `+${upgradeGold(purse)}`, "War bonds, Last reserves")}
           {row(
             "Interest",
             `+${interest}`,
-            toNext === null ? `the most: +1 per ${ECON.interestPer}🪙 held, up to +${ECON.interestCap}` : `+1 per ${ECON.interestPer}🪙 held: ${toNext}🪙 more for +${interest + 1}`,
+            toNext === null ? `the most: +1 per ${interestStep(purse.interestUp)}🪙 held, up to +${most}` : `+1 per ${interestStep(purse.interestUp)}🪙 held: ${toNext}🪙 more for +${interest + 1}`,
           )}
         </ul>
         <p className="panel__hint">Gold you don't spend carries over, with no limit.</p>
@@ -1380,7 +1383,7 @@ function GoldInfo({ purse, startHp, upgradeBought }: { purse: Econ; startHp: num
           {slot !== null ? row(`Slot ${purse.slots + 1}`, `${slot}🪙`, `you have ${purse.slots} of ${ECON.maxSlots}; each costs more`) : row("Slots", "all 8", undefined)}
           {row("+1 income", `${incomeCost(purse)}🪙`, "each costs more, no limit")}
           {purse.tier === 1 && row("Level-2 cards", `${ECON.tier2}🪙`, `once; then cards cost ${ECON.unit + ECON.tierExtra}🪙`)}
-          {row("Level up a unit", `${levelCost(0)}🪙+`, `${ECON.levelBase} + its level; past the cap too, +${ECON.levelOverCap} more per level over it`)}
+          {row("Level up a unit", `${levelCost(0, Infinity, purse)}🪙+`, `${Math.max(1, ECON.levelBase - (purse.lessons ?? 0))} + its level; past the cap too, +${ECON.levelOverCap} more per level over it`)}
           {row("Extra upgrade", `${ECON.upgrade.silver}/${ECON.upgrade.gold}/${ECON.upgrade.prismatic}🪙`, upgradeBought ? "bought this round" : "silver / gold / prismatic round; once a round")}
           {(purse.bans?.length ?? 0) < ECON.maxBans
             ? row("Ban a unit type", `${banCost(purse)}🪙`, `${purse.bans?.length ?? 0} of ${ECON.maxBans} used; each costs ${ECON.banStep} more`)
@@ -1467,7 +1470,7 @@ export function MatchInfoPanel({
             <ul className="gold-panel__list">
               <li className="gold-panel__row"><span>Every round</span><b>+{ECON.income}</b></li>
               <li className="gold-panel__row"><span>Income bought</span><b>+{foe.purse.incomes}</b></li>
-              <li className="gold-panel__row"><span>Interest<small>on the {foe.purse.gold}<Coin /> they hold</small></span><b>+{interestOf(foe.purse.gold, foe.purse.guild)}</b></li>
+              <li className="gold-panel__row"><span>Interest<small>on the {foe.purse.gold}<Coin /> they hold</small></span><b>+{interestOf(foe.purse.gold, foe.purse.guild, foe.purse.interestUp)}</b></li>
               {(foe.purse.lossBonus ?? 0) > 0 && <li className="gold-panel__row"><span>Catch-up<small>lost the round, well behind</small></span><b>+{foe.purse.lossBonus}</b></li>}
               {(foe.purse.taxed ?? 0) > 0 && <li className="gold-panel__row"><span>Levied by you<small>your Tax collectors</small></span><b>−{foe.purse.taxed}</b></li>}
               {foe.trade.map((l, i) => (

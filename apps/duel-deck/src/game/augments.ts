@@ -2,7 +2,7 @@ import type { Econ } from "./economy";
 import type { Archetype, AuraDetail, SideMods, Side, Unit, UnitTraits } from "../engine/types";
 import { KNIGHT_LEVEL, MAX_LEVEL, SYNERGIES, UNITS, UNIT_KEYS, innateTraits, isMastered } from "../engine/units";
 import { firstEmptySpot, levelCapOf, makeUnit, mergeGain, place, sideUnits } from "../engine/board";
-import { golemGoldMultiplier, hoardOf } from "./economy";
+import { BOND_GOLD, BOND_ROUNDS, PIGGY_GOLD, golemGoldMultiplier, econOf, hoardOf } from "./economy";
 import type { Board } from "../engine/types";
 
 // Persistent upgrades ("augments") — the tracker doc's separate offer track.
@@ -78,6 +78,8 @@ export interface AugmentContext {
   momentum: number; // rounds won, for Momentum
   rally: number; // Berserkers lost, for Berserker's Rally
   kills: number; // enemy units you killed last round, for Overwhelm
+  /** You lost the last round (Underdog). */
+  lost: boolean;
   /** Slots this side may fill this round (Full ranks). */
   capacity: number;
   /** The pool the match started with, for HP thresholds (Desperate measures). */
@@ -163,6 +165,8 @@ export interface AugmentState {
   rally: number;
   /** Enemies killed last round (Overwhelm). Undefined in old saves = 0. */
   kills: number;
+  /** Lost the last round (Underdog). Undefined in old saves = no. */
+  lost?: boolean;
   /** One-time grants baked onto specific units (e.g. Last Stand). */
   grants: Record<string, Grant>; // unitId -> delta
   /**
@@ -1465,6 +1469,141 @@ export const AUGMENTS: AugmentDef[] = [
       aiScore: (u) => u.merges * 10 + (isSupport(u) ? 0 : 5),
     },
   },
+  // --- The gaps (2026-12-17): the economy, Trade units, armour, comebacks ---
+  {
+    id: "bargain",
+    icon: "🏷️",
+    name: "Bargain",
+    description: "The first card you buy each round costs 1 gold less.",
+    category: "strategy",
+    rarity: "gold",
+    onPick: (s) => void Object.assign(econOf(s), { bargain: true, dealReady: true }),
+  },
+  {
+    id: "training-grounds",
+    icon: "🎪",
+    name: "Training grounds",
+    description: "Levelling up a unit with gold costs 2 less.",
+    category: "strategy",
+    onPick: (s) => void (econOf(s).lessons = 2),
+  },
+  {
+    id: "underdog",
+    icon: "🐕",
+    name: "Underdog",
+    description: "After a round you lose, all your units have +1 attack and +2 health for the next one.",
+    category: "global",
+    effect: (_u, _i, ctx) => (ctx.lost ? { atk: 1, hp: 2 } : {}),
+  },
+  {
+    id: "market-stall",
+    icon: "🏪",
+    name: "Market stall",
+    description: "Merchants have +3 health, and earn 1 more gold if they're still standing.",
+    category: "class",
+    units: ["merchant"],
+    effect: (u) => (u.key === "merchant" ? { hp: 3 } : {}),
+  },
+  {
+    id: "piggy-bank",
+    icon: "🐖",
+    name: "Piggy bank",
+    description: "Hoarders count 8 more gold than you're holding.",
+    category: "class",
+    units: ["hoarder"],
+  },
+  {
+    id: "wanted-poster",
+    icon: "🪧",
+    name: "Wanted poster",
+    description: "+2 attack and +1 health to all Bounty hunters.",
+    category: "class",
+    repeatable: true,
+    units: ["bounty"],
+    effect: (u) => (u.key === "bounty" ? { atk: 2, hp: 1 } : {}),
+  },
+  {
+    id: "armed-escort",
+    icon: "🚔",
+    name: "Armed escort",
+    description: "+1 attack and +3 health to all Tax collectors, so they're still standing when the levy falls due.",
+    category: "class",
+    repeatable: true,
+    units: ["taxman"],
+    effect: (u) => (u.key === "taxman" ? { atk: 1, hp: 3 } : {}),
+  },
+  {
+    id: "gilded-core",
+    icon: "🥇",
+    name: "Gilded core",
+    description: "+2 attack and +3 health to all Golden golems.",
+    category: "class",
+    repeatable: true,
+    units: ["golem"],
+    effect: (u) => (u.key === "golem" ? { atk: 2, hp: 3 } : {}),
+  },
+  {
+    id: "compound-interest",
+    icon: "💹",
+    name: "Compound interest",
+    description: "Interest pays +1 gold for every 4 you hold (not 6), up to +5 (not +2).",
+    category: "strategy",
+    rarity: "gold",
+    onPick: (s) => void (econOf(s).interestUp = 3),
+  },
+  {
+    id: "war-bonds",
+    icon: "🧾",
+    name: "War bonds",
+    description: "Get 3 gold now, and 3 more at the start of each of the next 2 rounds.",
+    category: "strategy",
+    rarity: "gold",
+    onPick: (s) => {
+      const e = econOf(s);
+      e.gold += BOND_GOLD;
+      e.bonds = BOND_ROUNDS;
+    },
+  },
+  {
+    id: "guild-charter",
+    icon: "🖋️",
+    name: "Guild charter",
+    description: "+1 attack and +2 health to all your Trade units.",
+    category: "class",
+    rarity: "gold",
+    repeatable: true,
+    effect: (u) => (has(u, "trade") ? { atk: 1, hp: 2 } : {}),
+  },
+  {
+    // The counter to Iron Line, Wardens, Knights and the armour upgrades,
+    // which nothing answered.
+    id: "armour-breaker",
+    icon: "⛏️",
+    name: "Armour breaker",
+    description: "Your units' blows ignore 2 points of armour and do double damage to shields.",
+    category: "combat",
+    rarity: "gold",
+    traits: () => ({ breaker: 2 }),
+  },
+  {
+    id: "last-reserves",
+    icon: "🆘",
+    name: "Last reserves",
+    description: "Once, when a round leaves you below half of your starting health, you get 16 gold.",
+    category: "strategy",
+    rarity: "gold",
+  },
+  {
+    id: "feint",
+    icon: "🎭",
+    name: "Feint",
+    description: "Skirmishers have +1 attack and +3 health, and gain +6 attack for the round each time they dodge a blow.",
+    category: "class",
+    rarity: "gold",
+    units: ["skirmisher"],
+    effect: (u) => (has(u, "skirmisher") ? { atk: 1, hp: 3 } : {}),
+    traits: (u) => (has(u, "skirmisher") ? { feint: 6 } : {}),
+  },
 ];
 
 /** Colossus's unit: the most merged, front-most on a tie. */
@@ -1608,6 +1747,7 @@ export function applyAugments(
     momentum: state.momentum,
     rally: state.rally,
     kills: state.kills ?? 0,
+    lost: !!state.lost,
     upgrades: state.active.length,
   };
   const defs = state.active.map(getAugment).filter((d): d is AugmentDef => !!d);
@@ -1732,7 +1872,7 @@ export function applyAugments(
 
   // Hoarder: +attack and +health from the gold this side holds right now
   // (the purse travels in an online commit, so both devices agree).
-  const held = state.econ?.gold ?? 0;
+  const held = (state.econ?.gold ?? 0) + (hasAugment(state, "piggy-bank") ? PIGGY_GOLD : 0);
   for (const u of units) {
     if (u.key !== "hoarder") continue;
     const h = hoardOf(u.merges, held, isMastered(u.merges, levelCap), hasAugment(state, "dragons-hoard"));
@@ -1885,7 +2025,7 @@ function probeAffected(def: AugmentDef): string[] {
       atk: st.atk, maxHp: st.maxHp, hp: st.maxHp, auras: [],
     };
   });
-  const ctx: AugmentContext = { units, ownHp: 1, enemyUnitCount: 0, momentum: 99, rally: 99, kills: 99, capacity: 0, startHp: 200, upgrades: 99 };
+  const ctx: AugmentContext = { units, ownHp: 1, enemyUnitCount: 0, momentum: 99, rally: 99, kills: 99, lost: true, capacity: 0, startHp: 200, upgrades: 99 };
   const hit = new Set<string>();
   units.forEach((u, i) => {
     // Front (index 0) and its real queue position, for front-only augments.

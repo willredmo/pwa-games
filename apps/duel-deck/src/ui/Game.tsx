@@ -108,7 +108,7 @@ import { MenuPanel } from "./MenuPanel";
 import { awardMatch, unlockedUpgrades, type XpAward } from "../online/progress";
 import { CH_UPGRADE, chSlotCost, challengeRound, grownUnit, type Challenge, type ChallengeResult } from "../game/challenge";
 import { ChallengeOutcome, type ChOutcome } from "./game/ChallengeOutcome";
-import { ECON, type Earned, affordable, banCost, buyHeal, canBan, canBuyUpgrade, payReroll, rerollCost, upgradeCost, canHeal, cardPrice, earnRound, earnings, econOf, healAmount, incomeCost, levelCost, sellValue, slotCost, type Econ } from "../game/economy";
+import { ECON, type Earned, affordable, payCard, banCost, buyHeal, canBan, canBuyUpgrade, payReroll, rerollCost, upgradeCost, canHeal, cardPrice, earnRound, earnings, econOf, healAmount, incomeCost, levelCost, sellValue, slotCost, type Econ } from "../game/economy";
 import { SidePanels } from "./SidePanels";
 import {
   dropAction,
@@ -1219,7 +1219,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       const purse = rules.economy && !challengeRef.current ? econOf(playerAug.current) : null;
       // A level-2 card: one more level, as a merge of its own kind.
       if (purse && purse.tier > 1) upgradeUnit(next, PLAYER, cell.lane, cell.spot, key, mergeRatioFor(playerAug.current));
-      if (purse) purse.gold -= cardPrice(purse);
+      if (purse) payCard(purse);
       refreshForRound(next, playerAug.current, enemyAug.current);
       const landed = next.slots.player[cell.lane][cell.spot];
       if (landed) {
@@ -1581,9 +1581,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const levelPlaced = (g: UnitGrab) => {
     const e = econOf(playerAug.current);
     const unit = sideUnits(board, PLAYER).find((u) => u.id === g.unitId);
-    if (phase !== "pick" || !unit || e.gold < levelCost(unit.merges, rules.levelCap)) return;
+    if (phase !== "pick" || !unit || e.gold < levelCost(unit.merges, rules.levelCap, e)) return;
     pushUndo();
-    e.gold -= levelCost(unit.merges, rules.levelCap);
+    e.gold -= levelCost(unit.merges, rules.levelCap, e);
     const next = cloneBoard(board);
     const target = sideUnits(next, PLAYER).find((u) => u.id === unit.id)!;
     levelUp(target, 1, { state: playerAug.current, board: next, side: PLAYER, id: "gold" });
@@ -1750,9 +1750,12 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     // mid-picks only adds what it gives, keeping rerolls already spent.
     if (bought) {
       setUnitRerolls((n) => n + unitRerollsFor(playerAug.current) - rerollsBefore);
+    } else setUnitRerolls(unitRerollsFor(playerAug.current));
+    // War bonds' gold and Bargain's price count straight away.
+    if (rules.economy) {
       setPicksLeft(affordable(econOf(playerAug.current)));
       setEconTick((n) => n + 1);
-    } else setUnitRerolls(unitRerollsFor(playerAug.current));
+    }
     setPhase("pick");
   };
 
@@ -2453,8 +2456,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           </span>
           <span className="econ-bar__shop">
             {sellable ? (
-              <button className="econ-btn" disabled={purse.gold < levelCost(sellable.merges, rules.levelCap)} onClick={() => levelPlaced(sellable.grab)} title="One more level for this unit">
-                ⬆ Level {levelOf(sellable.merges)}→{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges, rules.levelCap)}<Coin /></b>
+              <button className="econ-btn" disabled={purse.gold < levelCost(sellable.merges, rules.levelCap, purse)} onClick={() => levelPlaced(sellable.grab)} title="One more level for this unit">
+                ⬆ Level {levelOf(sellable.merges)}→{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges, rules.levelCap, purse)}<Coin /></b>
               </button>
             ) : (
               <>
@@ -2496,8 +2499,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           )}
           {sellable ? (
             <>
-              <button className="econ-btn econ-bar__unit" disabled={purse.gold < levelCost(sellable.merges, rules.levelCap)} onClick={() => levelPlaced(sellable.grab)} title={`Level ${levelOf(sellable.merges)} → ${levelOf(sellable.merges) + 1}, past the level cap too. Merging a card is cheaper below the cap.`}>
-                ⬆Lv{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges, rules.levelCap)}<Coin /></b>
+              <button className="econ-btn econ-bar__unit" disabled={purse.gold < levelCost(sellable.merges, rules.levelCap, purse)} onClick={() => levelPlaced(sellable.grab)} title={`Level ${levelOf(sellable.merges)} → ${levelOf(sellable.merges) + 1}, past the level cap too. Merging a card is cheaper below the cap.`}>
+                ⬆Lv{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges, rules.levelCap, purse)}<Coin /></b>
               </button>
               {sellable.canSell && (
                 <button className="econ-btn econ-btn--sell econ-bar__unit" onClick={() => sellUnit(sellable.grab)} title="Sell this unit">

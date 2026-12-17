@@ -46,7 +46,8 @@ efreshForRound compute (unit
 // 29 (2026-12-05): Trade gold caps, non-stacking levy, additive Merchants, Trade prismatics.
 // 30 (2026-12-17): a row with a newly bought 6th-8th slot arrives whole.
 // 31 (2026-12-17): the balance release: catch-up gold, retuned upgrades, Tax collector and Hoarder.
-export const PROTOCOL = 31;
+// 32 (2026-12-17): fourteen new upgrades (economy perks on the purse, Underdog's `lost`, shield breaking, Feint).
+export const PROTOCOL = 32;
 
 export type Player = "p1" | "p2";
 export const otherPlayer = (p: Player): Player => (p === "p1" ? "p2" : "p1");
@@ -181,6 +182,7 @@ export function unpackCommit(
       rally: a.rally ?? 0,
       kills: a.kills ?? 0,
       drill: a.drill ?? 0,
+      lost: a.lost ?? false,
       // A gold match's purse: its bought slots size the sender's row here.
       ...(a.econ ? { econ: { ...a.econ } } : {}),
       grants,

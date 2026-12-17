@@ -12,7 +12,7 @@ updates the patch notes, `CLAUDE.md` and (`pnpm guide`) the game guide.
 |---|---|---|---|---|
 | 1 | 1.22.1 | The two bugs, the coin icon | S | live since 2026-12-17 |
 | 2 | 1.23.0 | Balance: catch-up gold, upgrades, Trade, the coin icon | M | live since 2026-12-17 |
-| 3 | 1.24.0 | New upgrades for the gaps | M | 2 |
+| 3 | 1.24.0 | New upgrades for the gaps | M | live since 2026-12-17 |
 | 4 | 1.25.0 | Pass and play, QR joining | M | 1 |
 | 5 | 1.26.0 | Commanders | M | 2 |
 | 6 | 1.27.0 | Round events | M | 2 |
@@ -59,21 +59,16 @@ What was built, and why it differs from the first draft, is in `CLAUDE.md`
 - [ ] **Left over:** clearer text for Overwhelm and Bloodpact (strong, rarely taken),
   and the support prismatics (read low, but the CPU can't use them).
 
-## 3. New upgrades (1.24.0)
+## 3. New upgrades (1.24.0): live
 
-Nothing today covers these gaps. Draft list, numbers from `pnpm lab`:
+Fourteen, filling the gaps in the economy, Trade units, armour, comebacks and
+the Skirmisher; details in `CLAUDE.md` ("Fourteen upgrades for the gaps"). Two
+changes from the draft: "Lucky dice" was the same as Scout, so it became
+Training grounds (gold levels cost 2 less), and six of the fourteen are open
+from the start rather than all sitting past level 60.
 
-| Gap | Upgrades |
-|---|---|
-| Economy | **Bargain** (silver): the first card each round costs 1 less. **Lucky dice** (silver): a second free reroll. **Compound interest** (gold): interest up to +4. **War bonds** (gold): bank 10 gold now, get 16 back in 3 rounds |
-| Trade units | **Guild charter** (gold): Trade units +1/+3 (the Choir for Trade). A silver each for Merchant, Hoarder, Bounty hunter, Tax collector and Golem |
-| Armour | **Armour breaker** (gold): blows ignore 1 armour and hit shields for double |
-| Comebacks | **Underdog** (silver): +1/+2 to all the round after a loss. **Last reserves** (gold): once, below 30% health, 12 gold |
-| Skirmisher | **Feint** (gold): a dodge also gives +2 attack for the round |
-
-About 14 upgrades, so the pool reaches ~118. They go on the track from level
-60, with the database's claim cap raised to match. The CPU has to learn to
-use the economy ones, or it will take dead cards.
+- [ ] **Judge in real play:** Feint, Compound interest, Piggy bank and Training grounds
+  (the CPU can't show what they're worth).
 
 ## 4. Pass and play, QR joining (1.25.0)
 

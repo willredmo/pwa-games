@@ -1,7 +1,7 @@
 import type { Board, RoundResult, Side, Unit } from "../engine/types";
 import { countBerserkerDeaths, getAugment, hasAugment, type AugmentState } from "./augments";
 import { startHpOf } from "./match";
-import { ECON, EXTRA_TAX, GUILD_GOLD, LEVY_CAP, TRADE_GOLD_CAP, bountyGold, catchUpGap, levyOf, merchantGold } from "./economy";
+import { ECON, EXTRA_TAX, GUILD_GOLD, RESERVES_BELOW, RESERVES_GOLD, LEVY_CAP, TRADE_GOLD_CAP, bountyGold, catchUpGap, levyOf, merchantGold } from "./economy";
 import { capacityOf, levelCapOf, sideUnits } from "../engine/board";
 import { isMastered, synergyOf } from "../engine/units";
 
@@ -54,9 +54,15 @@ export function settleRound(
   // Catch-up gold: the round's loser, once it's well behind on health. Read from
   // `lead`, not the pools: the winner may already have healed on one device
   // and not yet on the other.
+  const lost = !!result.roundWinner && result.roundWinner !== side;
+  state.lost = lost; // Underdog
   if (state.econ) {
-    const lost = !!result.roundWinner && result.roundWinner !== side;
     state.econ.lossBonus = lost && (result.lead ?? 0) >= catchUpGap(startHpOf(result.board)) ? ECON.lossGold : 0;
+    // Last reserves: once, the first round that ends with the pool low.
+    if (hasAugment(state, "last-reserves") && !state.econ.reservesUsed && result.board.hp[side] < startHpOf(result.board) * RESERVES_BELOW) {
+      state.econ.reserves = RESERVES_GOLD;
+      state.econ.reservesUsed = true;
+    }
   }
   const events = result.ticks.flatMap((t) => t.events);
   if (hasAugment(state, "berserkers-rally")) {
@@ -205,7 +211,7 @@ export function settleTrade(result: RoundResult, committed: Board, player: Augme
         if (gold > 0) lines.push({ side, unit: u.id, key: u.key, merges: u.merges, kind, gold, ...(kills ? { kills } : {}) });
       };
       if (u.key === "merchant") {
-        const g = merchantGold(u.merges, standing.has(u.id), mastered, boost("trade-route"));
+        const g = merchantGold(u.merges, standing.has(u.id), mastered, boost("trade-route"), boost("market-stall"));
         gain[side] += g;
         line("merchant", g);
       } else if (u.key === "bounty") {

@@ -118,6 +118,10 @@ export interface UnitTraits {
   dodges?: number;
   /** Damage it strikes back with when it dodges (Skirmisher's riposte). */
   riposte?: number;
+  /** Feint: attack gained for the rest of the round each time it dodges a blow. */
+  feint?: number;
+  /** Armour breaker: armour its blows ignore; they also count double against shields. */
+  breaker?: number;
   /** Most a (non-full) overflow can carry; defaults to 3 (Berserker raises it). */
   cleaveCap?: number;
   /** Extra damage on its first attack each round (Striker's Charge). */

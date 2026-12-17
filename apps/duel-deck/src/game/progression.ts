@@ -16,7 +16,7 @@ import type { Look } from "./save";
 // different unlocks need nothing synced: only what's taken travels.
 
 /** The last level; XP past it still counts, but there's nothing left to unlock. */
-export const MAX_LEVEL = 59;
+export const MAX_LEVEL = 67;
 
 /** Upgrades everyone has, level 1, signed in or not. */
 export const STARTER: readonly string[] = [
@@ -24,9 +24,11 @@ export const STARTER: readonly string[] = [
   "reinforced-plating", "sharpened-edge", "adrenaline", "iron-will", "precision-strikes", "last-stand",
   "executioner", "squires-drill", "knights-oath", "scout", "fusion", "veteran",
   "field-medic", "whetstone", "iron-skin",
+  // One for each Trade unit (2026-12-17).
+  "market-stall", "piggy-bank", "wanted-poster", "armed-escort", "gilded-core",
   // gold
   "battle-fury", "momentum", "desperate-measures", "thorns", "bastion", "bloodthirst", "war-chest",
-  "full-ranks", "choir", "phalanx", "rear-guard", "heros-mark", "vanguards-edge",
+  "full-ranks", "choir", "phalanx", "rear-guard", "heros-mark", "vanguards-edge", "bargain",
   // prismatic
   "united-front", "overwhelm", "legion", "champion", "unbreakable", "sabotage", "golden-age", "juggernaut",
   // A prismatic for every unit (2026-12-03): open from the start.
@@ -104,6 +106,15 @@ export const TRACK: Readonly<Record<number, Reward>> = {
   57: up("dragons-hoard"),
   58: up("iron-ledger"),
   59: up("midas-core"),
+  // The gaps (2026-12-17): economy, comebacks, armour, the Skirmisher.
+  60: up("underdog"),
+  61: up("training-grounds"),
+  62: up("guild-charter"),
+  63: up("war-bonds"),
+  64: up("feint"),
+  65: up("compound-interest"),
+  66: up("armour-breaker"),
+  67: up("last-reserves"),
 };
 
 
@@ -119,7 +130,7 @@ export const styleUnlockLevel = (look: Look): number => LISTED.get(`style:${look
 /** The level that unlocks an upgrade (1 = from the start). An upgrade on no list is open to all. */
 export const unlockLevel = (id: string): number => LISTED.get(`upgrade:${id}`) ?? 1;
 
-/** XP to go from `level` to the next: 150 at level 1, +15 a level (570 for the last). */
+/** XP to go from `level` to the next: 150 at level 1, +15 a level. */
 export const xpToNext = (level: number): number => 150 + 15 * (level - 1);
 
 /** Where `xp` stands on the track. `into`/`need` are this level's progress (need 0 at the top). */

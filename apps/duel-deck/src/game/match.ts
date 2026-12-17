@@ -38,7 +38,7 @@ import {
   type Rarity,
   hpCostOf,
 } from "./augments";
-import { ECON, buyHeal, canBuyUpgrade, cardPrice, econOf, incomeCost, levelCost, slotCost, upgradeCost } from "./economy";
+import { ECON, affordable, buyHeal, canBuyUpgrade, econOf, incomeCost, levelCost, payCard, slotCost, upgradeCost } from "./economy";
 import learned from "./learned.json";
 
 // Match configuration and round flow, per the tracker doc's v1 scope.
@@ -1000,13 +1000,12 @@ export function aiEconomyCommit(
       if (mods) mods.capacity = (mods.capacity ?? ECON.startSlots) + 1;
     }
   }
-  const price = cardPrice(e);
   // Normal holds a card back on round 1, or it could never afford income.
   const keep = difficulty === "hard" ? hardKeep(board, side, round) : difficulty === "normal" && round === 1 ? ECON.unit : 0;
   // A maxed row only swaps cards in, so one card a round is plenty: the rest
   // of the gold goes on upgrades, bans and training below.
   const maxed = rowMaxed(board, side);
-  const picks = Math.min(maxed ? 1 : OFFER_COUNT, Math.max(0, Math.floor((e.gold - keep) / price)));
+  const picks = Math.min(maxed ? 1 : OFFER_COUNT, affordable(e, e.gold - keep));
   let picked: string[];
   if (difficulty === "hard" && picks >= PICK_COUNT && opts.oppAug) {
     const extra = aiCommit(board, side, state, { difficulty: "normal", picks: picks - PICK_COUNT });
@@ -1014,7 +1013,7 @@ export function aiEconomyCommit(
   } else {
     picked = aiCommit(board, side, state, { ...opts, difficulty: difficulty === "hard" ? "normal" : difficulty, picks });
   }
-  e.gold -= picked.length * price;
+  for (let i = 0; i < picked.length; i++) payCard(e);
   if (sinks) aiSpendRest(board, side, state, round, opts, keep, upgradeRarity);
   return picked;
 }
@@ -1039,7 +1038,7 @@ function aiSpendRest(board: Board, side: Side, state: AugmentState, round: numbe
       .sort((a, b) => Math.max(1, b.baseAtk) * b.baseMaxHp - Math.max(1, a.baseAtk) * a.baseMaxHp);
     const u = fighters[0];
     if (!u) return;
-    const lc = levelCost(u.merges, levelCapOf(board));
+    const lc = levelCost(u.merges, levelCapOf(board), e);
     if (e.gold - lc < keep) return;
     e.gold -= lc;
     levelUp(u, 1, { state, board, side, id: "gold" });
@@ -1141,6 +1140,23 @@ const AUGMENT_SCORE: Record<string, number> = {
   blessing: 49,
   counterstrike: 47,
   choir: 48,
+  // The gaps (2026-12-17), placed by `pnpm lab`. Training grounds, Compound
+  // interest and Piggy bank need gold saved or spent on levels, which the CPU
+  // barely does, so it leaves them.
+  bargain: 56,
+  "war-bonds": 56,
+  "guild-charter": 52,
+  "armed-escort": 51,
+  underdog: 51,
+  "wanted-poster": 50,
+  "gilded-core": 50,
+  "market-stall": 46,
+  "armour-breaker": 47,
+  "last-reserves": 48,
+  feint: 46,
+  "piggy-bank": 42,
+  "training-grounds": 38,
+  "compound-interest": 38,
 };
 
 /**

@@ -35,7 +35,7 @@ const SEED: Record<string, string> = {
   blessing: "acolyte", "twin-fangs": "berserker", stimulant: "medic", aegis: "warden", skewer: "lancer", choir: "acolyte",
 };
 /** The CPU can't show what these are worth. */
-const UNJUDGED = new Set(["scout", "tactician", "dragons-hoard", "iron-ledger", "midas-core", "trade-route", "dead-or-alive", "grievous-wounds", "fusion", "early-knighthood", "squires-drill", "order-of-the-realm"]);
+const UNJUDGED = new Set(["scout", "tactician", "dragons-hoard", "iron-ledger", "midas-core", "bargain", "training-grounds", "compound-interest", "piggy-bank", "market-stall", "armour-breaker", "trade-route", "dead-or-alive", "grievous-wounds", "fusion", "early-knighthood", "squires-drill", "order-of-the-realm"]);
 
 const args = process.argv.slice(2);
 const flag = (n: string) => args.find((a) => a.startsWith(`--${n}=`))?.split("=")[1];

@@ -128,12 +128,12 @@ function livingCount(board: Board, side: Side): number {
 }
 
 /** Raw damage after the target's reduction (a hit still deals at least 1). */
-function reduced(raw: number, target: Unit, board: Board): number {
+function reduced(raw: number, target: Unit, board: Board, breaker = 0): number {
   // Holdout: a side's last unit standing shrugs off a little more.
   const holdout = board.mods?.[target.side]?.holdout ?? 0;
   const last = holdout > 0 && livingCount(board, target.side) === 1 ? holdout : 0;
   // Unbreakable is a floor on armour, not a bonus, so it doesn't stack with a Knight's or Bastion's.
-  const dr = Math.max(target.traits?.damageReduction ?? 0, target.traits?.minArmour ?? 0) + last;
+  const dr = Math.max(target.traits?.damageReduction ?? 0, target.traits?.minArmour ?? 0) + last - breaker;
   return dr > 0 && raw > 0 ? Math.max(1, raw - dr) : raw;
 }
 
@@ -169,9 +169,21 @@ function strike(
     if (riposte > 0) {
       ctx.after.push(() => strike(ctx, lane, target, attacker, riposte, "thorns"));
     }
+    // Feint: after the exchange, so its own swing this tick is the same
+    // whichever side is worked out first. Attack only, for the same reason:
+    // health would save it or not depending on the order of queued blows.
+    const feint = target.traits?.feint ?? 0;
+    if (feint > 0) {
+      ctx.after.push(() => {
+        target.atk += feint;
+        ctx.events.push({ type: "buff", unit: target.id, source: target.id, atk: feint, hp: 0, label: "Feint" });
+      });
+    }
     return;
   }
-  let damage = reduced(raw, target, ctx.board);
+  // Armour breaker: not for reflected blows, which nobody swung.
+  const breaker = ctx.reflecting ? 0 : (attacker.traits?.breaker ?? 0);
+  let damage = reduced(raw, target, ctx.board, breaker);
   // Barrier (Warden): a shield soaks damage before health, until it's used up.
   // Counted as blocked, so playback shows it like armour.
   // What's left lives on the unit (`shieldLeft`), so tick snapshots and the
@@ -179,9 +191,11 @@ function strike(
   const shield = target.shieldLeft ?? target.traits?.shield ?? 0;
   let shieldLeft: number | undefined;
   if (shield > 0 && damage > 0) {
-    const soak = Math.min(shield, damage);
+    // Each point of a breaker's damage takes two points of shield.
+    const per = breaker > 0 ? 2 : 1;
+    const soak = Math.min(Math.ceil(shield / per), damage);
     damage -= soak;
-    shieldLeft = shield - soak;
+    shieldLeft = Math.max(0, shield - soak * per);
     target.shieldLeft = shieldLeft;
   }
   // Endure (Phoenix, Undying, Vanguard's vow): the first blow each round that

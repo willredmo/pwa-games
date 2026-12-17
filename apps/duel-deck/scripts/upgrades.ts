@@ -46,7 +46,8 @@ import {
   rollOffer,
 } from "../src/game/match";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
-import { ECON, earnRound, earnings, econOf, incomeCost, interestOf, levelCost, slotCost, LEVY_CAP, TRADE_GOLD_CAP, merchantGold } from "../src/game/economy";
+import { ECON, affordable, cardPrice, payCard, earnRound, earnings, econOf, incomeCost, interestOf, levelCost, slotCost, LEVY_CAP, TRADE_GOLD_CAP, merchantGold } from "../src/game/economy";
+import { packCommit, unpackCommit } from "../src/online/room";
 import { MAX_LEVEL as PROGRESSION_MAX, MAX_MATCH_XP, STARTER, TRACK, levelOf, matchXp, unlockedAt, xpToNext } from "../src/game/progression";
 
 // --- Harness ---------------------------------------------------------------
@@ -1188,6 +1189,99 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
     }
   }
   check("hard", "Hard buys from round 1, and has at least 3 levels on its row by round 3", worst1 >= 1 && worst3 >= 3, [worst1, worst3]);
+}
+
+// --- The gaps (2026-12-17): economy, Trade units, armour, comebacks ---------------
+{
+  const purse = (ups: string[], gold = 0) => {
+    const a = createAugmentState();
+    econOf(a).gold = gold;
+    for (const id of ups) takeAugment(a, id, []);
+    return { a, e: econOf(a) };
+  };
+  const b = purse(["bargain"], 4);
+  const first = cardPrice(b.e);
+  const canBuy = affordable(b.e);
+  payCard(b.e);
+  const second = cardPrice(b.e);
+  const left = b.e.gold;
+  earnRound(b.a);
+  check("bargain", "the round's first card costs 1, the next 2, and it's back next round", first === 1 && second === 2 && canBuy === 2 && left === 3 && cardPrice(b.e) === 1, [first, second, canBuy, left]);
+  check("bargain", "5 gold buys 3 cards (1 + 2 + 2)", affordable(purse(["bargain"], 5).e) === 3);
+
+  const t = purse(["training-grounds"]);
+  check("training-grounds", "gold levels cost 2 less (Lv1 2, Lv10 at the cap 13)", levelCost(0, 10, t.e) === 2 && levelCost(9, 10, t.e) === levelCost(9, 10) - 2, [levelCost(0, 10, t.e), levelCost(9, 10, t.e)]);
+
+  const ud = delta(["guard", "medic"], ["guard"], ["underdog"], 1, { aug: { lost: true } });
+  const up = delta(["guard", "medic"], ["guard"], ["underdog"], 1);
+  check("underdog", "+1/+2 after a lost round, nothing otherwise", ud.atk === 1 && ud.hp === 2 && up.atk === 0 && up.hp === 0, [ud.atk, ud.hp, up.atk]);
+  const l = setup(["guard"], [{ key: "berserker", atk: 10, hp: 99 }], ["underdog"]);
+  const lr = resolveRound(l.board);
+  settleRound(lr, PLAYER, l.pAug, l.board);
+  settleRound(lr, ENEMY, l.eAug, l.board);
+  check("underdog", "a lost round sets it, a won one clears it", l.pAug.lost === true && l.eAug.lost === false, [l.pAug.lost, l.eAug.lost]);
+  const wire = unpackCommit(JSON.parse(JSON.stringify(packCommit(1, l.board.slots.player.map((x) => x.filter((u): u is Unit => !!u)), l.pAug))), ENEMY, 1);
+  check("underdog", "it travels in an online commit", wire.aug.lost === true);
+
+  const ms = setup([{ key: "guard", hp: 99, atk: 20 }, "merchant"], ["guard"], ["market-stall"]);
+  settleTrade(resolveRound(ms.board), ms.board, ms.pAug, ms.eAug);
+  check("market-stall", "+3 health, and a standing Merchant earns 3", ms.p[1].maxHp === base("merchant").maxHp + 3 && econOf(ms.pAug).trade === 3, [ms.p[1].maxHp, econOf(ms.pAug).trade]);
+  const fell = setup(["merchant"], [{ key: "berserker", atk: 50, hp: 99 }], ["market-stall"]);
+  settleTrade(resolveRound(fell.board), fell.board, fell.pAug, fell.eAug);
+  check("market-stall", "a fallen one earns its usual 1", econOf(fell.pAug).trade === 1, econOf(fell.pAug).trade);
+
+  const pg = delta(["hoarder"], ["guard"], ["piggy-bank"], 0);
+  check("piggy-bank", "8 more gold counted: +2/+4 with none held", pg.atk === 2 && pg.hp === 4, [pg.atk, pg.hp]);
+  const only = (id: string, key: string, atk: number, hp: number) => {
+    const on = delta([key, "guard"], ["guard"], [id], 0);
+    const off = delta([key, "guard"], ["guard"], [id], 1);
+    check(id, `+${atk}/+${hp} for ${key}, nothing for a Guard`, on.atk === atk && on.hp === hp && off.atk === 0 && off.hp === 0, [on.atk, on.hp, off.atk, off.hp]);
+  };
+  only("wanted-poster", "bounty", 2, 1);
+  only("armed-escort", "taxman", 1, 3);
+  only("gilded-core", "golem", 2, 3);
+  for (const k of ["merchant", "hoarder", "bounty", "taxman", "golem"]) only("guild-charter", k, 1, 2);
+
+  const ci = purse(["compound-interest"]).e;
+  const ints = [3, 4, 12, 20, 99].map((g) => interestOf(g, false, ci.interestUp));
+  check("compound-interest", "+1 per 4 held, up to +5", ints.join() === "0,1,3,5,5", ints);
+
+  const wb = purse(["war-bonds"]);
+  const now = wb.e.gold;
+  const paid = [1, 2, 3].map(() => {
+    wb.e.gold = 0;
+    return earnRound(wb.a).upgrades;
+  });
+  check("war-bonds", "3 gold now, 3 at each of the next two rounds, then none", now === 3 && paid.join() === "3,3,0", [now, paid]);
+
+  // Armour breaker: a Knight's armour, and a shield.
+  const hit = (ups: string[], foe: U, foeUps: string[] = []) => {
+    const s = setup([{ key: "bulwark", atk: 6, hp: 99 }], [foe], ups, { enemyUps: foeUps });
+    const a = attacks(resolveRound(s.board)).find((x) => x.attacker === s.p[0].id)!;
+    return { damage: a.damage, shieldLeft: a.shieldLeft };
+  };
+  const armoured: U = { key: "knight", atk: 0, hp: 99 };
+  check("armour-breaker", "a 6 blow does 6 to a Knight's 1 armour, not 5", hit([], armoured).damage === 5 && hit(["armour-breaker"], armoured).damage === 6, [hit([], armoured), hit(["armour-breaker"], armoured)]);
+  const wardenFoe: U = { key: "warden", atk: 0, hp: 99 };
+  const soaked = hit([], wardenFoe, ["thick-barrier"]);
+  const broken = hit(["armour-breaker"], wardenFoe, ["thick-barrier"]);
+  check("armour-breaker", "a 10 shield stops 6 of 6; with it, 5 of 6", soaked.damage === 0 && soaked.shieldLeft === 4 && broken.damage === 1 && broken.shieldLeft === 0, [soaked, broken]);
+
+  const res = (hp: number) => {
+    const s = setup(["guard"], [{ key: "berserker", atk: 10, hp: 99 }], ["last-reserves"], { hp });
+    settleRound(resolveRound(s.board), PLAYER, s.pAug, s.board);
+    return s;
+  };
+  const low = res(105);
+  const high = res(200);
+  const got = earnRound(low.pAug).upgrades;
+  settleRound(resolveRound(low.board), PLAYER, low.pAug, low.board);
+  check("last-reserves", "16 gold the first time a round ends below half health, once", got === 16 && earnRound(low.pAug).upgrades === 0 && earnRound(high.pAug).upgrades === 0, got);
+
+  const f = setup([{ key: "skirmisher", atk: 5, hp: 50 }], [{ key: "guard", atk: 3, hp: 40 }], ["feint"]);
+  const fr = resolveRound(f.board);
+  const swings = attacks(fr).filter((a) => a.attacker === f.p[0].id && !a.tag).map((a) => a.damage);
+  check("feint", "+1/+3, and +6 attack after the dodge", f.p[0].atk === 6 && f.p[0].maxHp === 53 && swings[0] === 6 && swings[1] === 12 && buffs(fr).some((x) => x.label === "Feint" && x.atk === 6), swings);
 }
 
 // --- Coverage ----------------------------------------------------------------

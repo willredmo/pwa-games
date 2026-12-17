@@ -1,6 +1,6 @@
 # Duel Deck: how the game works
 
-**Snapshot of v1.23.0 (2026-12-17).** A plain-language guide to the game as it
+**Snapshot of v1.24.0 (2026-12-17).** A plain-language guide to the game as it
 stands: what a match is, every unit, the gold economy, upgrades, modes and
 progression. Numbers and the tables in the appendices come from the code, so
 they're correct for this version. To refresh this file after the game
@@ -82,7 +82,8 @@ Every match uses gold.
 
 **Earning, each round:**
 - Base income **4🪙**, plus any income upgrades you bought.
-- **Interest:** +1 per 6🪙 held, up to +2 (+3 with the Trade Guild).
+- **Interest:** +1 per 6🪙 held, up to +2 (+3 with the Trade Guild;
+  Compound interest makes it +1 per 4🪙, up to 3 further).
 - **Catch-up:** +2🪙 if you lost the last round and are at least 15% of the
   starting health behind (30 of 200). Winning a round pays nothing.
 - **Trade units:** Merchants, Bounty hunters' kills, the Tax collector's levy
@@ -108,7 +109,7 @@ every price as it stands. Easy mode lets you undo purchases (and rerolls).
 
 ## 7. Upgrades
 
-- **104 upgrades** in three rarities: 28 silver, 37 gold, 39 prismatic
+- **118 upgrades** in three rarities: 35 silver, 44 gold, 39 prismatic
   (Appendix B). They last the whole match.
 - Every 3rd round each player picks **1 of 3**. The round's rarity is rolled
   from a seed both players share (50% silver, 35% gold, 15% prismatic), so
@@ -157,10 +158,10 @@ Chosen before a CPU match (and by the host for a duel):
   upgrades only.
 - **XP per finished match:** 100 for a loss, 250 for a win, scaled by starting
   health ÷ 200 (at least 20, at most 1250).
-- **The track** runs to **level 59**. Every unit and **48 upgrades** are open
+- **The track** runs to **level 67**. Every unit and **54 upgrades** are open
   from level 1; each level after that unlocks one more upgrade or a battle
   style (Kawaii at 27, Bloody at 43). The five Trade prismatics are levels
-  55-59. Level n → n+1 costs 150 + 15(n−1) XP, so level 59 takes 33,495 XP
+  55-59. Level n → n+1 costs 150 + 15(n−1) XP, so level 67 takes 42,075 XP
   in all.
 - Only your own upgrade offers are locked; the CPU uses everything unless the
   match's Unlocks setting says otherwise.
@@ -242,7 +243,7 @@ Stats are level 1 (attack/health).
 
 <!-- guide:upgrades -->
 
-#### Silver (28)
+#### Silver (35)
 
 | Upgrade | What it does | Unlock |
 |---|---|---|
@@ -274,8 +275,15 @@ Stats are level 1 (attack/health).
 | ⚖️ **Vengeance** | Sentinels have +2 health and send back 15% more of each blow (35% at level 1). | Lv 48 |
 | 🔨 **Whetstone** ↻ 🎯 | Choose one of your units: +2 attack, permanently. | Start |
 | 🦾 **Iron skin** ↻ 🎯 | Choose one of your units: +5 health, permanently. | Start |
+| 🎪 **Training grounds** | Levelling up a unit with gold costs 2 less. | Lv 61 |
+| 🐕 **Underdog** | After a round you lose, all your units have +1 attack and +2 health for the next one. | Lv 60 |
+| 🏪 **Market stall** | Merchants have +3 health, and earn 1 more gold if they're still standing. | Start |
+| 🐖 **Piggy bank** | Hoarders count 8 more gold than you're holding. | Start |
+| 🪧 **Wanted poster** ↻ | +2 attack and +1 health to all Bounty hunters. | Start |
+| 🚔 **Armed escort** ↻ | +1 attack and +3 health to all Tax collectors, so they're still standing when the levy falls due. | Start |
+| 🥇 **Gilded core** ↻ | +2 attack and +3 health to all Golden golems. | Start |
 
-#### Gold (37)
+#### Gold (44)
 
 | Upgrade | What it does | Unlock |
 |---|---|---|
@@ -316,6 +324,13 @@ Stats are level 1 (attack/health).
 | 🎓 **Field promotion** ↻ 🎯 | Choose one of your units: it gains 2 levels, even past the level cap. | Lv 36 |
 | 💠 **Hero's mark** ↻ 🎯 | Choose one of your units: +3 attack and +6 health, permanently. | Start |
 | 🪞 **Mirror image** 🎯 | Choose one of your units: a copy of it, at the same level, joins your row. Needs an empty slot. | Lv 53 |
+| 🏷️ **Bargain** | The first card you buy each round costs 1 gold less. | Start |
+| 💹 **Compound interest** | Interest pays +1 gold for every 4 you hold (not 6), up to +5 (not +2). | Lv 65 |
+| 🧾 **War bonds** | Get 3 gold now, and 3 more at the start of each of the next 2 rounds. | Lv 63 |
+| 🖋️ **Guild charter** ↻ | +1 attack and +2 health to all your Trade units. | Lv 62 |
+| ⛏️ **Armour breaker** | Your units' blows ignore 2 points of armour and do double damage to shields. | Lv 66 |
+| 🆘 **Last reserves** | Once, when a round leaves you below half of your starting health, you get 16 gold. | Lv 67 |
+| 🎭 **Feint** | Skirmishers have +1 attack and +3 health, and gain +6 attack for the round each time they dodge a blow. | Lv 64 |
 
 #### Prismatic (39)
 

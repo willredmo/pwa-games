@@ -37,6 +37,8 @@ function describeTraits(t: UnitTraits): string[] {
   if (t.reflect)
     out.push(`when hit, deals ${t.reflect}% of the blow back to the attacker (a 10-damage hit sends ${Math.floor((10 * t.reflect) / 100)} back)`);
   if (t.lifesteal) out.push(`heals ${Math.round(t.lifesteal * 100)}% of damage dealt`);
+  if (t.feint) out.push(`+${t.feint}⚔ for the round each time it dodges a blow`);
+  if (t.breaker) out.push(`its blows ignore ${t.breaker} armour and do double damage to shields`);
   if (t.damageReduction) out.push(`takes ${t.damageReduction} less damage per hit`);
   if (t.minArmour && !t.damageReduction) out.push(`takes ${t.minArmour} less damage per hit (Unbreakable)`);
   if (t.executioner) out.push(`+${t.executioner} damage vs targets below half health`);

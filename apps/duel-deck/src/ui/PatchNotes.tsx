@@ -19,6 +19,17 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.24.0",
+    date: "Dec 17, 2026",
+    notes: [
+      "14 new upgrades. Six are open to everyone, and eight are new levels 60 to 67 on the track.",
+      "For your gold: 🏷️ Bargain (the first card each round costs 1 less), 🎪 Training grounds (gold levels cost 2 less), 💹 Compound interest (+1 for every 4 gold held, up to +5) and 🧾 War bonds (3 gold now, and 3 more in each of the next 2 rounds).",
+      "For Trade units: 🏪 Market stall, 🐖 Piggy bank, 🪧 Wanted poster, 🚔 Armed escort and 🥇 Gilded core, one for each of them, and 🖋️ Guild charter for them all.",
+      "For coming back: 🐕 Underdog (+1 attack and +2 health to all the round after a loss) and 🆘 Last reserves (16 gold, once, when a round leaves you below half health).",
+      "⛏️ Armour breaker ignores 2 armour and does double damage to shields: the answer to Iron Line, Wardens and Knights. 🎭 Feint gives Skirmishers +6 attack for the round each time they dodge.",
+    ],
+  },
+  {
     version: "1.23.0",
     date: "Dec 17, 2026",
     notes: [

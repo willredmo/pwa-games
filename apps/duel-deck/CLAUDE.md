@@ -1325,6 +1325,32 @@ ones are noisy). Judge the low ones in real play. **Also seen:** under gold
 everywhere Apotheosis (81%), Golden age (76%) and Legion (74%) read far above
 the rest (they were ~71/60/56): worth a balance pass.
 
+### Fourteen upgrades for the gaps (2026-12-17, roadmap step 3; `PROTOCOL` 32)
+118 offered upgrades. Wording and numbers are in the patch notes; how they work:
+- **Economy perks live on the purse.** `onPick` sets a field on `Econ` (`bargain` /
+  `dealReady`, `lessons`, `interestUp`, `bonds`) and every price and payday reads
+  it there, so they save, undo and travel online with the purse. Buy a card
+  with `payCard` (never `gold -= cardPrice`: Bargain covers only the round's
+  first), pass the purse to `levelCost`, and `interestUp` to `interestOf`.
+- **Underdog** reads `AugmentState.lost` (`settleRound`; sent in the commit: a new
+  `AugmentState` field must be added to `unpackCommit`). **Last reserves** is set
+  in `settleRound` too, once (`reservesUsed`), and paid by `earnRound`.
+- **Armour breaker** (`breaker`): taken off armour in `reduced()`, and each point of
+  damage uses two of shield. Not for reflected blows.
+- **Feint** (`feint`) is attack only. Health gained mid-tick would save the unit or not
+  depending on the order of queued blows, which differs between the two
+  devices of a duel.
+- **Track:** the five Trade silvers and Bargain are starters (the Trade prismatics are
+  already at 55-59, so a Trade plan needs something early); the other eight are
+  levels 60-67. `MAX_LEVEL` 67, and the rules' `claimed` cap with it: **deploy the
+  database rules before the release.**
+- `pnpm lab`, win rate against no upgrade: War bonds 74%, Bargain 75, Guild charter 77,
+  Armed escort 64, Underdog 63, Wanted poster and Gilded core 61, Last
+  reserves 56, Armour breaker 55 (a counter), Feint 52. Training grounds, Compound
+  interest and Piggy bank read ~50 because the CPU doesn't save gold or buy
+  many levels (it scores them low, so it doesn't take them): judge in real play.
+- Dropped from the draft: "Lucky dice" (a second free reroll), which is Scout.
+
 ### Catch-up gold and the upgrade rebalance (2026-12-17, roadmap step 2; `PROTOCOL` 31)
 **`pnpm lab`** (scripts/lab.ts) is how to judge an upgrade now: one side gets it
 at round 3, the other gets nothing, and the win rate is the upgrade's own
@@ -1703,13 +1729,12 @@ field, and `pnpm telemetry`/`pnpm feedback` grouping by account.
 ### Progression (game/progression.ts, online/progress.ts, ui/Progress.tsx)
 A battle-pass-style track, added 2026-10-24 at the user's request: playing
 earns XP, levels unlock upgrades, units and battle styles.
-- **The track** (`TRACK`): one reward a level up to `MAX_LEVEL` 59: the 56
+- **The track** (`TRACK`): one reward a level up to `MAX_LEVEL` 67: the 64
   upgrades that aren't `STARTER`, in their old order, prismatics mostly late
   (Apotheosis last), plus the Kawaii (27) and Bloody (43) styles. Open from
-  level 1: every unit, the `STARTER` upgrades (36: 16 silver, 12 gold, 8
-  prismatic) and the Normal style. Level n to n+1 costs `xpToNext` = 150 +
-  15(n−1), so the top is 33,495 XP (28,620 at 54, before the Trade
-  prismatics took levels 55-59 on 2026-12-05).
+  level 1: every unit, the `STARTER` upgrades (54) and the Normal style. Level n to n+1 costs `xpToNext` = 150 +
+  15(n−1), so the top is 42,075 XP (33,495 at 59, before
+  2026-12-17; 28,620 at 54, before 2026-12-05).
   **History:** 30 levels of one or two upgrades (2026-10-24); 64 levels that
   also unlocked units, weakest first by telemetry with Sentinel last (with a
   `NEEDS` table holding unit upgrades back, 2026-11-01); then, at the user's
