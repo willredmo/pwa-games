@@ -43,13 +43,13 @@ interface Recipe {
 /** The first few pictures are small: a tighter dock and smaller colonies make them a puzzle at all. */
 const level0 = (k: number) => k < 0.15;
 
-/** `k` runs 0–1 over the levels, so each difficulty also gets harder as you go. */
+/** `k` is the picture's size, 0–1: each difficulty also gets harder as pictures grow. */
 function recipe(d: Difficulty, k: number): Recipe {
   const mix = (a: number, b: number) => a + (b - a) * k;
   switch (d) {
-    case "easy": return { slots: [5], size: [18, 40], hold: 1, holdRate: 0.3, run: mix(1, 1.6), hidden: 0, link: 0, casual: mix(0.95, 0.75), careful: 1 };
-    case "medium": return { slots: level0(k) ? [3] : [4, 3], size: level0(k) ? [8, 26] : [16, 42], hold: 2, holdRate: 0.5, run: mix(2.5, 3.5), hidden: mix(0.1, 0.3), link: mix(0, 0.12), casual: mix(0.5, 0.2), careful: mix(0.9, 0.6) };
-    case "hard": return { slots: level0(k) ? [2, 3] : [4, 3], size: level0(k) ? [6, 24] : [14, 44], hold: 3, holdRate: 0.7, run: mix(4, 5), hidden: mix(0.25, 0.45), link: mix(0.06, 0.18), casual: mix(0.15, 0.02), careful: mix(0.5, 0.25) };
+    case "easy": return { slots: level0(k) ? [3, 2] : [4, 3, 5], size: level0(k) ? [8, 28] : [18, 40], hold: 2, holdRate: 0.4, run: mix(1.8, 2.4), hidden: 0, link: 0, casual: mix(0.6, 0.45), careful: 0.85 };
+    case "medium": return { slots: level0(k) ? [2, 3] : [3, 4], size: level0(k) ? [8, 26] : [16, 42], hold: 2, holdRate: 0.5, run: mix(2.8, 3.5), hidden: mix(0.1, 0.3), link: mix(0, 0.12), casual: mix(0.35, 0.2), careful: 0.65 };
+    case "hard": return { slots: level0(k) ? [2, 3] : [4, 3], size: level0(k) ? [6, 24] : [14, 44], hold: 3, holdRate: 0.7, run: mix(4, 5), hidden: mix(0.25, 0.45), link: mix(0.06, 0.18), casual: mix(0.15, 0.02), careful: mix(0.42, 0.25) };
     case "expert": return { slots: level0(k) ? [2] : k < 0.4 ? [3, 2] : [3], size: level0(k) ? [5, 22] : [12, 46], hold: 3, holdRate: 0.85, run: mix(5, 7), hidden: mix(0.35, 0.5), link: mix(0.1, 0.2), casual: 0, careful: mix(0.2, 0.08) };
   }
 }
@@ -106,8 +106,8 @@ function appetite(g: Game, color: number, cap: number): number {
 interface Move { color: number; count: number }
 
 /** Clear the picture one colony at a time; the colonies used are the solution. */
-function solve(level: number, d: Difficulty, r: Recipe, slots: number, rand: Rng): Move[] | null {
-  const g = newGame(level, d, `${slots};|||`);
+function solve(level: number, r: Recipe, slots: number, rand: Rng): Move[] | null {
+  const g = newGame(level, `${slots};|||`);
   const moves: Move[] = [];
   while (g.remaining > 0) {
     if (moves.length > 400) return null;
@@ -181,9 +181,9 @@ function deal(moves: Move[], cols: number[], r: Recipe, slots: number, seed: num
 }
 
 /** Column taps for the solution: always the column holding the next move. */
-function solutionTaps(moves: Move[], text: string, level: number, d: Difficulty): number[] | null {
+function solutionTaps(moves: Move[], text: string, level: number): number[] | null {
   // Replay greedily by move index: rebuild the order from the deal itself.
-  const g = newGame(level, d, text);
+  const g = newGame(level, text);
   const order = new Map<number, number>(); // tile id -> move
   const heads = g.columns.map(() => 0);
   const search = (m: number): boolean => {
@@ -207,8 +207,8 @@ function solutionTaps(moves: Move[], text: string, level: number, d: Difficulty)
 }
 
 /** Play taps in the real game, waiting for the ants each time. */
-export function replay(level: number, d: Difficulty, text: string, taps: number[]): boolean {
-  const g = newGame(level, d, text);
+export function replay(level: number, text: string, taps: number[]): boolean {
+  const g = newGame(level, text);
   let k = 0;
   for (let t = 0; t < 400000 && g.phase === "playing"; t++) {
     const quiet = g.ants.length === 0 && g.slots.every((s, i) => !s || (s.door === 0 && (s.left === 0 || chooseCell(g, i) < 0)));
@@ -226,8 +226,8 @@ export function replay(level: number, d: Difficulty, text: string, taps: number[
  * "careful" works out which colony can finish now, and otherwise which comes
  * closest. Neither plans ahead, and both slip up now and then.
  */
-function tryOut(level: number, d: Difficulty, text: string, who: "casual" | "careful", rand: Rng): boolean {
-  const g = newGame(level, d, text);
+function tryOut(level: number, text: string, who: "casual" | "careful", rand: Rng): boolean {
+  const g = newGame(level, text);
   for (;;) {
     settle(g);
     if (g.remaining === 0) return true;
@@ -250,28 +250,35 @@ function tryOut(level: number, d: Difficulty, text: string, who: "casual" | "car
 
 export interface Made { text: string; casual: number; careful: number; colonies: number }
 
-export function make(level: number, d: Difficulty): Made {
-  // Some starts never get near the target: try afresh a few times.
+export function make(level: number): Made {
+  const d = LEVELS[level].difficulty;
+  // Some starts never get near the target: try afresh, with a tighter dock if
+  // players won too often and a roomier one if they won too rarely.
   let best: (Made & { miss: number }) | null = null;
-  for (let k = 0; k < 6 && (!best || best.miss > 0.2); k++) {
-    const t = attempt(level, d, k);
+  const target = recipe(d, 0.5).careful;
+  for (let k = 0, room = 0; k < 8 && (!best || best.miss > 0.17); k++) {
+    const t = attempt(level, d, k, room);
     if (t && (!best || t.miss < best.miss)) best = t;
+    if (t && t.careful > target + 0.08) room--;
+    else if (!t || t.careful < target - 0.12) room++;
   }
   if (!best) throw new Error(`no puzzle for ${LEVELS[level].name} ${d}`);
   return best;
 }
 
-function attempt(level: number, d: Difficulty, again: number): (Made & { miss: number }) | null {
-  const small = level0(level / (LEVELS.length - 1));
+function attempt(level: number, d: Difficulty, again: number, room: number): (Made & { miss: number }) | null {
+  const blocks = pictureFor(level).cells.filter((c) => c >= 0).length;
+  const size = Math.max(0, Math.min(1, (blocks - 560) / 1600));
+  const small = level0(size);
   const starts = small ? 24 : 10, steps = small ? 240 : 90;
-  const r = recipe(d, level / (LEVELS.length - 1));
-  const seed0 = level * 7919 + DIFFICULTIES.findIndex((x) => x.id === d) * 104729 + again * 1299709;
+  const r = recipe(d, size);
+  const seed0 = (parseInt(print(level), 36) % 1e6) + DIFFICULTIES.findIndex((x) => x.id === d) * 104729 + again * 1299709;
   const rand = rng(seed0);
   const rate = (text: string, games: number) => {
     let casual = 0, careful = 0;
     for (let n = 0; n < games; n++) {
-      if (tryOut(level, d, text, "casual", rand)) casual++;
-      if (tryOut(level, d, text, "careful", rand)) careful++;
+      if (tryOut(level, text, "casual", rand)) casual++;
+      if (tryOut(level, text, "careful", rand)) careful++;
     }
     return { casual: casual / games, careful: careful / games };
   };
@@ -281,7 +288,7 @@ function attempt(level: number, d: Difficulty, again: number): (Made & { miss: n
   interface Try { moves: Move[]; cols: number[]; slots: number; seed: number; text: string; taps: number[]; miss: number }
   const build = (moves: Move[], cols: number[], slots: number, seed: number, games: number): Try | null => {
     const text = deal(moves, cols, r, slots, seed);
-    const taps = solutionTaps(moves, text, level, d);
+    const taps = solutionTaps(moves, text, level);
     return taps && { moves, cols, slots, seed, text, taps, miss: missBy(rate(text, games)) };
   };
 
@@ -289,11 +296,12 @@ function attempt(level: number, d: Difficulty, again: number): (Made & { miss: n
   // keep moving runs of tiles between columns while that gets closer.
   const pool: Try[] = [];
   for (let k = 0; pool.length < starts && k < starts * 12; k++) {
-    const slots = r.slots[k % r.slots.length];
-    const moves = solve(level, d, r, slots, rand);
+    const slots = Math.max(2, Math.min(5, r.slots[k % r.slots.length] + room));
+    const moves = solve(level, r, slots, rand);
     if (!moves) continue;
-    const t = build(moves, spread(moves.length, Math.max(1, r.run * (0.6 + rand() * 1.8)), rand), slots, seed0 + k * 17, 14);
-    if (t) pool.push(t);
+    const t = build(moves, spread(moves.length, Math.max(1, r.run * (0.6 + rand() * 3)), rand), slots, seed0 + k * 17, 14);
+    // It must also work with real, walking ants, whose timing differs a little.
+    if (t && replay(level, t.text, t.taps)) pool.push(t);
   }
   pool.sort((a, b) => a.miss - b.miss);
   const done: Try[] = [];
@@ -304,24 +312,20 @@ function attempt(level: number, d: Difficulty, again: number): (Made & { miss: n
         const from = Math.floor(rand() * cols.length), len = 1 + Math.floor(rand() * 7), to = Math.floor(rand() * COLUMNS);
         for (let m = from; m < Math.min(cols.length, from + len); m++) cols[m] = to;
       }
-      const size = [0, 1, 2, 3].map((c) => cols.filter((x) => x === c).length);
-      if (Math.max(...size) > cols.length / COLUMNS + 6 || Math.min(...size) < 3) continue;
+      const tall = [0, 1, 2, 3].map((c) => cols.filter((x) => x === c).length);
+      if (Math.max(...tall) > cols.length / COLUMNS + 6 || Math.min(...tall) < 3) continue;
       const t = build(best.moves, cols, best.slots, best.seed, 16);
-      if (t && t.miss <= best.miss) best = t;
+      if (t && t.miss <= best.miss && replay(level, t.text, t.taps)) best = t;
     }
     done.push(best);
     if (best.miss <= 0.08) break;
   }
   // Rate the finalists again, properly: the climb favours lucky scores.
   const final = [...done, ...pool].map((t, k) => ({ t, x: k < done.length ? rate(t.text, 60) : null })).map(({ t, x }) => ({ t, x, miss: x ? missBy(x) : 9 + t.miss })).sort((a, b) => a.miss - b.miss);
-  for (const { t, x } of final) {
-    // It must also work with real, walking ants.
-    if (replay(level, d, t.text, t.taps)) {
-      const x1 = x ?? rate(t.text, 60);
-      return { text: t.text, ...x1, miss: missBy(x1), colonies: t.moves.length };
-    }
-  }
-  return null;
+  if (!final.length) return null;
+  const { t, x } = final[0];
+  const x1 = x ?? rate(t.text, 60);
+  return { text: t.text, ...x1, miss: missBy(x1), colonies: t.moves.length };
 }
 
 /** Fingerprint of a picture, to notice when its puzzles are out of date. */

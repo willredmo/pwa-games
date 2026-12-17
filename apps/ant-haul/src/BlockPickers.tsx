@@ -27,7 +27,7 @@ function StylePicker<T extends string>({ styles, label, draw, value, onChange, s
     const el = root.current!;
     const on = el.querySelector<HTMLElement>(".ant-card--on");
     if (strip && on) el.scrollLeft = on.offsetLeft - el.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const canvases = [...el.querySelectorAll("canvas")];
     for (const c of canvases) {
       c.width = W * dpr;

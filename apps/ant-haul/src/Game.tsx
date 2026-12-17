@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { DIFFICULTIES, newGame, pickColumn, pickPlan, update, WORLD_H, WORLD_W, type Difficulty, type Game as GameState, type Tile } from "./sim";
+import { DIFFICULTIES, newGame, pickColumn, pickPlan, update, WORLD_H, WORLD_W, type Game as GameState, type Tile } from "./sim";
 import { LEVELS, pictureFor } from "./levels";
 import { drawPicture, render } from "./render";
 import { shades } from "./color";
@@ -18,20 +18,20 @@ const prefersReducedMotion = () => window.matchMedia?.("(prefers-reduced-motion:
 
 interface Props {
   level: number;
-  difficulty: Difficulty;
   settings: Settings;
   onSettings: (s: Settings) => void;
-  onWin: (level: number, difficulty: Difficulty) => void;
-  /** Missing when there's nothing left to play on this difficulty. */
+  onWin: (level: number) => void;
+  /** Missing when there's nothing left to play. */
   onNext?: () => void;
-  /** The same picture one difficulty up, if there is one. */
-  onHarder?: () => void;
   onMenu: () => void;
 }
 
-export function Game({ level, difficulty, settings, onSettings, onWin, onNext, onHarder, onMenu }: Props) {
+/** Sharpest the board is drawn, for the rest of the visit: 2 once a phone proves too slow for 3. */
+let maxDpr = 3;
+
+export function Game({ level, settings, onSettings, onWin, onNext, onMenu }: Props) {
   const gameRef = useRef<GameState>(null as unknown as GameState);
-  if (!gameRef.current) gameRef.current = newGame(level, difficulty);
+  if (!gameRef.current) gameRef.current = newGame(level);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -55,10 +55,12 @@ export function Game({ level, difficulty, settings, onSettings, onWin, onNext, o
     let w = 0, h = 0, dpr = 1;
     let lastSlot = -1;
     const reduced = prefersReducedMotion();
+    let slow = 0, timed = 0;
     const resize = () => {
       const r = wrap.getBoundingClientRect();
-      // 2x is sharp on phones; 3x drew 2.25 times the pixels for no visible gain.
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Every pixel the screen has (3x on iPhone Pros): blocks are tiny, so it
+      // shows. `maxDpr` comes down if the phone can't keep up.
+      dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       // Keep the world's aspect so nothing is cropped.
       const scale = Math.min(r.width / WORLD_W, r.height / WORLD_H);
       w = WORLD_W * scale;
@@ -92,8 +94,21 @@ export function Game({ level, difficulty, settings, onSettings, onWin, onNext, o
       // Run at 60 fps. ProMotion iPhones fire rAF at 120 Hz, which doubled the
       // work for motion nobody can tell apart; skip every other one there.
       if (now - last < 1000 / 60 - 3) return;
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const gap = now - last;
+      const dt = Math.min(0.05, gap / 1000);
       last = now;
+      // Judge two seconds at a time, leaving out gaps from pauses and app switches.
+      if (dpr > 2 && gap < 100) {
+        timed++;
+        if (gap > 22) slow++;
+        if (timed >= 120) {
+          if (slow > 40) {
+            maxDpr = 2;
+            resize();
+          }
+          timed = slow = 0;
+        }
+      }
       const game = gameRef.current;
       if (!pausedRef.current) {
         const speed = settingsRef.current.fast ? 2 : 1;
@@ -107,7 +122,7 @@ export function Game({ level, difficulty, settings, onSettings, onWin, onNext, o
         if (game.phase === "won" && before !== "won") {
           if (settingsRef.current.haptics) celebrate();
           sound.win();
-          onWin(game.levelIndex, game.difficulty);
+          onWin(game.levelIndex);
         }
         if (game.phase === "stuck" && before !== "stuck") sound.bump();
         if (changed) rerender();
@@ -186,12 +201,12 @@ export function Game({ level, difficulty, settings, onSettings, onWin, onNext, o
   };
 
   const restart = () => {
-    gameRef.current = newGame(level, difficulty);
+    gameRef.current = newGame(level);
     rerender();
   };
 
   const def = LEVELS[level];
-  const mode = DIFFICULTIES.find((d) => d.id === difficulty)!;
+  const mode = DIFFICULTIES.find((d) => d.id === def.difficulty)!;
 
   return (
     <div className="game">
@@ -201,7 +216,7 @@ export function Game({ level, difficulty, settings, onSettings, onWin, onNext, o
         </button>
         <div className="hud__title">
           <div className="hud__level">Level {level + 1}</div>
-          <div className="hud__name">{def.name} · <b className={`mode mode--${difficulty}`}>{mode.name}</b></div>
+          <div className="hud__name">{def.name} · <b className={`mode mode--${mode.id}`}>{mode.name}</b></div>
         </div>
         <button
           className={`speed-btn ${settings.fast ? "speed-btn--on" : ""}`}
@@ -222,9 +237,8 @@ export function Game({ level, difficulty, settings, onSettings, onWin, onNext, o
         <Overlay>
           <h2>Picture cleared!</h2>
           <PictureThumb level={level} size={180} />
-          <p className="muted">{def.name} is safely underground. Cleared on {mode.name}.</p>
+          <p className="muted">{def.name} is safely underground.</p>
           {onNext && <button className="btn btn--primary" onClick={onNext}>Next picture</button>}
-          {onHarder && <button className="btn btn--ghost" onClick={onHarder}>Same picture, harder</button>}
           <button className="btn btn--ghost" onClick={onMenu}>Menu</button>
         </Overlay>
       )}

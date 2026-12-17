@@ -366,6 +366,11 @@ function bake(design: Design3D, hex: string, dir: number, state: State, cell: nu
   return true;
 }
 
+/**
+ * Ants are baked at 2x even on 3x screens: they're big and moving, and there
+ * are hundreds of frames. `prewarm` sets how far down that is from the canvas.
+ */
+let ease = 1;
 const cellFor = (size: number, px: number) => Math.ceil(size * SPAN * px);
 
 // Straight facings in the order a level needs them (up first), then corners.
@@ -381,8 +386,9 @@ const SLICE = 2;
 
 /** Bake a little more of what these colours will need. Call once a frame. */
 let warm = { key: "", at: 0 };
-export function prewarm(design: Design3D, colors: string[], size: number, px: number, reduced: boolean) {
-  const cell = cellFor(size, px);
+export function prewarm(design: Design3D, colors: string[], size: number, dpr: number, scale: number, reduced: boolean) {
+  ease = Math.min(1, 2 / dpr);
+  const cell = cellFor(size, dpr * scale * ease);
   const key = `${design}|${cell}|${colors.join()}`;
   if (warm.key !== key) {
     // New level, design or screen size: let go of the old sprites.
@@ -422,6 +428,7 @@ export interface Pose3D {
  * frame isn't baked yet and `canBake` is false.
  */
 export function draw3D(ctx: CanvasRenderingContext2D, design: Design3D, a: Pose3D, hex: string, size: number, px: number, reduced: boolean, canBake = true): boolean {
+  if (canBake) px *= ease;
   const cell = cellFor(size, px);
   const state: State = a.pick > 0 ? "pick" : a.carrying ? "carry" : "walk";
   let dir = ((Math.round((a.heading / TAU) * DIRS) % DIRS) + DIRS) % DIRS;

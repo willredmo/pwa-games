@@ -1,23 +1,18 @@
-import { Painter, type Picture } from "./paint";
+import { MORE } from "./pictures";
+import { Painter, type Def, type Picture } from "./paint";
+import type { Difficulty } from "./sim";
 
 export type { Picture };
 
-// The pictures, roughly simplest first. Each is drawn with shapes (paint.ts)
-// on a grid of 36–48 blocks a side. Every colour is an ant colour, so colours
+// The first 24 pictures (the rest are in pictures.ts) and, at the bottom, PLAN:
+// the order they're played in and how hard each one is. Each is drawn with
+// shapes (paint.ts) on a grid of 36–48 blocks a side. Every colour is an ant colour, so colours
 // in one picture must be easy to tell apart (`pnpm deals` checks).
 //
 // After changing a picture, run `pnpm deals`: puzzles are made for, and
 // checked against, the exact blocks.
 
-interface Def {
-  name: string;
-  w: number;
-  h: number;
-  palette: Record<string, string>;
-  draw: (p: Painter) => void;
-}
-
-export const LEVELS: Def[] = [
+const PICTURES: Def[] = [
   {
     name: "Cherries", w: 36, h: 34,
     palette: { red: "#e0344a", deep: "#97163a", shine: "#ffd3d6", leaf: "#43a047", vein: "#a4d65e", stem: "#7a4a24" },
@@ -487,6 +482,28 @@ export const LEVELS: Def[] = [
     },
   },
 ];
+
+/**
+ * The levels in order. Each picture has one difficulty. It climbs overall, but
+ * a hard one is usually followed by something gentler.
+ */
+const PLAN: [string, Difficulty][] = [
+  ["Cherries", "easy"], ["Strawberry", "easy"], ["Toadstool", "easy"], ["Fried Egg", "medium"], ["Snail", "easy"], ["Rubber Duck", "easy"],
+  ["Ice Cream", "easy"], ["Goldfish", "medium"], ["Ladybird", "easy"], ["Sunflower", "easy"], ["Cactus", "medium"], ["Sailboat", "hard"],
+  ["Watermelon", "easy"], ["Hamburger", "medium"], ["Snowman", "easy"], ["Cat", "medium"], ["Teapot", "easy"], ["Owl", "hard"],
+  ["Crab", "easy"], ["Cupcake", "medium"], ["Frog", "medium"], ["Lighthouse", "hard"], ["Octopus", "medium"], ["Hot Air Balloon", "medium"],
+  ["Submarine", "hard"], ["Bee", "medium"], ["Rocket", "medium"], ["Castle", "expert"], ["Pumpkin", "medium"], ["Fox", "hard"],
+  ["Panda", "medium"], ["Steam Train", "hard"], ["Penguin", "medium"], ["Pineapple", "hard"], ["Pirate Ship", "expert"], ["Campfire", "medium"],
+  ["Robot", "hard"], ["Toucan", "medium"], ["Dinosaur", "hard"], ["Butterfly", "medium"], ["Pagoda", "expert"], ["Guitar", "medium"],
+  ["Volcano", "hard"], ["Windmill", "hard"], ["Whale", "medium"], ["Flying Saucer", "expert"], ["Turtle", "hard"], ["Elephant", "hard"],
+  ["Sushi", "medium"], ["Treasure Chest", "hard"], ["Night Cabin", "expert"], ["Peacock", "hard"], ["Dragon", "expert"], ["Ringed Planet", "expert"],
+];
+
+export interface Level extends Def {
+  difficulty: Difficulty;
+}
+const byName = new Map([...PICTURES, ...MORE].map((d) => [d.name, d]));
+export const LEVELS: Level[] = PLAN.map(([name, difficulty]) => ({ ...byName.get(name)!, difficulty }));
 
 const cache = new Map<number, Picture>();
 

@@ -392,7 +392,7 @@ export function render(ctx: CanvasRenderingContext2D, g: Game, cssW: number, css
 
   // ants on top
   const antSize = 18;
-  if (is3D(design)) prewarm(design, pic.colors, antSize * SIZE_3D, dpr * scale, reduced);
+  if (is3D(design)) prewarm(design, pic.colors, antSize * SIZE_3D, dpr, scale, reduced);
   for (const a of g.ants) {
     // Still coming through a door: only what's past the doorway's back wall shows.
     const leaving = !a.carrying && a.y > L.dockY - 18;

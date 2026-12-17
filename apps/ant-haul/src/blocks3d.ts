@@ -27,6 +27,11 @@ export const BLOCK_STYLES = [
   { id: "marble", name: "Marble" },
   { id: "tower", name: "Towers" },
   { id: "glass", name: "Glass" },
+  { id: "knit", name: "Knit" },
+  { id: "bead", name: "Beads" },
+  { id: "blossom", name: "Blossom" },
+  { id: "bolt", name: "Bolts" },
+  { id: "origami", name: "Origami" },
 ] as const;
 export type BlockStyle = (typeof BLOCK_STYLES)[number]["id"];
 export type Block3D = Exclude<BlockStyle, "classic">;
@@ -244,6 +249,113 @@ vec3 skin(vec3 p, vec3 n, vec3 v, vec3 l, float lit, float ao, float id){
   } else c = mix(uCol * .62, mix(uCol, vec3(1.), .25), smoothstep(.25, .0, p.y)) ;
   return c;
 }`,
+
+  // One stitch of knitting per block: two plump strands of twisted yarn in a V,
+  // long enough to tuck under the row below, so a picture reads as a jumper.
+  knit: `
+vec2 map(vec3 p){
+  vec3 q = vec3(abs(p.x), p.y, p.z + .05);
+  vec3 a = vec3(.03, .62, .62), b = vec3(.36, .82, -.3), d = b - a;
+  float k = clamp(dot(q - a, d) / dot(d, d), 0., 1.);
+  float twist = sin(k * 20. - q.x * 14.) * .016;
+  return vec2((length(q - a - d * k) - mix(.13, .2, smoothstep(0., .55, k)) - twist) * .8, 0.);
+}
+vec3 skin(vec3 p, vec3 n, vec3 v, vec3 l, float lit, float ao, float id){
+  float ply = .5 + .5 * sin(dot(vec2(abs(p.x), p.z + .05), vec2(-20., -19.)) + 1.);
+  float fuzz = pow(1. - max(dot(n, v), 0.), 2.);
+  vec3 c = uCol * (.42 + .7 * lit) * mix(.72, 1.06, ply) * mix(.55, 1., ao);
+  return c + mix(uCol, vec3(1.), .4) * fuzz * .2;
+}`,
+
+  // Fat glass beads threaded on the board, hole up.
+  bead: `
+vec2 map(vec3 p){
+  vec3 q = p - vec3(0., .42, -.24);
+  vec2 r = abs(vec2(length(q.xz) - .305, q.y)) - vec2(.175, .36) + .16;
+  return vec2(length(max(r, 0.)) + min(max(r.x, r.y), 0.) - .16, 0.);
+}
+vec3 skin(vec3 p, vec3 n, vec3 v, vec3 l, float lit, float ao, float id){
+  vec2 q = p.xz - vec2(0., -.24);
+  float r = length(q);
+  float hole = smoothstep(.25, .17, r);
+  vec3 c = uCol * (.5 + .6 * lit);
+  c = mix(c, mix(uCol, vec3(1.), .45), smoothstep(.2, .9, dot(normalize(q + .001), vec2(.5, .86))) * .5 * n.y);
+  c = mix(c, uCol * .24, hole * smoothstep(.8, .55, p.y));
+  float s = max(dot(n, normalize(l + v)), 0.);
+  return c * mix(.6, 1., ao) + smoothstep(.95, .985, s) * .85;
+}`,
+
+  // A flower bed: five cupped petals round a pale button, over dark leaves of
+  // the same hue. Each is turned its own way.
+  blossom: `
+vec2 map(vec3 p){
+  vec3 q = p - vec3(0., .62, -.14);
+  q.xz *= rot(uVar * .42 + .2);
+  float s = PI * .4, a = atan(q.x, q.z);
+  a = mod(a + s * .5, s) - s * .5;
+  float r = length(q.xz);
+  vec3 w = vec3(sin(a) * r, q.y - r * r * .55, cos(a) * r);
+  vec2 d = vec2(egg(w, vec3(0., .03, .29), vec3(.2, .085, .225)) * .75, 0.);
+  d = u(d, vec2(egg(q, vec3(0., .09, 0.), vec3(.15, .11, .15)) * .9, 1.));
+  return u(d, vec2(box(p, vec3(0., .26, -.08), vec3(.49, .26, .49), .12), 2.));
+}
+vec3 skin(vec3 p, vec3 n, vec3 v, vec3 l, float lit, float ao, float id){
+  if (id > 1.5) return uCol * (n.y > .5 ? .66 : .42);
+  float r = length(p.xz - vec2(0., -.14));
+  if (id > .5) return mix(uCol, vec3(1., .95, .72), .78) * (.6 + .5 * lit);
+  vec3 c = mix(uCol * .85, mix(uCol, vec3(1.), .22), smoothstep(.1, .42, r));
+  return c * (.68 + .48 * lit) * mix(.62, 1., ao);
+}`,
+
+  // Painted cross-head screws, each done up to its own angle in a steel plate.
+  bolt: `
+vec2 map(vec3 p){
+  vec3 q = p - vec3(0., .5, -.12);
+  float r = length(q.xz);
+  float head = max(r - .455, length(vec3(q.x, q.y + .62, q.z)) - .93);
+  head = -smin(-head, -(-q.y), .03);
+  vec2 k = abs(rot(uVar * .55 + .25) * q.xz);
+  float slot = min(max(k.x - .062, k.y - .27), max(k.y - .062, k.x - .27));
+  head = max(head, -max(slot, .17 - q.y));
+  return u(vec2(head * .85, 0.), vec2(box(p, vec3(0., .25, -.12), vec3(.495, .25, .495), .03), 1.));
+}
+vec3 skin(vec3 p, vec3 n, vec3 v, vec3 l, float lit, float ao, float id){
+  if (id > .5) return uCol * (n.y > .5 ? .74 : .42) * mix(.55, 1., ao);
+  vec2 q = p.xz - vec2(0., -.12);
+  if (p.y < .5 + .24 && length(q) < .3 && n.y > .9) return uCol * .2;
+  float a = atan(q.y, q.x);
+  float glare = pow(abs(cos(a + .85)), 10.) * smoothstep(.04, .3, length(q));
+  vec3 c = uCol * (.56 + .54 * lit) * mix(.5, 1., ao);
+  c += mix(uCol, vec3(1.), .55) * glare * .3;
+  return c + pow(max(dot(n, normalize(l + v)), 0.), 50.) * .45;
+}`,
+
+  // Paper pinwheels: four flaps folded over, their pale backs showing between.
+  origami: `
+vec2 fold(vec2 q){                                                // turn any quarter into the first
+  if (q.x * q.y < 0.) q = vec2(-q.y, q.x) * (q.x < 0. ? -1. : 1.);
+  return abs(q);
+}
+vec2 map(vec3 p){
+  vec2 q = p.xz - vec2(0., -.06);
+  vec2 f = fold(q);
+  float m = max(f.x, f.y);
+  float t = f.x - f.y;
+  float flap = .62 + .5 * t + .1 * (.5 - m);
+  float low = .58 + .06 * m;
+  float h = t > 0. ? flap : low;
+  return vec2(max(m - .49, (p.y - h) * .55) * .8, t > 0. ? 0. : 1.);
+}
+vec3 skin(vec3 p, vec3 n, vec3 v, vec3 l, float lit, float ao, float id){
+  vec2 q = p.xz - vec2(0., -.06);
+  vec3 face = id > .5 ? mix(uCol, vec3(1., .98, .94), .42) : uCol * .9;
+  float turn = q.x * q.y > 0. ? (q.x > 0. ? .8 : 1.14) : (q.x > 0. ? .98 : .92);
+  if (n.y < .35) return uCol * .42;
+  float grain = (hash(floor(p * 60.)) - .5) * .03;
+  vec2 f = abs(q);
+  float crease = smoothstep(.0, .05, abs(f.x - f.y));
+  return face * (turn * (id > .5 ? .88 : 1.) + grain) * mix(.72, 1., crease);
+}`,
 };
 
 const HEAD = GLSL + `uniform vec3 uCol; uniform float uVar, uSpan, uMid, uLift, uShade;\n`;
@@ -278,8 +390,11 @@ void main(){
 }`;
 const UNIFORMS = ["uCol", "uVar", "uSpan", "uMid", "uLift", "uShade"];
 
+/** Stepping stone between the 4x render and the sprite: one big shrink would skip pixels. */
+const halfway = document.createElement("canvas");
+
 function bake(model: Tile3D | Block3D, hex: string, px: number, span: number, mid: number, lift: number, variant: number, shadow: boolean): HTMLCanvasElement | null {
-  const big = px * 2; // halved below, for smooth edges
+  const big = px * 4; // halved twice below, for smooth edges
   const m = useModel(`block-${model}`, () => HEAD + MODELS[model] + MAIN, UNIFORMS, big, big, false);
   if (!m) return null;
   const { gl, canvas, loc } = m;
@@ -292,10 +407,14 @@ function bake(model: Tile3D | Block3D, hex: string, px: number, span: number, mi
   gl.uniform1f(loc.uShade, shadow ? 1 : 0);
   gl.viewport(0, 0, big, big);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const mid2 = halfway.getContext("2d")!;
+  if (halfway.width !== px * 2) halfway.width = halfway.height = px * 2;
+  else mid2.clearRect(0, 0, px * 2, px * 2);
+  mid2.drawImage(canvas, 0, canvas.height - big, big, big, 0, 0, px * 2, px * 2);
   const out = document.createElement("canvas");
   out.width = px;
   out.height = px;
-  out.getContext("2d")!.drawImage(canvas, 0, canvas.height - big, big, big, 0, 0, px, px);
+  out.getContext("2d")!.drawImage(halfway, 0, 0, px, px);
   return out;
 }
 
@@ -349,8 +468,11 @@ export function blockSet(style: BlockStyle, colors: string[], cell: number): Blo
   if (style === "classic" || cell < 6) return null;
   const px = Math.ceil(cell * BLOCK_SPAN);
   const key = (hex: string, v: number) => `${style}|${px}|${hex}|${v}`;
+  // A few at a time, so a level's 30-odd sprites don't hold up a frame.
+  const stop = performance.now() + 6;
   for (const hex of colors) for (let v = 0; v < VARIANTS; v++) {
     if (blocks.has(key(hex, v))) continue;
+    if (performance.now() > stop) return null;
     if (blocks.size > 400) blocks.clear();
     const c = bake(style, hex, px, BLOCK_SPAN, BLOCK_SPAN / 2 - BLOCK_Y - 0.5, 0.45, v, false);
     if (!c) return null;

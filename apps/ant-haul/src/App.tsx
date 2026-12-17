@@ -3,7 +3,7 @@ import { AntPicker } from "./AntPicker";
 import { BlockPicker, TilePicker } from "./BlockPickers";
 import { Game, PictureThumb } from "./Game";
 import { LEVELS } from "./levels";
-import { DIFFICULTIES, type Difficulty } from "./sim";
+import { DIFFICULTIES } from "./sim";
 import { UpdatePrompt } from "./UpdatePrompt";
 import { setHaptics } from "./haptics";
 import { setSound, unlock } from "./sound";
@@ -15,7 +15,7 @@ const START_OPEN = 4;
 export default function App() {
   const [progress, setProgress] = useState(loadProgress);
   const [settings, setSettings] = useState(loadSettings);
-  const [playing, setPlaying] = useState<{ level: number; difficulty: Difficulty } | null>(null);
+  const [playing, setPlaying] = useState<number | null>(null);
 
   useEffect(() => {
     setHaptics(settings.haptics);
@@ -25,45 +25,42 @@ export default function App() {
 
   const changeSettings = (s: Settings) => setSettings(s);
 
-  const won = (level: number, difficulty: Difficulty) => {
+  const won = (level: number) => {
     const name = LEVELS[level].name;
     setProgress((p) => {
-      if (p.done[difficulty].includes(name)) return p;
-      const next = { ...p, done: { ...p.done, [difficulty]: [...p.done[difficulty], name] } };
+      if (p.done.includes(name)) return p;
+      const next = { ...p, done: [...p.done, name] };
       saveProgress(next);
       return next;
     });
   };
 
-  const play = (level: number, difficulty: Difficulty) => {
+  const play = (level: number) => {
     unlock();
-    setPlaying({ level, difficulty });
+    setPlaying(level);
   };
 
-  const cleared = (i: number, d: Difficulty) => progress.done[d].includes(LEVELS[i].name);
-  // Clearing any picture, on any difficulty, opens one more.
-  const opened = Math.max(START_OPEN, progress.reached + 1) + LEVELS.filter((_, i) => DIFFICULTIES.some((d) => cleared(i, d.id))).length;
-  /** The next open picture not yet cleared on a difficulty, looking onwards from one. */
-  const nextUp = (d: Difficulty, after: number): number | undefined =>
-    LEVELS.map((_, k) => (after + 1 + k) % LEVELS.length).find((i) => i < opened && !cleared(i, d));
+  const cleared = (i: number) => progress.done.includes(LEVELS[i].name);
+  const total = LEVELS.filter((_, i) => cleared(i)).length;
+  // Clearing a picture opens one more.
+  const opened = Math.max(START_OPEN, progress.reached + 1) + total;
+  /** The next open picture not yet cleared, looking onwards from one. */
+  const nextUp = (after: number): number | undefined =>
+    LEVELS.map((_, k) => (after + 1 + k) % LEVELS.length).find((i) => i < opened && !cleared(i));
 
-  const mode = settings.difficulty;
-  const upNext = nextUp(mode, -1) ?? 0;
-  const ahead = playing ? nextUp(playing.difficulty, playing.level) : undefined;
-  const harder = playing ? DIFFICULTIES[DIFFICULTIES.findIndex((d) => d.id === playing.difficulty) + 1] : undefined;
+  const upNext = nextUp(-1) ?? 0;
+  const ahead = playing !== null ? nextUp(playing) : undefined;
 
   return (
     <>
       {playing !== null ? (
         <Game
-          key={`${playing.level}-${playing.difficulty}`}
-          level={playing.level}
-          difficulty={playing.difficulty}
+          key={playing}
+          level={playing}
           settings={settings}
           onSettings={changeSettings}
           onWin={won}
-          onNext={ahead !== undefined && ahead !== playing.level ? () => setPlaying({ ...playing, level: ahead }) : undefined}
-          onHarder={harder ? () => setPlaying({ ...playing, difficulty: harder.id }) : undefined}
+          onNext={ahead !== undefined && ahead !== playing ? () => setPlaying(ahead) : undefined}
           onMenu={() => setPlaying(null)}
         />
       ) : (
@@ -75,29 +72,19 @@ export default function App() {
           <div className="menu__hero">
             <PictureThumb level={upNext} size={170} />
           </div>
-          <div className="modes" role="group" aria-label="Difficulty">
-            {DIFFICULTIES.map((d) => (
-              <button key={d.id} className={`mode-btn mode--${d.id} ${mode === d.id ? "mode-btn--on" : ""}`} aria-pressed={mode === d.id} onClick={() => changeSettings({ ...settings, difficulty: d.id })}>
-                {d.name}
-                <small>{progress.done[d.id].length}/{LEVELS.length}</small>
-              </button>
-            ))}
-          </div>
-          <button className="btn btn--primary btn--big" onClick={() => play(upNext, mode)}>
+          <button className="btn btn--primary btn--big" onClick={() => play(upNext)}>
             Play {LEVELS[upNext].name}
           </button>
-          <h2 className="menu__h2">Pictures</h2>
-          <p className="muted menu__note">Dots show the difficulties you've cleared. Each picture you clear opens another.</p>
+          <h2 className="menu__h2">Pictures <small className="muted">{total} of {LEVELS.length} cleared</small></h2>
+          <p className="muted menu__note">Each picture you clear opens another.</p>
           <div className="levels">
             {LEVELS.map((l, i) => {
               const open = i < opened;
               return (
-                <button key={l.name} className={`level ${cleared(i, mode) ? "level--done" : ""}`} disabled={!open} onClick={() => play(i, mode)}>
+                <button key={l.name} className={`level ${cleared(i) ? "level--done" : ""}`} disabled={!open} onClick={() => play(i)}>
                   {open ? <PictureThumb level={i} size={64} /> : <span className="level__lock">🔒</span>}
                   <span className="level__name">{i + 1}. {open ? l.name : "???"}</span>
-                  <span className="pips" aria-label={DIFFICULTIES.filter((d) => cleared(i, d.id)).map((d) => d.name).join(", ") || undefined}>
-                    {DIFFICULTIES.map((d) => <i key={d.id} className={cleared(i, d.id) ? `pip mode--${d.id}` : "pip"} />)}
-                  </span>
+                  <span className={`level__mode mode mode--${l.difficulty}`}>{DIFFICULTIES.find((d) => d.id === l.difficulty)!.name}</span>
                 </button>
               );
             })}
@@ -113,7 +100,7 @@ export default function App() {
             <p>Tap a colony at the front of the queue to send it to the dock. Its ants fetch blocks of their own colour, but only ones they can walk right up to, so the picture is eaten from the outside in.</p>
             <p>A colony leaves the dock once all its ants have set off. If the dock fills with colonies that can't reach any block, you're stuck.</p>
             <p>Grey colonies hide their colour until they reach the front. Colonies joined by a bar go to the dock together: both must be at the front, with two free slots. They stay joined in the dock, and leave only when both are empty.</p>
-            <p>Harder difficulties mean a smaller dock, more hidden and linked colonies, and fronts you won't need until later. Every puzzle can be won.</p>
+            <p>Every picture has its own difficulty. Harder ones mean a smaller dock, more hidden and linked colonies, and fronts you won't need until later. Every puzzle can be won.</p>
           </details>
           <p className="version">v{__APP_VERSION__}</p>
         </main>

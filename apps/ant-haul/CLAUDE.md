@@ -4,13 +4,15 @@ Single-player block puzzle PWA (not a roguelike). Fully client-side: no
 backend, progress in localStorage.
 
 ## Rules (v1)
-- 24 pictures on 36–48-block grids (560–2160 blocks), drawn with vector shapes
-  in `src/levels.ts` (`paint.ts` samples them at block centres). Every colour is
+- 54 pictures on 36–48-block grids (560–2160 blocks), drawn with vector shapes
+  in `src/levels.ts` and `src/pictures.ts` (`paint.ts` samples them at block centres). Every colour is
   an ant colour, so keep colours in one picture clearly apart (OKLab distance
   over ~0.07) and give each at least a handful of blocks.
-- Four difficulties for every picture (Easy, Medium, Hard, Expert), picked on the
-  menu. Clearing a picture on any difficulty opens one more; progress is stored
-  by picture name, so reordering is safe.
+- Each picture has ONE difficulty (the user, 2026-12-16; before that every
+  picture had all four). `PLAN` in levels.ts is the level order with each
+  one's difficulty: climbing overall, with easier ones after hard ones.
+  Clearing a picture opens one more. Progress and puzzles are stored by picture
+  name, so reordering `PLAN` is safe; changing a difficulty needs `pnpm deals`.
 - Reach rule history: until 2026-12-16 a block also needed a clear straight line
   to the board's edge, which kept levels hard but looked like a bug (blocks
   beside open ground couldn't be taken). Difficulty now comes from the deals.
@@ -56,7 +58,7 @@ backend, progress in localStorage.
 ## Puzzles and difficulty
 Deals are fixed and baked into `src/deals.ts` by `pnpm deals` (tools/puzzles.ts),
 so a retry is the same puzzle. After changing a picture or the block-choosing
-rule run `pnpm deals` (only changed pictures; `--all` takes about an hour or more; keep the Mac awake) and
+rule run `pnpm deals` (only new or changed pictures; `--all` takes about an hour or more; keep the Mac awake) and
 `pnpm deals --check`.
 - Each puzzle is built from a solution: an imaginary player clears the picture,
   and their colonies are dealt into columns keeping that order. The solution is
@@ -64,6 +66,9 @@ rule run `pnpm deals` (only changed pictures; `--all` takes about an hour or mor
 - Simulated casual and careful players (no lookahead) rate each deal, and runs of
   tiles are moved between columns (which never breaks the solution) until the win
   rates are near the targets in `recipe`. The rates reached are in deals.ts.
+- Win-rate targets (careful player; the user, 2026-12-16): Medium 65%, Easy
+  below 100% (aimed at 85%, came out ~90%). Hard ~30% and Expert ~10% are ours.
+  `pnpm deals easy medium` remakes just those difficulties.
 - What makes it hard, strongest first: dock slots, how the solution is spread
   over the columns (fronts that aren't wanted until later are traps), colonies
   the solution must leave half-finished, hidden tiles, links. Colours and block
@@ -97,8 +102,9 @@ simulator. Guaranteed haptics for timed events need a native wrapper.
   background, so level starts don't stall; a blit then costs ~0.1 ms a frame
   for 70 ants. Without WebGL they fall back to Classic. To add one: a `map()`
   in `MODELS`, a `skin()` in `SHADE`, and an entry in `ANT_DESIGNS`.
-- `blocks3d.ts` — five 3D looks each for colony tiles (Jelly, Crate, Cushion,
-  Tin, Keycap) and picture blocks (Candy, Gem, Marble, Towers, Glass), baked per
+- `blocks3d.ts` — 3D looks for colony tiles (Jelly, Crate, Cushion,
+  Tin, Keycap) and picture blocks (Candy, Gem, Marble, Towers, Glass, Knit, Beads,
+  Blossom, Bolts, Origami), baked per
   colour like the ants (`raymarch.ts` is the shared WebGL core). Oblique view:
   a block's top fills its cell and its front hangs over the row below, so rows
   are drawn top to bottom. Classic stands in until sprites are ready.
@@ -111,7 +117,9 @@ simulator. Guaranteed haptics for timed events need a native wrapper.
   iPhone felt laggy, 2026-12-13): the board is cached in its own canvas and
   only the 3×3 cells around a taken block are repainted; ant bodies are cached
   sprites per colour × 36 facings (legs still drawn live); canvas density is
-  capped at 2× and the loop at 60 fps (ProMotion fires rAF at 120 Hz). With
+  the screen's own up to 3× (blocks are tiny, so it shows), falling to 2× for
+  the visit if over a third of frames run late (`maxDpr` in Game.tsx); 3D ants
+  stay baked at 2×. The loop is capped at 60 fps (ProMotion fires rAF at 120 Hz). With
   ~70 ants a frame went from ~2.4 ms to ~0.8 ms on desktop. In dev,
   `window.__ah.current` is the live game. `Game.tsx` — loop + queue
   (DOM, FLIP on shifts) + overlays. Speed 2x is a saved setting.

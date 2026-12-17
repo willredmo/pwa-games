@@ -1,5 +1,5 @@
 import { DEALS } from "./deals";
-import { pictureFor, type Picture } from "./levels";
+import { LEVELS, pictureFor, type Picture } from "./levels";
 
 // Rules and simulation. Everything is in "world" units: a fixed 400 × 540 field
 // that the renderer scales to the screen, so ants keep their place on resize.
@@ -95,7 +95,6 @@ export type Phase = "playing" | "won" | "stuck";
 
 export interface Game {
   levelIndex: number;
-  difficulty: Difficulty;
   pic: Picture;
   cells: Int16Array;
   reserved: Uint8Array;
@@ -161,12 +160,11 @@ export function readDeal(text: string): Tile[][] {
  * was built from a full solution, so every one can be won, and trying again
  * gives the same puzzle.
  */
-export function newGame(levelIndex: number, difficulty: Difficulty, deal = DEALS[levelIndex][difficulty]): Game {
+export function newGame(levelIndex: number, deal = DEALS[LEVELS[levelIndex].name]): Game {
   const pic = pictureFor(levelIndex);
   const slots = Number(deal[0]);
   return {
     levelIndex,
-    difficulty,
     pic,
     cells: Int16Array.from(pic.cells),
     reserved: new Uint8Array(pic.cells.length),

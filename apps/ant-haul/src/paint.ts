@@ -13,6 +13,15 @@ export interface Picture {
   cells: number[];
 }
 
+/** A picture to draw: its grid, its colours by name, and how. */
+export interface Def {
+  name: string;
+  w: number;
+  h: number;
+  palette: Record<string, string>;
+  draw: (p: Painter) => void;
+}
+
 type Pts = number[]; // x0, y0, x1, y1, …
 
 export class Painter {
