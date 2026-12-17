@@ -10,20 +10,22 @@ updates the patch notes, `CLAUDE.md` and (`pnpm guide`) the game guide.
 
 | # | Release | What | Size | Needs |
 |---|---|---|---|---|
-| 1 | 1.22.1 | The two bugs, the coin icon | S | built, except the coin |
-| 2 | 1.23.0 | Balance: catch-up gold, upgrades, Trade | M | 1 |
+| 1 | 1.22.1 | The two bugs, the coin icon | S | live since 2026-12-17 |
+| 2 | 1.23.0 | Balance: catch-up gold, upgrades, Trade, the coin icon | M | live since 2026-12-17 |
 | 3 | 1.24.0 | New upgrades for the gaps | M | 2 |
 | 4 | 1.25.0 | Pass and play, QR joining | M | 1 |
 | 5 | 1.26.0 | Commanders | M | 2 |
 | 6 | 1.27.0 | Round events | M | 2 |
 | 7 | 1.28.0 | Gauntlet run | L | 5, 6 |
 | 8 | 1.29.0 | Ghost duels | L | 2 |
-| 9 | 2.0.0 | Menu and UI redesign | L | 4-8 |
+| 9 | 1.30.0 | Unit art at four detail levels | L | none; before 10 |
+| 10 | 2.0.0 | Menu and UI redesign | L | 4-9 |
 
 Why this order: Hard and the economy have to be right before anything is tuned
 against them. Commanders and events come before the Gauntlet because its
-bosses and rewards are made of them. The redesign is last, as asked, so it's
-designed around every mode that exists; until then each new mode gets a plain
+bosses and rewards are made of them. The unit art comes
+just before the redesign, whose bigger cards and unit pages need it. The
+redesign is last, as asked, so it's designed around every mode that exists; until then each new mode gets a plain
 button on today's menu, not a polished screen that would be thrown away.
 
 ---
@@ -34,7 +36,7 @@ button on today's menu, not a polished screen that would be thrown away.
   opponent's row to the board's old size. `pnpm netcheck` now checks row
   lengths (it cut both rows alike, so it agreed). `PROTOCOL` 30.
 - [x] **Hard plays its opening.** It bought nothing in rounds 1-4.
-- [ ] **Coin icon** (`obnelw8r`): 🪙 is silver on iPhones, and "⬆Lv2 4🪙🪙" shows
+- [x] **Coin icon** (built with step 2) (`obnelw8r`): 🪙 is silver on iPhones, and "⬆Lv2 4🪙🪙" shows
   two. Draw one gold coin (an inline SVG `<Coin/>` for the UI, the same shape
   on the canvas for coin pops) and use it in place of the emoji. Plain-text
   places (tooltips, patch notes) say "gold".
@@ -43,50 +45,19 @@ button on today's menu, not a polished screen that would be thrown away.
 the user has played the new Hard. If Hard is now too tough, tune
 `HARD_OPENING` before touching balance.
 
-## 2. Balance (1.23.0)
+## 2. Balance (1.23.0): live
 
-**Catch-up gold** (`10j0ldki`). The round's loser gets the 2 gold, not the winner
-(`ECON.winGold` → a loser bonus in `settleRound`). Simulated at 200 health:
-lopsided wins 53% → 38%, matches 19 → 22 rounds. A draw pays nobody. Watch for
-losing on purpose: 2 gold must stay worth less than the health a loss costs.
+What was built, and why it differs from the first draft, is in `CLAUDE.md`
+("Catch-up gold and the upgrade rebalance"). In short:
 
-**Upgrades.** Targets are the win rate of one upgrade against none, taken at
-round 3: silver 55-65%, gold 63-75%, prismatic 72-88%. First numbers to test:
-
-| Upgrade | Now | Change |
-|---|---|---|
-| Apotheosis (prismatic) | 98% | 5 levels → 3 |
-| United front (prismatic) | 97% | +1 health per 2 units → per 3; +1 attack at 6+ units |
-| Golden age (prismatic) | 97% | +1/+4 → +1/+2 |
-| Legion (prismatic) | 96% | +2/+1 → +1/+2 for all |
-| Commission (gold) | 92% | 3 levels → 2 |
-| Drill sergeant (gold) | 88% | 2 levels and +2 attack → 1 level and +2 attack |
-| Berserker's rally, Field promotion, Shield wall, Vanguard's edge (silver) | 71-84% | move to gold |
-| Phantom, Blitz, Warlord, Mirror image (prismatic) | 56-63% | move to gold |
-| Living fortress (prismatic) | 57% | buff: Fortify also +1 attack |
-| Vengeance, Lifesteal, War horn, Field medic (silver) | 51-55% | buff |
-| Grievous wounds, Skewer (gold) | 53-56% | buff, or move to silver |
-| War chest, Golden fleece, Field medic | fade above 200 health | damage and healing as a share of starting health |
-| United front, Bloodpact, Mixed formation, Overwhelm | strong, almost never picked | clearer text; no buff |
-
-Two of these meet: Commission at 2 levels would equal Field promotion once
-that is gold, so they merge into one upgrade or Commission keeps 3 levels as a
-prismatic. Decide from the test.
-
-**Trade units.**
-- **Tax collector** (`nrtm3myz`): each one after the best earns you +1 gold; the
-  enemy still loses only the best one's levy.
-- **Hoarder** (`g6u7jatm`, wins 35-40%): per 4 gold held instead of 5, and the
-  cap grows a level sooner.
-
-**Tooling.** The test used for the review (one side gets an upgrade, the other
-gets nothing) goes into the repo as `pnpm lab`, so each number above is
-measured and every later upgrade can be. Also fix `pnpm sim --hp`: it sets the
-pools but not the match's starting health, so share-of-health upgrades read
-wrong.
-
-**Done when:** every upgrade is inside its band or listed with a reason, and
-lopsided wins at 200 health are under 42%. `PROTOCOL` bump.
+- [x] **Catch-up gold**: the loser gets 2, but only when 15% or more behind on
+  health. Paying every loss made silver upgrades worthless. One-sided wins at
+  200 health went from 54% to about 47%, short of the 42% first hoped for.
+- [x] **Upgrades** retuned and re-ranked, measured with the new `pnpm lab`.
+- [x] **Tax collector** and **Hoarder** buffs.
+- [x] **Coin icon.**
+- [ ] **Left over:** clearer text for Overwhelm and Bloodpact (strong, rarely taken),
+  and the support prismatics (read low, but the CPU can't use them).
 
 ## 3. New upgrades (1.24.0)
 
@@ -199,7 +170,37 @@ Play a real player's past match, any time.
   first, labelled as CPU.
 - Needs database rules (create-only, size-capped) and pruning like telemetry.
 
-## 9. Menu and UI redesign (2.0.0)
+## 9. Unit art at four detail levels (1.30.0)
+
+Asked for on 2026-12-17. Each unit has one drawing today, shrunk to 18 px in
+the Codex and stretched to 84 px on the result screen: mush when small, bare
+when large. Give each unit four drawings and pick by size on screen.
+
+![The Guard at four detail levels](design/guard-detail-levels.svg)
+
+| Level | Size | What's drawn | Where |
+|---|---|---|---|
+| Token | up to 24 px | Side colour, body shape, big eyes, one item | Enemy strip, chips, Codex tags |
+| Board | 25-56 px | Today's drawing | The rows, small cards |
+| Card | 57-110 px | Armour or clothing, belt, crest on the item | Offer cards, Codex, result screen |
+| Portrait | over 110 px | Everything: plume, texture, shading, wear, expression | Unit page, knighting and claim reveals, the redesign |
+
+- **Example first:** the Guard above is a sketch for approval, not in the game.
+- **Rules for every unit:** the same body shape, eyes and item at every level, so
+  it's recognised instantly; each level only adds. The side colour stays the
+  biggest area at every size, since it says whose unit it is.
+- **How:** `drawCharacter` already knows the size it's drawing at, so it picks the
+  level (`detailFor(size)`) and runs extra layers. Still drawn in code: sharp
+  on any screen and nothing to download.
+- **Every pose and style** has to work at Card and Portrait: attack, hit, fall,
+  dance, sad, Kawaii (pink, with the bow over the helmet) and Bloody.
+- **Mastered units** get a gold trim at Card and up, so a maxed unit looks it.
+- **Speed:** the board never draws above Board level, so battles cost the same.
+  Low graphics caps portraits at Card.
+- **Order:** Guard end to end, then Defense, Attack, Support, Trade (18 units
+  with the Knight), each class shown on one sheet before the next.
+
+## 10. Menu and UI redesign (2.0.0)
 
 By now the menu has to hold: vs CPU, online, pass and play, ghost duels,
 Gauntlet, daily challenge, tutorial, codex, progression, settings. Today's
@@ -235,8 +236,6 @@ Defaults below are what gets built unless the user says otherwise.
 
 | Question | Default |
 |---|---|
-| Catch-up gold: loser gets 2, winner 0? | Yes |
 | Commanders and events on by default? | Yes, each with a switch |
 | Do ghosts share your rows unless you turn it off? | Off until you turn it on, asked once |
 | Gauntlet length | 8 fights, then judge on the phone |
-| Commission: merge with Field promotion, or prismatic? | Prismatic with 3 levels |

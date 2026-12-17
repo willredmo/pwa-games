@@ -19,6 +19,19 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.23.0",
+    date: "Dec 17, 2026",
+    notes: [
+      "Catch-up gold: winning a round no longer pays 2 gold. Instead, if you lose a round and are well behind on health (30 of 200), you get 2 gold next round. Matches run a few rounds longer and end closer.",
+      "Tax collectors: extra ones are worth having now. Your best one still levies the enemy, and every other one left standing earns you 1 gold.",
+      "Hoarder: +1 attack and +2 health for every 4 gold you hold (was 5), up to +5 attack (was +4).",
+      "Upgrades moved to gold: Field promotion, Berserker's rally (now up to +2), Shield wall, Vanguard's edge, Phantom (also +2 health), Blitz, Warlord and Mirror image. Battlefield commission is now prismatic.",
+      "Toned down: Apotheosis gives 4 levels (was 5), Golden age +1 attack and +2 health (was +4), Legion +2 attack (no health), United front +1/+1 for every 4 units, Drill sergeant 1 level and +2 attack.",
+      "Improved: Field medic heals 5% of your starting health after every round, won or lost. War chest and Golden fleece hit and heal harder, and grow with the match's starting health. Living fortress, Vengeance, Lifesteal, War horn, Skewer, Cleave, Aegis and Desperate measures are all stronger.",
+      "Gold coins are gold on every phone, and the Level button shows one coin, not two.",
+    ],
+  },
+  {
     version: "1.22.1",
     date: "Dec 17, 2026",
     notes: [

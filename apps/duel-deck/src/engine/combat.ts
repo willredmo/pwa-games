@@ -728,6 +728,7 @@ export function resolveRound(input: Board, opts?: { tickCap?: number }): RoundRe
     survivors: { ids: survivors.map((u) => u.id), damage: survivorDamage },
     kills,
     ...(bounty > 0 ? { bounty } : {}),
+    ...(roundWinner ? { lead: board.hp[roundWinner] - board.hp[otherSide(roundWinner)] } : {}),
     ...(ascendantHit > 0 ? { ascendantHit } : {}),
     ...(opening.length > 0 ? { opening } : {}),
     matchWinner,

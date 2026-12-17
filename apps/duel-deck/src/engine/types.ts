@@ -316,6 +316,8 @@ export interface RoundResult {
   kills?: Record<Side, number>;
   /** Bounty included in hpLoss, for display. */
   bounty?: number;
+  /** How far the round's loser is behind on health once it's over, before any healing (absent on a draw; below 0 if it still leads). */
+  lead?: number;
   /** Ascendant: pool damage dealt by champions in a mutual wipe (both pools may take some). */
   ascendantHit?: number;
   /** Start-of-round support buffs (Rally, Lifebond, Barrier), applied before the first tick. */

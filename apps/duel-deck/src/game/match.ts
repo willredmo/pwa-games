@@ -1385,6 +1385,9 @@ export function refreshForRound(
   board.earnedSlots = { player: earned(PLAYER), enemy: earned(ENEMY) };
   const withCapacity = (state: AugmentState, side: Side) => {
     const mods = sideModsFor(state);
+    // War chest and Golden fleece are shares of the starting health (they
+    // faded to nothing in a 1000-health match as flat numbers).
+    if (mods.bounty) mods.bounty = Math.round(mods.bounty * startHpOf(board));
     // Ascendant's single slot stays single.
     if (mods.uncapped) return { ...mods, capacity: mods.capacity ?? 1 };
     // In a gold match the row's size is what's been paid for.

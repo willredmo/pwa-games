@@ -111,7 +111,7 @@ export interface AugmentDef {
   hpCostShare?: number;
   /** Combat keywords for one unit, recomputed each round like `effect`. */
   traits?: (unit: Unit, index: number, ctx: AugmentContext) => UnitTraits;
-  /** Side-wide modifiers while held (see `sideModsFor`). */
+  /** Side-wide modifiers while held (see `sideModsFor`). `bounty` is a share of the starting health here; `refreshForRound` turns it into HP. */
   mods?: SideMods;
   /** Absent = silver. Each upgrade choice deals one rarity. */
   rarity?: Rarity;
@@ -134,8 +134,10 @@ export interface AugmentDef {
     /** What the unit-choice step says it does, e.g. "gains 3 levels". */
     verb: string;
   };
-  /** Pool HP restored each round this side wins (see `settleRound`). */
+  /** Share of the starting health the pool gets back each round this side wins (see `settleRound`). */
   healOnWin?: number;
+  /** The same after every round, won or lost. */
+  healEachRound?: number;
   /**
    * Pulled from the game for now: never offered and not listed, but kept so a
    * saved match that already holds it still plays.
@@ -233,7 +235,7 @@ export function createAugmentState(): AugmentState {
 
 const has = (u: Unit, cls: string) => u.classes.includes(cls);
 /** Most attack Berserker's rally can grant: with full rows Berserkers die every round. */
-export const RALLY_CAP = 3;
+export const RALLY_CAP = 2;
 /** Shield every unit in an Iron Line row starts each round with. */
 export const IRON_LINE_SHIELD = 5;
 const countClass = (units: Unit[], cls: string) =>
@@ -342,23 +344,23 @@ export const AUGMENTS: AugmentDef[] = [
     id: "desperate-measures",
     icon: "💢",
     name: "Desperate measures",
-    description: "All units gain +1 attack for every quarter of your starting HP you've lost (50 of 200), up to +3.",
+    description: "All units gain +1 attack for every fifth of your starting HP you've lost (40 of 200), up to +4.",
     category: "global",
     rarity: "gold",
     // Retuned 2026-11-02 (telemetry take rate, one-round power, sim): taken 4% as "+2 below half", which
     // did nothing for most of a match; now it starts paying from the first quarter.
-    effect: (_u, _i, ctx) => ({ atk: Math.min(3, Math.floor(((ctx.startHp - ctx.ownHp) / ctx.startHp) * 4)) }),
+    effect: (_u, _i, ctx) => ({ atk: Math.min(4, Math.floor(((ctx.startHp - ctx.ownHp) * 5) / ctx.startHp)) }),
   },
   {
     id: "united-front",
     icon: "🤝",
     name: "United front",
-    description: "+1 health to all units for every 2 units on your board, and +1 attack for every 4 (rounded down).",
+    description: "+1 attack and +1 health to all your units for every 4 units on your row (+2/+2 with all 8).",
     category: "global",
     rarity: "prismatic",
     // Retuned 2026-11-02 (telemetry take rate, one-round power, sim): taken 10% as health only;
     // +1/+1 per 2 units measured 72% (sim, --aug=random).
-    effect: (_u, _i, ctx) => ({ atk: Math.floor(ctx.units.length / 4), hp: Math.floor(ctx.units.length / 2) }),
+    effect: (_u, _i, ctx) => ({ atk: Math.floor(ctx.units.length / 4), hp: Math.floor(ctx.units.length / 4) }),
   },
   {
     id: "overwhelm",
@@ -410,6 +412,7 @@ export const AUGMENTS: AugmentDef[] = [
     name: "Vanguard's edge",
     description: "The unit leading your row when each round starts gets +2 attack and +2 health.",
     category: "synergy",
+    rarity: "gold",
     repeatable: true,
     effect: (_u, index) => (index === 0 ? { atk: 2, hp: 2 } : {}),
   },
@@ -431,8 +434,9 @@ export const AUGMENTS: AugmentDef[] = [
     icon: "💀",
     name: "Berserker's rally",
     units: ["berserker"],
-    description: "For every 3 of your Berserkers that die, all units gain +1 attack for the match (up to +3).",
+    description: "For every 3 of your Berserkers that die, all units gain +1 attack for the match (up to +2).",
     category: "synergy",
+    rarity: "gold",
     // Retuned 2026-11-02 (telemetry take rate, one-round power, sim): taken 5%, was every 4 up to +2;
     // every 2 up to +3 measured 61%.
     // A point per 4 deaths, capped: Berserkers fall nearly every round and respawn, so
@@ -454,8 +458,9 @@ export const AUGMENTS: AugmentDef[] = [
     id: "cleave",
     icon: "🪓",
     name: "Cleave",
-    description: "Berserkers' Overflow carries in full: no halving, no cap.",
+    description: "Berserkers gain +1 attack and their Overflow carries in full: no halving, no cap.",
     category: "combat",
+    effect: (u) => (has(u, "berserker") ? { atk: 1 } : {}),
     traits: (u) => (has(u, "berserker") ? { cleave: true, cleaveFull: true } : {}),
   },
   {
@@ -471,8 +476,9 @@ export const AUGMENTS: AugmentDef[] = [
     id: "lifesteal",
     icon: "🦇",
     name: "Lifesteal",
-    description: "Skirmishers heal for all the damage they deal.",
+    description: "Skirmishers gain +1 attack and heal for all the damage they deal.",
     category: "combat",
+    effect: (u) => (has(u, "skirmisher") ? { atk: 1 } : {}),
     traits: (u) => (has(u, "skirmisher") ? { lifesteal: 1 } : {}),
   },
   {
@@ -483,6 +489,7 @@ export const AUGMENTS: AugmentDef[] = [
     description:
       "The unit leading your row when the round starts takes 1 less damage per hit, plus 1 less per Guard or Bulwark behind it.",
     category: "combat",
+    rarity: "gold",
     traits: (_u, i, ctx) => {
       if (i !== 0) return {};
       const tanks = ctx.units.filter((x, j) => j > 0 && has(x, "tank")).length;
@@ -572,14 +579,14 @@ export const AUGMENTS: AugmentDef[] = [
   },
   {
     id: "war-chest",
-    icon: "🪙",
+    icon: "🧰",
     name: "War chest",
-    description: "Winning a round deals 10 extra damage and heals you 10 HP.",
+    description: "Winning a round deals extra damage worth 8% of the starting HP (16 of 200) and heals you as much.",
     category: "strategy",
     rarity: "gold",
     // Retuned 2026-11-02 (telemetry take rate, one-round power, sim): taken 15% at 8 / 6.
-    mods: { bounty: 10 },
-    healOnWin: 10,
+    mods: { bounty: 0.08 },
+    healOnWin: 0.08,
   },
 
   // --- Epic: offered from the third upgrade round ---
@@ -587,7 +594,7 @@ export const AUGMENTS: AugmentDef[] = [
     id: "legion",
     icon: "🦅",
     name: "Legion",
-    description: "+2 attack and +1 health to every unit.",
+    description: "+2 attack to every unit.",
     category: "global",
     repeatable: true,
     rarity: "prismatic",
@@ -596,7 +603,7 @@ export const AUGMENTS: AugmentDef[] = [
     // +2/+1 56.7%, +2/+2 64.5%; Golden age ~60-66%. Every unit again (1.8.0, the user's call). From 1.6 to 1.7 it was only
     // the row's most common class, after every unit measured 58% (as a
     // common) and 83% for real players.
-    effect: () => ({ atk: 2, hp: 1 }),
+    effect: () => ({ atk: 2, hp: 0 }),
   },
   {
     id: "champion",
@@ -657,10 +664,10 @@ export const AUGMENTS: AugmentDef[] = [
     id: "field-medic",
     icon: "🩹",
     name: "Field medic",
-    description: "Each round you win, recover 20 HP (up to your starting HP).",
+    description: "After every round, won or lost, recover 5% of your starting HP (10 of 200).",
     category: "strategy",
     // Retuned 2026-11-02 (telemetry take rate, one-round power, sim): taken 21% at 14.
-    healOnWin: 20,
+    healEachRound: 0.05,
   },
   {
     id: "bounty",
@@ -670,7 +677,7 @@ export const AUGMENTS: AugmentDef[] = [
     category: "strategy",
     // Retired 2026-10-20: taken 6% of the time; a weaker War chest.
     retired: true,
-    mods: { bounty: 4 },
+    mods: { bounty: 0.02 },
   },
 
   // --- Second wave: back-row and endgame play ---
@@ -759,7 +766,7 @@ export const AUGMENTS: AugmentDef[] = [
     name: "Blitz",
     description: "Strikers charge every new enemy they meet, not just the first, and Charge deals +7.",
     category: "class",
-    rarity: "prismatic",
+    rarity: "gold",
     units: ["striker"],
     traits: (u) => (has(u, "striker") ? { chargeEach: true, openingBonus: 7 } : {}),
   },
@@ -767,10 +774,11 @@ export const AUGMENTS: AugmentDef[] = [
     id: "phantom",
     icon: "👻",
     name: "Phantom",
-    description: "Skirmishers dodge one more blow each round, and their Riposte deals +2.",
+    description: "Skirmishers gain +2 health and dodge one more blow each round, and their Riposte deals +2.",
     category: "class",
-    rarity: "prismatic",
+    rarity: "gold",
     units: ["skirmisher"],
+    effect: (u) => (has(u, "skirmisher") ? { hp: 2 } : {}),
     traits: (u) => (has(u, "skirmisher") ? { dodges: 1, riposte: 2 } : {}),
   },
   {
@@ -920,7 +928,7 @@ export const AUGMENTS: AugmentDef[] = [
     icon: "⛰️",
     name: "Living fortress",
     units: ["bulwark"],
-    description: "Bulwarks' Fortify works even if the Bulwark falls, so every Bulwark hardens every round.",
+    description: "Bulwarks' Fortify works even if the Bulwark falls, so every Bulwark hardens every round, and it gives 2 more health.",
     category: "class",
     rarity: "prismatic",
   },
@@ -940,18 +948,18 @@ export const AUGMENTS: AugmentDef[] = [
     id: "skewer",
     icon: "🍢",
     name: "Skewer",
-    description: "Lancers' Impale reaches one unit deeper.",
+    description: "Lancers' Impale reaches one unit deeper and deals 2 more.",
     category: "combat",
     rarity: "gold",
-    traits: (u) => (has(u, "lancer") ? { pierceDeeper: 1 } : {}),
+    traits: (u) => (has(u, "lancer") ? { pierceDeeper: 1, pierce: 2 } : {}),
   },
   {
     id: "war-horn",
     icon: "🎺",
     name: "War horn",
-    description: "Heralds' Rally gives +3 more attack.",
+    description: "Heralds' Rally gives +4 more attack.",
     category: "class",
-    traits: (u) => (has(u, "herald") ? { rally: 3 } : {}),
+    traits: (u) => (has(u, "herald") ? { rally: 4 } : {}),
   },
   {
     id: "banner-of-hope",
@@ -994,10 +1002,10 @@ export const AUGMENTS: AugmentDef[] = [
     id: "aegis",
     icon: "🔮",
     name: "Aegis",
-    description: "Wardens shield themselves with their Barrier too, so a Warden that steps up to the front is protected, and Barrier shields 2 more.",
+    description: "Wardens shield themselves with their Barrier too, so a Warden that steps up to the front is protected, and Barrier shields 4 more.",
     category: "combat",
     rarity: "gold",
-    traits: (u) => (has(u, "warden") ? { barrierSelf: true, barrier: 2 } : {}),
+    traits: (u) => (has(u, "warden") ? { barrierSelf: true, barrier: 4 } : {}),
   },
   {
     id: "devotion",
@@ -1061,10 +1069,11 @@ export const AUGMENTS: AugmentDef[] = [
     id: "vengeance",
     icon: "⚖️",
     name: "Vengeance",
-    description: "Sentinels send back 10% more of each blow (30% at level 1: a 10-damage hit sends 3 back).",
+    description: "Sentinels have +2 health and send back 15% more of each blow (35% at level 1).",
     category: "class",
     // Halved with Retaliate (2026-11-02); it was +20%.
-    traits: (u) => (has(u, "sentinel") ? { reflect: 10 } : {}),
+    effect: (u) => (has(u, "sentinel") ? { hp: 2 } : {}),
+    traits: (u) => (has(u, "sentinel") ? { reflect: 15 } : {}),
   },
 
   // --- 1.7.0: more rares and epics (there were 38 commons to 5 epics) ---
@@ -1138,7 +1147,7 @@ export const AUGMENTS: AugmentDef[] = [
     name: "Warlord",
     description: "Every unit gains +1 attack for every 4 upgrades you hold, this one included (up to +2).",
     category: "global",
-    rarity: "prismatic",
+    rarity: "gold",
     // Per 2 up to +3 measured 68%; per 3 up to +2, 60-61%.
     effect: (_u, _i, ctx) => ({ atk: Math.min(2, Math.floor(ctx.upgrades / 4)) }),
   },
@@ -1146,12 +1155,12 @@ export const AUGMENTS: AugmentDef[] = [
     id: "golden-age",
     icon: "🌅",
     name: "Golden age",
-    description: "+1 attack and +4 health to all your units.",
+    description: "+1 attack and +2 health to all your units.",
     category: "global",
     repeatable: true,
     rarity: "prismatic",
     // +2/+4 measured 65% among prismatics.
-    effect: () => ({ atk: 1, hp: 4 }),
+    effect: () => ({ atk: 1, hp: 2 }),
   },
 
   // --- 1.8.0: gold and prismatic brought up to silver's numbers ---
@@ -1230,15 +1239,15 @@ export const AUGMENTS: AugmentDef[] = [
     id: "drill-sergeant",
     icon: "🪃",
     name: "Drill sergeant",
-    description: "Choose one of your units: it gains 2 levels (even past the cap) and +2 attack, permanently.",
+    description: "Choose one of your units: it gains a level (even past the cap) and +2 attack, permanently.",
     category: "strategy",
     repeatable: true,
     rarity: "gold",
     target: {
-      verb: "gains 2 levels and +2 attack",
+      verb: "gains a level and +2 attack",
       can: () => true,
       apply: (u, c) => {
-        levelUp(u, 2, c);
+        levelUp(u, 1, c);
         grant(c.state, u, c.id, { atk: 2 });
       },
       aiScore: (u) => u.merges + (isSupport(u) ? 0 : 3),
@@ -1337,12 +1346,12 @@ export const AUGMENTS: AugmentDef[] = [
     id: "golden-fleece",
     icon: "🐑",
     name: "Golden fleece",
-    description: "Each round you win deals 15 extra damage and heals you 35 HP (up to your starting HP).",
+    description: "Each round you win deals extra damage worth 15% of the starting HP (30 of 200) and heals you 20% (40).",
     category: "strategy",
     rarity: "prismatic",
     // 6 and 15 measured 40.5%; 10 and 25 36.6% (2026-11-02, taken 0 of 3).
-    mods: { bounty: 15 },
-    healOnWin: 35,
+    mods: { bounty: 0.15 },
+    healOnWin: 0.2,
   },
 
   // --- Choose a unit: taking one asks which of your units it lands on ---
@@ -1380,6 +1389,7 @@ export const AUGMENTS: AugmentDef[] = [
     name: "Field promotion",
     description: "Choose one of your units: it gains 2 levels, even past the level cap.",
     category: "strategy",
+    rarity: "gold",
     repeatable: true,
     target: {
       verb: "gains 2 levels",
@@ -1396,7 +1406,7 @@ export const AUGMENTS: AugmentDef[] = [
     description: "Choose one of your units: it gains 3 levels, even past the level cap.",
     category: "strategy",
     repeatable: true,
-    rarity: "gold",
+    rarity: "prismatic",
     target: {
       verb: "gains 3 levels",
       can: () => true,
@@ -1423,16 +1433,16 @@ export const AUGMENTS: AugmentDef[] = [
     id: "apotheosis",
     icon: "✨",
     name: "Apotheosis",
-    description: "Choose one of your units: it gains 5 levels, even past the level cap.",
+    description: "Choose one of your units: it gains 4 levels, even past the level cap.",
     category: "strategy",
     repeatable: true,
     rarity: "prismatic",
     target: {
-      verb: "gains 5 levels",
+      verb: "gains 4 levels",
       can: () => true,
       // Straight to the cap measured 72% among prismatics (before it could go past).
-      apply: (u, c) => void levelUp(u, 5, c),
-      // Every unit takes all 5 levels now: the strongest fighter.
+      apply: (u, c) => void levelUp(u, 4, c),
+      // Every unit takes all the levels: the strongest fighter. (5 levels measured 98% alone, `pnpm lab`, 2026-12-17.)
       aiScore: (u) => u.merges + (isSupport(u) ? 0 : 3),
     },
   },
@@ -1442,7 +1452,7 @@ export const AUGMENTS: AugmentDef[] = [
     name: "Mirror image",
     description: "Choose one of your units: a copy of it, at the same level, joins your row. Needs an empty slot.",
     category: "strategy",
-    rarity: "prismatic",
+    rarity: "gold",
     target: {
       verb: "is copied into an empty slot",
       can: (_u, b, s) => !!firstEmptySpot(b, s),

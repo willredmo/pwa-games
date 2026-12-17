@@ -1106,7 +1106,8 @@ button.econ-bar__gold:hover { border-color: #e2b24a; }
   cursor: pointer;
 }
 .econ-btn b { color: #ffd36b; margin-left: 0.1rem; }
-.econ-btn b::after { content: "🪙"; font-size: 0.85em; }
+/* The drawn gold coin (ui/Coin.tsx), sized to the text beside it. */
+.coin { display: inline-block; width: 0.95em; height: 0.95em; margin: 0 0.08em; vertical-align: -0.12em; flex: none; }
 .econ-btn:disabled { opacity: 0.45; cursor: default; }
 .econ-btn--sell { border-color: #e2b24a; background: rgba(240, 180, 41, 0.14); }
 /* The shop scrolls sideways rather than wrapping: the layout keeps its height. */

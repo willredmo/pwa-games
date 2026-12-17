@@ -226,6 +226,9 @@ const sideCol = (s?: Side) => (s === "enemy" ? COL.enemy : s === "player" ? COL.
 const sideLight = (s?: Side) =>
   s === "enemy" ? COL.enemyLight : s === "player" ? COL.playerLight : COL.goldLight;
 
+/** Stands for the drawn gold coin in a label's text. */
+const COIN = "🪙";
+
 export class FxLayer {
   private parts: Particle[] = [];
   private effects: Effect[] = [];
@@ -511,7 +514,7 @@ export class FxLayer {
         break;
       case "stat-gain": {
         // Big enough to read at a glance: gold for attack, green for health.
-        const atk = (fx.text ?? "").includes("⚔") || (fx.text ?? "").includes("🪙");
+        const atk = (fx.text ?? "").includes("⚔") || (fx.text ?? "").includes(COIN);
         const e = this.fx(ET.Label, now, ABILITY_LABEL_MS, x, y - s * 0.1, s * 1.25,
           atk ? COL.goldLight : "#b8f5cc", INK, 0, false, 0);
         e.text = fx.text ?? "";
@@ -1164,9 +1167,36 @@ export class FxLayer {
     const y = e.y - easeOutCubic(t) * e.size * 0.45;
     ctx.lineWidth = Math.max(2, fs * 0.22);
     ctx.strokeStyle = e.color2;
-    ctx.strokeText(e.text, e.x, y);
     ctx.fillStyle = e.color;
-    ctx.fillText(e.text, e.x, y);
+    const at = e.text.indexOf(COIN);
+    if (at < 0) {
+      ctx.strokeText(e.text, e.x, y);
+      ctx.fillText(e.text, e.x, y);
+    } else {
+      // The coin is drawn: as an emoji it's silver on iPhones.
+      const before = e.text.slice(0, at);
+      const after = e.text.slice(at + COIN.length);
+      const r = fs * 0.42;
+      const wb = ctx.measureText(before).width;
+      const left = e.x - (wb + r * 2.3 + ctx.measureText(after).width) / 2;
+      ctx.textAlign = "left";
+      for (const [text, x] of [[before, left], [after, left + wb + r * 2.3]] as const) {
+        ctx.strokeText(text, x, y);
+        ctx.fillText(text, x, y);
+      }
+      const cx = left + wb + r * 1.15;
+      const disc = (radius: number, fill: string, edge: string, w: number) => {
+        ctx.beginPath();
+        ctx.arc(cx, y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = edge;
+        ctx.lineWidth = w;
+        ctx.stroke();
+      };
+      disc(r, "#f2b92c", "#a86f0c", r * 0.2);
+      disc(r * 0.62, "#ffd45e", "#c98a14", r * 0.13);
+    }
     ctx.restore();
   }
 

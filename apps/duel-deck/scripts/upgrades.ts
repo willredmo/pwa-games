@@ -139,19 +139,28 @@ const base = (key: string) => UNITS[key];
   check("economy", "income costs 5, 8, 12, 17, 23, no limit", income.join() === "5,8,12,17,23", income);
   check("economy", "a gold level costs 3 + the level (Lv1 4, Lv10 13)", levelCost(0) === 4 && levelCost(9) === 13);
   check("economy", "a card's merge is cheaper than a gold level", ECON.unit < levelCost(0));
-  // Winning a round pays extra with the next round's gold (2026-12-03); a loss doesn't.
-  const w = setup(["berserker", "berserker", "berserker"], ["guard"]);
-  const lost = setup(["guard"], [{ key: "berserker", atk: 40, hp: 99 }]);
-  const rw = resolveRound(w.board);
-  const rl = resolveRound(lost.board);
-  settleRound(rw, PLAYER, w.pAug, w.board);
-  settleRound(rl, PLAYER, lost.pAug, lost.board);
-  const g0 = econOf(w.pAug).gold;
-  const l0 = econOf(lost.pAug).gold;
-  earnRound(w.pAug);
-  earnRound(lost.pAug);
-  check("economy", `a round won pays +${ECON.winGold} more next round`, rw.roundWinner === PLAYER && rl.roundWinner !== PLAYER && econOf(w.pAug).gold - g0 === econOf(lost.pAug).gold - l0 + ECON.winGold, [econOf(w.pAug).gold - g0, econOf(lost.pAug).gold - l0]);
-  check("economy", "and only once", (earnRound(w.pAug), econOf(w.pAug).winBonus) === 0);
+  // Catch-up gold (2026-12-17): a lost round pays, but only from well behind.
+  const pay = (mine: U[], theirs: U[], myHp: number) => {
+    const m = setup(mine, theirs, [], { hp: myHp });
+    econOf(m.pAug);
+    econOf(m.eAug);
+    const res = resolveRound(m.board);
+    settleRound(res, ENEMY, m.eAug, m.board);
+    settleRound(res, PLAYER, m.pAug, m.board);
+    return { won: res.roundWinner === PLAYER, lead: res.lead, me: econOf(m.pAug), foe: econOf(m.eAug), aug: m.pAug };
+  };
+  const strong: U[] = [{ key: "berserker", atk: 8, hp: 99 }];
+  const behind = pay(["guard"], strong, 150);
+  check("economy", `a round lost while 30+ behind pays +${ECON.lossGold}, the winner nothing`, !behind.won && behind.me.lossBonus === ECON.lossGold && !behind.foe.lossBonus, [behind.lead, behind.me.lossBonus]);
+  const even = pay(["guard"], strong, 200);
+  check("economy", "a round lost from level health pays nothing", !even.won && (even.lead ?? 99) < 30 && even.me.lossBonus === 0, [even.lead, even.me.lossBonus]);
+  const upset = pay(strong, ["guard"], 100);
+  check("economy", "a round won pays nothing, however far behind", upset.won && upset.me.lossBonus === 0 && !upset.foe.lossBonus, [upset.lead, upset.me.lossBonus]);
+  const goldBefore = behind.me.gold;
+  const firstPay = (earnRound(behind.aug), econOf(behind.aug).gold - goldBefore);
+  const goldMid = econOf(behind.aug).gold;
+  const held = interestOf(goldMid);
+  check("economy", "and only once", firstPay === ECON.income + ECON.lossGold && (earnRound(behind.aug), econOf(behind.aug).gold - goldMid) === ECON.income + held, firstPay);
   const big = { gold: 500, slots: 4, incomes: 0, tier: 1 };
   check("economy", "no limit on gold held", (earnRound({ ...createAugmentState(), econ: big }), big.gold) > 500, big.gold);
   // Gold levels go past the cap; merges don't.
@@ -245,15 +254,15 @@ for (const cap of [8, 10, 12, 15]) {
 }
 {
   const at = (hp: number) => delta(["guard"], ["guard"], ["desperate-measures"], 0, { hp }).atk;
-  const got = [200, 151, 150, 100, 51, 50, 1].map(at);
-  check("desperate-measures", "+1 attack per quarter of the starting HP lost, up to +3", got.join() === "0,0,1,2,2,3,3", got);
-  const big = delta(["guard"], ["guard"], ["desperate-measures"], 0, { hp: 149, rules: { startHp: 300 } });
-  check("desperate-measures", "quarters of a custom starting HP (149 of 300: +2)", big.atk === 2, big.atk);
+  const got = [200, 161, 160, 120, 80, 40, 1].map(at);
+  check("desperate-measures", "+1 attack per fifth of the starting HP lost, up to +4", got.join() === "0,0,1,2,3,4,4", got);
+  const big = delta(["guard"], ["guard"], ["desperate-measures"], 0, { hp: 180, rules: { startHp: 300 } });
+  check("desperate-measures", "fifths of a custom starting HP (180 of 300: +2)", big.atk === 2, big.atk);
 }
 {
   const d4 = delta(["guard", "guard", "guard", "guard"], ["guard"], ["united-front"], 3);
   const d5 = delta(["guard", "guard", "guard", "guard", "guard"], ["guard"], ["united-front"], 0);
-  check("united-front", "+1 health per 2 units, +1 attack per 4 (4: +1/+2, 5: +1/+2)", d4.hp === 2 && d5.hp === 2 && d4.atk === 1 && d5.atk === 1, [d4.atk, d4.hp, d5.atk, d5.hp]);
+  check("united-front", "+1/+1 per 4 units (4 and 5: +1/+1)", d4.hp === 1 && d5.hp === 1 && d4.atk === 1 && d5.atk === 1, [d4.atk, d4.hp, d5.atk, d5.hp]);
 }
 {
   const d = delta(["guard"], ["guard"], ["overwhelm"], 0, { aug: { kills: 6 } });
@@ -292,7 +301,7 @@ for (const cap of [8, 10, 12, 15]) {
 {
   const d3 = delta(["guard"], ["guard"], ["berserkers-rally"], 0, { aug: { rally: 3 } });
   const d99 = delta(["guard"], ["guard"], ["berserkers-rally"], 0, { aug: { rally: 99 } });
-  check("berserkers-rally", "+1 attack per 3 Berserker deaths, up to +3", d3.atk === 1 && d99.atk === 3, [d3.atk, d99.atk]);
+  check("berserkers-rally", "+1 attack per 3 Berserker deaths, up to +2", d3.atk === 1 && d99.atk === 2, [d3.atk, d99.atk]);
   const s = setup(["berserker", "berserker"], [{ key: "bulwark", atk: 99, hp: 99 }], ["berserkers-rally"]);
   const r = resolveRound(s.board);
   settleRound(r, PLAYER, s.pAug, s.board);
@@ -331,7 +340,7 @@ for (const cap of [8, 10, 12, 15]) {
   };
   const plain = run([]);
   const full = run(["cleave"]);
-  check("cleave", "Overflow carries in full (26), not halved and capped", full?.damage === 26 && (plain?.damage ?? 0) < 26, [plain?.damage, full?.damage]);
+  check("cleave", "Overflow carries in full (27, the +1 attack included), not halved and capped", full?.damage === 27 && (plain?.damage ?? 0) < 26, [plain?.damage, full?.damage]);
 }
 {
   const s = setup(["guard", "bulwark"], [{ key: "striker", hp: 99 }], ["thorns"]);
@@ -469,7 +478,7 @@ for (const cap of [8, 10, 12, 15]) {
 {
   const row = ["striker", "guard", "medic", "sentinel", "berserker"];
   const d = row.map((_, i) => delta(row, ["guard"], ["legion"], i));
-  check("legion", "+2/+1 to every unit, whatever its class", d.every((x) => x.atk === 2 && x.hp === 1), d.map((x) => [x.atk, x.hp]));
+  check("legion", "+2 attack to every unit, whatever its class", d.every((x) => x.atk === 2 && x.hp === 0), d.map((x) => [x.atk, x.hp]));
 }
 {
   const f = delta(["guard", "striker"], ["guard"], ["champion"], 0);
@@ -543,16 +552,21 @@ for (const cap of [8, 10, 12, 15]) {
   const s = setup([{ key: "berserker", atk: 99, hp: 999 }], ["guard"], ["field-medic"], { hp: 150 });
   const r = resolveRound(s.board);
   const healed = settleRound(r, PLAYER, s.pAug, s.board);
-  check("field-medic", "recover 20 HP for a round won", healed === 20 && r.board.hp.player === 170, [healed, r.board.hp.player]);
+  check("field-medic", "recover 10 HP of 200 after a round", healed === 10 && r.board.hp.player === 160, [healed, r.board.hp.player]);
   const t = setup([{ key: "berserker", atk: 99, hp: 999 }], ["guard"], ["field-medic"], { hp: 195 });
   const r2 = resolveRound(t.board);
   check("field-medic", "not past the starting HP", settleRound(r2, PLAYER, t.pAug, t.board) === 5 && r2.board.hp.player === 200);
+  const l = setup(["guard"], [{ key: "berserker", atk: 10, hp: 999 }], ["field-medic"], { hp: 150 });
+  const r3 = resolveRound(l.board);
+  check("field-medic", "a round lost too", r3.roundWinner === ENEMY && settleRound(r3, PLAYER, l.pAug, l.board) === 10);
 }
 {
   const s = setup([{ key: "berserker", atk: 10 }], [{ key: "guard", atk: 0, hp: 5 }], ["war-chest"], { hp: 150 });
   const r = resolveRound(s.board);
-  check("war-chest", "a round won deals 10 extra", r.bounty === 10 && r.hpLoss === 20, [r.bounty, r.hpLoss]);
-  check("war-chest", "and heals 10", settleRound(r, PLAYER, s.pAug, s.board) === 10);
+  check("war-chest", "a round won deals 8% of the starting HP (16) extra", r.bounty === 16 && r.hpLoss === 26, [r.bounty, r.hpLoss]);
+  check("war-chest", "and heals 16", settleRound(r, PLAYER, s.pAug, s.board) === 16);
+  const long = setup([{ key: "berserker", atk: 10 }], [{ key: "guard", atk: 0, hp: 5 }], ["war-chest"], { hp: 500, rules: { startHp: 1000 } });
+  check("war-chest", "scales with the starting health (80 of 1000)", resolveRound(long.board).bounty === 80, resolveRound(long.board).bounty);
 }
 {
   const full = delta(["guard", "guard", "guard", "guard", "guard"], ["guard"], ["full-ranks"], 0);
@@ -579,7 +593,7 @@ for (const cap of [8, 10, 12, 15]) {
 {
   const s = setup(["guard", "herald"], ["guard"], ["war-horn"]);
   const r = buffs(resolveRound(s.board)).find((b) => b.label === "Rally");
-  check("war-horn", "Rally +3 more attack (3 + 3)", r?.atk === 6, r);
+  check("war-horn", "Rally +4 more attack (3 + 4)", r?.atk === 7, r);
 }
 {
   const s = setup(["guard", "herald"], ["guard"], ["banner-of-hope"]);
@@ -587,10 +601,10 @@ for (const cap of [8, 10, 12, 15]) {
   check("banner-of-hope", "Rally also gives that much health", r?.atk === 3 && r.hp === 3, r);
   const w = setup(["guard", "herald"], ["guard"], ["war-horn", "banner-of-hope"]);
   const rw = buffs(resolveRound(w.board)).find((b) => b.label === "Rally");
-  check("banner-of-hope", "with War horn: the whole Rally (6) as health", rw?.atk === 6 && rw.hp === 6, rw);
+  check("banner-of-hope", "with War horn: the whole Rally (7) as health", rw?.atk === 7 && rw.hp === 7, rw);
   const wr = setup(["guard", "herald"], ["guard"], ["banner-of-hope", "war-horn"]);
   const rr = buffs(resolveRound(wr.board)).find((b) => b.label === "Rally");
-  check("banner-of-hope", "whichever was taken first", rr?.hp === 6, rr);
+  check("banner-of-hope", "whichever was taken first", rr?.hp === 7, rr);
   const capped = setup(["guard", { key: "herald", merges: 7 }], ["guard"], ["banner-of-hope"], { rules: { levelCap: 8 } });
   const rc = buffs(resolveRound(capped.board)).find((b) => b.label === "Rally");
   check("banner-of-hope", "stacks with Mastery at the match's cap (8): 6 attack, 12 health", rc?.atk === 6 && rc.hp === 12, rc);
@@ -614,7 +628,7 @@ for (const cap of [8, 10, 12, 15]) {
 {
   const s = setup(["warden", "guard"], ["guard"], ["aegis"]);
   const b = buffs(resolveRound(s.board)).find((e) => e.label === "Aegis");
-  check("aegis", "a Warden at the front shields itself, 2 more (4 + 2)", b?.unit === s.p[0].id && b.shield === 6, b);
+  check("aegis", "a Warden at the front shields itself, 4 more (4 + 4)", b?.unit === s.p[0].id && b.shield === 8, b);
 }
 {
   // Not an upgrade: a supporter leading its row uses its ability on itself.
@@ -660,11 +674,11 @@ for (const cap of [8, 10, 12, 15]) {
 }
 {
   const s = setup(["sentinel"], [{ key: "striker", atk: 10, hp: 999 }], ["vengeance"]);
-  check("vengeance", "Sentinels reflect 30% at level 1", s.p[0].traits?.reflect === 30);
+  check("vengeance", "Sentinels reflect 35% at level 1", s.p[0].traits?.reflect === 35);
   const back = attacks(resolveRound(s.board)).find((a) => a.tag === "thorns" && a.attacker === s.p[0].id);
   // The Striker's first blow is 10 plus its Charge.
   const raw = 10 + (s.e[0].traits?.openingBonus ?? 0);
-  check("vengeance", "a hit sends 30% back", back?.damage === Math.floor(raw * 0.3), [raw, back?.damage]);
+  check("vengeance", "a hit sends 35% back", back?.damage === Math.floor(raw * 0.35), [raw, back?.damage]);
 }
 {
   // Side hits land without spending the dodge, so a Skirmisher waiting behind
@@ -733,7 +747,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
 
 {
   const d = delta(["guard", "striker"], ["guard"], ["golden-age"], 1);
-  check("golden-age", "+1 attack, +4 health to every unit", d.atk === 1 && d.hp === 4, [d.atk, d.hp]);
+  check("golden-age", "+1 attack, +2 health to every unit", d.atk === 1 && d.hp === 2, [d.atk, d.hp]);
 }
 {
   const r = landOn(["guard", "striker"], "whetstone", 1);
@@ -769,9 +783,9 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
 }
 {
   const r = landOn(["guard", { key: "striker", merges: 2 }], "apotheosis", 1);
-  check("apotheosis", "5 levels on the chosen unit", r.ok && gain(r, 1).levels === 5, gain(r, 1));
+  check("apotheosis", "4 levels on the chosen unit", r.ok && gain(r, 1).levels === 4, gain(r, 1));
   const near = landOn(["guard", { key: "striker", merges: 6 }], "apotheosis", 1);
-  check("apotheosis", "all 5 levels past the cap, Mastery and all", near.after[1].merges === 11 && !!near.s.board.slots.player[0][1]?.traits?.chargeEach, near.after[1].merges);
+  check("apotheosis", "all 4 levels past the cap, Mastery and all", near.after[1].merges === 10 && !!near.s.board.slots.player[0][1]?.traits?.chargeEach, near.after[1].merges);
 }
 {
   const r = landOn(["guard", { key: "lancer", merges: 4 }], "mirror-image", 1);
@@ -784,9 +798,9 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   const r = landOn(["guard", "striker"], "drill-sergeant", 1);
   const g = gain(r, 1);
   const plain = landOn(["guard", "striker"], "field-promotion", 1);
-  check("drill-sergeant", "2 levels and +2 attack", r.ok && g.levels === 2 && g.atk === gain(plain, 1).atk + 2, [g, gain(plain, 1)]);
+  check("drill-sergeant", "a level and +2 attack", r.ok && g.levels === 1 && g.atk === gain(plain, 1).atk / 2 + 2, [g, gain(plain, 1)]);
   const maxed = landOn([{ key: "striker", merges: 9 }], "drill-sergeant", 0);
-  check("drill-sergeant", "a maxed unit takes the levels and the attack", maxed.ok && gain(maxed, 0).levels === 2 && gain(maxed, 0).atk === gain(landOn([{ key: "striker", merges: 9 }], "field-promotion", 0), 0).atk + 2, gain(maxed, 0));
+  check("drill-sergeant", "a maxed unit takes the level and the attack", maxed.ok && gain(maxed, 0).levels === 1 && gain(maxed, 0).atk > 2, gain(maxed, 0));
 }
 {
   const r = landOn(["guard", "striker"], "juggernaut", 1);
@@ -878,8 +892,8 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
 {
   const s = setup([{ key: "berserker", atk: 10 }], [{ key: "guard", atk: 0, hp: 5 }], ["golden-fleece"], { hp: 150 });
   const r = resolveRound(s.board);
-  check("golden-fleece", "a round won deals 15 extra", r.bounty === 15 && r.hpLoss === 25, [r.bounty, r.hpLoss]);
-  check("golden-fleece", "and heals 35", settleRound(r, PLAYER, s.pAug, s.board) === 35);
+  check("golden-fleece", "a round won deals 15% of the starting HP (30) extra", r.bounty === 30 && r.hpLoss === 40, [r.bounty, r.hpLoss]);
+  check("golden-fleece", "and heals 20% (40)", settleRound(r, PLAYER, s.pAug, s.board) === 40);
 }
 
 {
@@ -1093,9 +1107,9 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("synergy", "5 Defense units beside 2 others is Iron Line", synergyOf([{ key: "guard" }, { key: "bulwark" }, { key: "guard" }, { key: "striker" }, { key: "sentinel" }, { key: "medic" }, { key: "guard" }], 8) === "defense");
   check("synergy", "4 of a class isn't", synergyOf([{ key: "guard" }, { key: "bulwark" }, { key: "guard" }, { key: "striker" }, { key: "sentinel" }], 8) === null);
   // Hoarder: stats from gold held.
-  const rich = setup(["hoarder"], ["guard"], [], { aug: { econ: { gold: 15, slots: 5, incomes: 0, tier: 1 } } });
+  const rich = setup(["hoarder"], ["guard"], [], { aug: { econ: { gold: 12, slots: 5, incomes: 0, tier: 1 } } });
   const poor = setup(["hoarder"], ["guard"]);
-  check("hoarder", "+1 attack and +2 health per 5 gold held", rich.p[0].atk - poor.p[0].atk === 3 && rich.p[0].maxHp - poor.p[0].maxHp === 6, [rich.p[0].atk, poor.p[0].atk]);
+  check("hoarder", "+1 attack and +2 health per 4 gold held (12)", rich.p[0].atk - poor.p[0].atk === 3 && rich.p[0].maxHp - poor.p[0].maxHp === 6, [rich.p[0].atk, poor.p[0].atk]);
   // Golden golem: a gold level gives it twice a level's stats.
   const g = setup(["golem", "guard"], ["guard"]);
   const golemBefore = g.p[0].baseAtk;
@@ -1134,14 +1148,14 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("trade-route", "a standing Merchant earns 4, not 2", tr.p.trade === 4, tr.p.trade);
   const hoard = (ups: string[]) => setup(["hoarder"], ["guard"], ups, { aug: { econ: { gold: 30, slots: 5, incomes: 0, tier: 1 } } }).p[0];
   const plain = hoard([]), dragon = hoard(["dragons-hoard"]);
-  check("dragons-hoard", "30 gold: +4 attack plain (capped), +8 with the hoard (per 3, cap 8)", plain.atk - poor.p[0].atk === 4 && dragon.atk - poor.p[0].atk === 8 && dragon.maxHp - poor.p[0].maxHp === 16, [plain.atk, dragon.atk, poor.p[0].atk]);
+  check("dragons-hoard", "30 gold: +5 attack plain (capped), +9 with the hoard (per 3, cap 9)", plain.atk - poor.p[0].atk === 5 && dragon.atk - poor.p[0].atk === 9 && dragon.maxHp - poor.p[0].maxHp === 18, [plain.atk, dragon.atk, poor.p[0].atk]);
   const doa = tradeWith([{ key: "bounty", atk: 30, hp: 99 }], ["guard", "guard", "guard", "guard", "guard"], ["dead-or-alive"]);
   check("dead-or-alive", "five kills pay 2 each, no cap", doa.p.trade === 10, doa.p.trade);
   const il = tradeWith([{ key: "guard", hp: 99, atk: 20 }, "taxman"], ["guard"], ["iron-ledger"]);
   check("iron-ledger", "you earn the levy twice (+2), they still lose it once (−1)", il.p.trade === 2 && il.e.taxed === 1, [il.p.trade, il.e.taxed]);
   // Balance review fixes (2026-12-05).
   const two = trade([{ key: "guard", hp: 99, atk: 20 }, "taxman", "taxman"], ["guard"]);
-  check("taxman", "two Tax collectors don't stack: −1, not −2", two.e.taxed === 1 && two.p.trade === 1, [two.p.trade, two.e.taxed]);
+  check("taxman", "a second Tax collector earns you +1 more; the enemy still loses 1", two.e.taxed === 1 && two.p.trade === 2, [two.p.trade, two.e.taxed]);
   const big = trade([{ key: "guard", hp: 99, atk: 20 }, { key: "taxman", merges: 20 }], ["guard"]);
   check("taxman", "a levy never takes more than LEVY_CAP", big.e.taxed === LEVY_CAP, big.e.taxed);
   const rich2 = trade([{ key: "guard", hp: 99, atk: 30 }, { key: "merchant", merges: 9 }, { key: "merchant", merges: 9 }, { key: "merchant", merges: 9 }, { key: "merchant", merges: 9 }], ["guard"]);

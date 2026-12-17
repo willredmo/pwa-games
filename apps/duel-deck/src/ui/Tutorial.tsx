@@ -1,3 +1,4 @@
+import { Coin } from "./Coin";
 import { useEffect, useRef, useState } from "react";
 import { MAX_LEVEL } from "../engine/units";
 
@@ -58,7 +59,7 @@ const STEPS: Step[] = [
     title: "Pick a unit",
     text: (
       <>
-        Each round you earn <strong>gold 🪙</strong> and are dealt 5 cards at <strong>2🪙</strong> each: this round buys 2. Tap a
+        Each round you earn <strong>gold <Coin /></strong> and are dealt 5 cards at <strong>2<Coin /></strong> each: this round buys 2. Tap a
         card, then tap the first empty slot of your row (or drag it there).
       </>
     ),

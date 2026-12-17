@@ -214,8 +214,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["hoarder", "trade"],
     archetype: "trade",
     role: "Trade: grows with the gold you save",
-    ability: { name: "Hoard", trigger: "Always", text: "+1 attack and +2 health for every 5 gold you're holding, up to +4 attack.", scaling: "The limit rises by 1 attack every 2 levels" },
-    mastery: "Every 4 gold instead of 5.",
+    ability: { name: "Hoard", trigger: "Always", text: "+1 attack and +2 health for every 4 gold you're holding, up to +5 attack.", scaling: "The limit rises by 1 attack every 2 levels" },
+    mastery: "Every 3 gold instead of 4.",
   },
   bounty: {
     name: "Bounty hunter",
@@ -236,7 +236,7 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["taxman", "trade"],
     archetype: "trade",
     role: "Trade: takes gold from the enemy",
-    ability: { name: "Levy", trigger: "Round end", text: "If it's still standing when the round ends, the enemy earns 1 less gold next round and you earn 1 more. Levies don't add up: only your best Tax collector counts, at most 3.", scaling: "+1 every 4 levels" },
+    ability: { name: "Levy", trigger: "Round end", text: "If it's still standing when the round ends, the enemy earns 1 less gold next round and you earn 1 more. Only your best Tax collector levies, at most 3; every other one standing earns you 1 gold.", scaling: "+1 every 4 levels" },
     mastery: "Levies 1 more.",
   },
   golem: {

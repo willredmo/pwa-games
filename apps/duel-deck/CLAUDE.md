@@ -1325,6 +1325,47 @@ ones are noisy). Judge the low ones in real play. **Also seen:** under gold
 everywhere Apotheosis (81%), Golden age (76%) and Legion (74%) read far above
 the rest (they were ~71/60/56): worth a balance pass.
 
+### Catch-up gold and the upgrade rebalance (2026-12-17, roadmap step 2; `PROTOCOL` 31)
+**`pnpm lab`** (scripts/lab.ts) is how to judge an upgrade now: one side gets it
+at round 3, the other gets nothing, and the win rate is the upgrade's own
+(50% = worth nothing). `pnpm sim`'s holder rates can't say, since whoever leads
+buys more upgrades. `pnpm lab a,b --n=2000`, `--rarity=`, `--hp=`, `--at=9`;
+`--health=200,1000` prints match length and lopsidedness instead. `BANDS`
+holds each rarity's target. `pnpm sim --hp` now sets the real starting health.
+
+**Catch-up gold** (feedback `10j0ldki`): `ECON.winGold` is gone. The round's loser
+gets `lossGold` 2 only when `lossGap` 15% of the starting health behind
+(`catchUpGap`), read from `RoundResult.lead`, which combat sets before any
+pool healing: each device settles its own side first, so reading the pools
+would differ. Rules compared (share of wins keeping 95%+ health at 200 / 1000;
+average of a few silver, gold, prismatic upgrades in the lab):
+
+| Rule | 200 | 1000 | silver / gold / prismatic |
+|---|---|---|---|
+| winner +2 (before) | 54% | 82% | 65 / 79 / 91 |
+| nobody | 51 | 73 | 58 / 69 / 84 |
+| loser +2, always | 39 | 67 | 52 / 57 / 68 |
+| loser +2 after two losses in a row | 38 | 65 | 54 / 58 / 71 |
+| **loser +2 when 15% behind** | 46 | 67 | 56 / 64 / 78 |
+
+Paying every loss is closer still, but cancels small leads so well that silver
+upgrades are worth nothing, and losing on purpose pays. Median match 19 → 23
+rounds at 200 health, 35 → 46 at 1000.
+
+**Upgrades**: numbers and moves are in the patch notes; `node_modules/.cache/lab-*.txt`
+had the tables. Shares, not flat numbers: `mods.bounty`, `healOnWin` and the new
+`healEachRound` (Field medic) are shares of the starting health
+(`refreshForRound` and `settleRound` turn them into HP). Still above the band:
+Overwhelm 93%, Mixed formation 90, Apotheosis 91 (players rarely take the first
+two). Still below: the support prismatics (War hymn, Lightwall, Lighthouse,
+Miracle 60-61), which the CPU can't arrange for; judge those in real play.
+**Tax collector** (`nrtm3myz`): `EXTRA_TAX` 1 for each standing one past the best.
+**Hoarder** (`g6u7jatm`): per 4 gold (3 mastered), cap 5 + 1 per 2 levels.
+
+**The coin** (`obnelw8r`): never render 🪙, iPhones draw it in silver. Use `<Coin />`
+(ui/Coin.tsx), or write 🪙 in a string and pass it through `coins()`; fx labels
+do the same on the canvas. Tooltips say "gold". War chest's icon is 🧰.
+
 ### Hard's opening, and long online rows (2026-12-17; `PROTOCOL` 30)
 Found in the December review ([`ROADMAP.md`](ROADMAP.md) is the plan that came out of it):
 - **Hard bought nothing in rounds 1-4** (every logged Hard match from 1.15.0 to

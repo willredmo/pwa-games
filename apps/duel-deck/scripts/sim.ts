@@ -90,8 +90,7 @@ const woundWin = { heal: [0, 0], none: [0, 0] };
 const fieldWin: Record<string, [number, number]> = {};
 
 for (let i = 0; i < N; i++) {
-  let board = newBoard(eco ? { economy: true } : {});
-  if (startHp) board.hp = { player: startHp, enemy: startHp };
+  let board = newBoard({ economy: eco, ...(startHp ? { startHp } : {}) });
   aug = { player: createAugmentState(), enemy: createAugmentState() };
   const seed = newUpgradeSeed();
   let winner: Side | null = null, r = 0;
@@ -115,7 +114,7 @@ for (let i = 0; i < N; i++) {
       }
       const ch = pickAug(offerAugments(aug[s], augmentOfferCount(aug[s]), rarity, { board: c, side: s }));
       if (ch) {
-        const k = takeAugment(aug[s], ch.id, sideUnits(c, s));
+        const k = takeAugment(aug[s], ch.id, sideUnits(c, s), startHp ?? undefined);
         if (k) c.hp[s] = Math.max(1, c.hp[s] - k);
         const t = aiTarget(ch.id, c, s);
         if (t) applyTarget(aug[s], ch.id, c, s, t.id);

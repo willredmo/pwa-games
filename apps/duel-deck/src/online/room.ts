@@ -45,7 +45,8 @@ efreshForRound compute (unit
  */
 // 29 (2026-12-05): Trade gold caps, non-stacking levy, additive Merchants, Trade prismatics.
 // 30 (2026-12-17): a row with a newly bought 6th-8th slot arrives whole.
-export const PROTOCOL = 30;
+// 31 (2026-12-17): the balance release: catch-up gold, retuned upgrades, Tax collector and Hoarder.
+export const PROTOCOL = 31;
 
 export type Player = "p1" | "p2";
 export const otherPlayer = (p: Player): Player => (p === "p1" ? "p2" : "p1");

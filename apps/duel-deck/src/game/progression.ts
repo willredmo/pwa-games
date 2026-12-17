@@ -22,11 +22,11 @@ export const MAX_LEVEL = 59;
 export const STARTER: readonly string[] = [
   // silver
   "reinforced-plating", "sharpened-edge", "adrenaline", "iron-will", "precision-strikes", "last-stand",
-  "vanguards-edge", "executioner", "squires-drill", "knights-oath", "scout", "fusion", "veteran",
+  "executioner", "squires-drill", "knights-oath", "scout", "fusion", "veteran",
   "field-medic", "whetstone", "iron-skin",
   // gold
   "battle-fury", "momentum", "desperate-measures", "thorns", "bastion", "bloodthirst", "war-chest",
-  "full-ranks", "choir", "phalanx", "rear-guard", "heros-mark",
+  "full-ranks", "choir", "phalanx", "rear-guard", "heros-mark", "vanguards-edge",
   // prismatic
   "united-front", "overwhelm", "legion", "champion", "unbreakable", "sabotage", "golden-age", "juggernaut",
   // A prismatic for every unit (2026-12-03): open from the start.

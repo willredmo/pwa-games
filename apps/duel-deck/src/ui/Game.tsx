@@ -1,3 +1,4 @@
+import { Coin } from "./Coin";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   capacityOf,
@@ -2430,7 +2431,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       {challenge && phase === "pick" && purse && (
         <div className="ch-upgrades">
           {/* The day's upgrades: bought ones lit, the rest tap to buy. */}
-          <button className="ch-upgrades__row" onClick={openChallengeUpgrades} title={`Buy an upgrade: ${CH_UPGRADE}🪙 each`}>
+          <button className="ch-upgrades__row" onClick={openChallengeUpgrades} title={`Buy an upgrade: ${CH_UPGRADE} gold each`}>
             {challenge.ch.upgrades.map((id) => {
               const a = getAugment(id);
               const owned = playerAug.current.active.includes(id);
@@ -2448,23 +2449,23 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       {challenge && purse && phase === "pick" && (
         <div className="econ-bar">
           <span className="econ-bar__gold" title="Today's gold: levels, upgrades and slots">
-            🪙 {purse.gold}
+            <Coin /> {purse.gold}
           </span>
           <span className="econ-bar__shop">
             {sellable ? (
               <button className="econ-btn" disabled={purse.gold < levelCost(sellable.merges, rules.levelCap)} onClick={() => levelPlaced(sellable.grab)} title="One more level for this unit">
-                ⬆ Level {levelOf(sellable.merges)}→{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges, rules.levelCap)}</b>
+                ⬆ Level {levelOf(sellable.merges)}→{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges, rules.levelCap)}<Coin /></b>
               </button>
             ) : (
               <>
                 {chSlotCost(purse.slots) !== null && (
                   <button className="econ-btn" disabled={purse.gold < chSlotCost(purse.slots)!} onClick={() => buy(chSlotCost(purse.slots)!, (e) => void e.slots++)} title="One more slot in your row">
-                    Slot {purse.slots + 1} <b>{chSlotCost(purse.slots)}</b>
+                    Slot {purse.slots + 1} <b>{chSlotCost(purse.slots)}<Coin /></b>
                   </button>
                 )}
                 {chUnowned().length > 0 && (
                   <button className="econ-btn" disabled={purse.gold < CH_UPGRADE} onClick={openChallengeUpgrades} title="Buy one of today's upgrades">
-                    ⬆ Upgrade <b>{CH_UPGRADE}</b>
+                    ⬆ Upgrade <b>{CH_UPGRADE}<Coin /></b>
                   </button>
                 )}
                 <span className="econ-bar__tip">Tap a unit to level it up</span>
@@ -2484,7 +2485,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             </button>
           </span>
           <button className="econ-bar__gold" onClick={() => setGoldOpen("round")} title="Match info: the last round, gold, your row">
-            🪙 {purse.gold}
+            <Coin /> {purse.gold}
             <small>+{earnings(purse)}</small>
             {growthRows(gains).length > 0 && <span className="econ-bar__info econ-bar__info--new" aria-hidden="true">●</span>}
           </button>
@@ -2496,7 +2497,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           {sellable ? (
             <>
               <button className="econ-btn econ-bar__unit" disabled={purse.gold < levelCost(sellable.merges, rules.levelCap)} onClick={() => levelPlaced(sellable.grab)} title={`Level ${levelOf(sellable.merges)} → ${levelOf(sellable.merges) + 1}, past the level cap too. Merging a card is cheaper below the cap.`}>
-                ⬆Lv{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges, rules.levelCap)}🪙</b>
+                ⬆Lv{levelOf(sellable.merges) + 1} <b>{levelCost(sellable.merges, rules.levelCap)}<Coin /></b>
               </button>
               {sellable.canSell && (
                 <button className="econ-btn econ-btn--sell econ-bar__unit" onClick={() => sellUnit(sellable.grab)} title="Sell this unit">
@@ -2505,8 +2506,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
               )}
             </>
           ) : (
-            <span className="econ-bar__tip" title={`Cards cost ${cardPrice(purse)}🪙 each; you can buy ${picksLeft}`}>
-              {cardPrice(purse)}🪙/card
+            <span className="econ-bar__tip" title={`Cards cost ${cardPrice(purse)} gold each; you can buy ${picksLeft}`}>
+              {cardPrice(purse)}<Coin />/card
             </span>
           )}
           <button
@@ -2515,7 +2516,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             disabled={unitRerolls <= 0 && purse.gold < rerollCost(purse, round)}
             title="Swap the cards you haven't taken (or frozen) for new ones"
           >
-            🎲{unitRerolls <= 0 ? ` ${rerollCost(purse, round)}🪙` : ` ${unitRerolls}`}
+            🎲{unitRerolls <= 0 ? <> {rerollCost(purse, round)}<Coin /></> : ` ${unitRerolls}`}
           </button>
         </div>
       )}
@@ -2523,30 +2524,30 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         <div className="shop-grid" role="tabpanel" style={handH ? { height: handH } : undefined}>
             {slotCost(purse) !== null && (
               <button className="econ-btn" disabled={purse.gold < slotCost(purse)!} onClick={() => buy(slotCost(purse)!, (e) => void e.slots++)} title={`Slot ${purse.slots + 1} of ${ECON.maxSlots}: each costs more than the last`}>
-                Slot {purse.slots + 1} <b>{slotCost(purse)}</b>
+                Slot {purse.slots + 1} <b>{slotCost(purse)}<Coin /></b>
               </button>
             )}
             <button className="econ-btn" disabled={purse.gold < incomeCost(purse)} onClick={() => buy(incomeCost(purse), (e) => void e.incomes++)} title="+1 gold every round; each costs more than the last">
-              +1 income <b>{incomeCost(purse)}</b>
+              +1 income <b>{incomeCost(purse)}<Coin /></b>
             </button>
             {purse.tier === 1 && (
               <button className="econ-btn" disabled={purse.gold < ECON.tier2} onClick={() => buy(ECON.tier2, (e) => void (e.tier = 2))}>
-                Lv2 cards <b>{ECON.tier2}</b>
+                Lv2 cards <b>{ECON.tier2}<Coin /></b>
               </button>
             )}
             {rules.upgrades && purse.upgradeAt !== round && (
               <button className="econ-btn" disabled={!canBuyUpgrade(purse, round, rarityFor(round))} onClick={buyUpgrade} title="An extra upgrade choice, once a round, priced by this round's rarity">
-                ⬆ Upgrade <b>{upgradeCost(rarityFor(round))}</b>
+                ⬆ Upgrade <b>{upgradeCost(rarityFor(round))}<Coin /></b>
               </button>
             )}
             {(purse.bans?.length ?? 0) < ECON.maxBans && (
               <button className="econ-btn" disabled={!canBan(purse)} onClick={() => setBanOpen(true)} title="Stop being offered a unit type, so the ones you want come up more">
-                🚫 Ban <b>{banCost(purse)}</b>
+                🚫 Ban <b>{banCost(purse)}<Coin /></b>
               </button>
             )}
             {board.hp.player < startHpOf(board) && (purse.heals ?? 0) < ECON.healsPerRound && (
               <button className="econ-btn" disabled={!canHeal(purse)} onClick={healPool} title={`Restore ${healAmount(startHpOf(board))} health, up to ${ECON.healsPerRound} a round`}>
-                ♥ Heal +{Math.min(healAmount(startHpOf(board)), startHpOf(board) - board.hp.player)} <b>{ECON.heal}</b>
+                ♥ Heal +{Math.min(healAmount(startHpOf(board)), startHpOf(board) - board.hp.player)} <b>{ECON.heal}<Coin /></b>
               </button>
             )}
           <p className="shop-grid__tip">Tap a unit on your row to level it up{rowMaxed(board, PLAYER) ? " past the cap" : ""} or sell it.</p>
@@ -2584,7 +2585,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                 : "Picks done: reroll to find cards worth freezing for next round"
             }
           >
-            🎲<span className="hud__long"> Reroll</span> {purse && unitRerolls <= 0 ? `${rerollCost(purse, round)}🪙` : `(${unitRerolls})`}
+            🎲<span className="hud__long"> Reroll</span> {purse && unitRerolls <= 0 ? <>{rerollCost(purse, round)}<Coin /></> : `(${unitRerolls})`}
           </button>
         )}
       </div>}

@@ -1,7 +1,7 @@
 import type { Board, RoundResult, Side, Unit } from "../engine/types";
 import { countBerserkerDeaths, getAugment, hasAugment, type AugmentState } from "./augments";
 import { startHpOf } from "./match";
-import { ECON, GUILD_GOLD, LEVY_CAP, TRADE_GOLD_CAP, bountyGold, levyOf, merchantGold } from "./economy";
+import { ECON, EXTRA_TAX, GUILD_GOLD, LEVY_CAP, TRADE_GOLD_CAP, bountyGold, catchUpGap, levyOf, merchantGold } from "./economy";
 import { capacityOf, levelCapOf, sideUnits } from "../engine/board";
 import { isMastered, synergyOf } from "../engine/units";
 
@@ -25,6 +25,11 @@ export interface Growth {
   icon: string;
 }
 
+/**
+ * Extra health Living fortress adds to each Fortify. Without it the upgrade won
+ * 56% against no upgrade at all; +1 attack instead, 98% (`pnpm lab`, 2026-12-17).
+ */
+const FORTRESS_HP = 2;
 /** Permanent health a Veteran unit gains for each round it sat out. */
 const VETERAN_HP = 3;
 /**
@@ -46,8 +51,13 @@ export function settleRound(
   grew?: Growth[],
 ): number {
   if (result.roundWinner === side && hasAugment(state, "momentum")) state.momentum += 1;
-  // Gold: winning the round pays extra with the next round's income (a draw pays nothing).
-  if (state.econ) state.econ.winBonus = result.roundWinner === side ? ECON.winGold : 0;
+  // Catch-up gold: the round's loser, once it's well behind on health. Read from
+  // `lead`, not the pools: the winner may already have healed on one device
+  // and not yet on the other.
+  if (state.econ) {
+    const lost = !!result.roundWinner && result.roundWinner !== side;
+    state.econ.lossBonus = lost && (result.lead ?? 0) >= catchUpGap(startHpOf(result.board)) ? ECON.lossGold : 0;
+  }
   const events = result.ticks.flatMap((t) => t.events);
   if (hasAugment(state, "berserkers-rally")) {
     state.rally += countBerserkerDeaths(events, side);
@@ -74,8 +84,7 @@ export function settleRound(
 
   // Fortify (Bulwark): units that came through the round alive grow
   // permanently — on the committed roster, which the next round is built from.
-  // Living fortress: Fortify fires for fallen Bulwarks too. (An extra +1 attack
-  // on top measured 59-71% holder win rate in the sim.)
+  // Living fortress: Fortify fires for fallen Bulwarks too, and gives more.
   const fortress = hasAugment(state, "living-fortress");
   const alive = new Set(result.board.slots[side].flat().filter((u) => u).map((u) => u!.id));
   for (const lane of committed.slots[side]) {
@@ -84,18 +93,23 @@ export function settleRound(
       if (!u || !grow) continue;
       const isFortress = fortress && u.key === "bulwark";
       if (!alive.has(u.id) && !isFortress) continue;
+      const hp = (grow.hp ?? 0) + (isFortress ? FORTRESS_HP : 0);
       u.baseAtk += grow.atk ?? 0;
-      u.baseMaxHp += grow.hp ?? 0;
-      grew?.push({ unit: u.id, atk: grow.atk ?? 0, hp: grow.hp ?? 0, source: "Fortify", icon: "🧱" });
+      u.baseMaxHp += hp;
+      grew?.push({ unit: u.id, atk: grow.atk ?? 0, hp, source: "Fortify", icon: "🧱" });
     }
   }
 
-  // Heal-on-win (Field medic, War chest): winning a round patches the side's
-  // own pool back up. Applied to the round result's HP, which is what the next
+  // Pool healing (War chest and Golden fleece on a win, Field medic every round). Applied to the round result's HP, which is what the next
   // round carries forward.
   let healed = 0;
-  const heal = state.active.reduce((sum, id) => sum + (getAugment(id)?.healOnWin ?? 0), 0);
-  if (result.roundWinner === side && heal > 0 && !result.matchWinner) {
+  const won = result.roundWinner === side;
+  const share = state.active.reduce((sum, id) => {
+    const def = getAugment(id);
+    return sum + (def?.healEachRound ?? 0) + (won ? (def?.healOnWin ?? 0) : 0);
+  }, 0);
+  const heal = Math.round(share * startHpOf(result.board));
+  if (heal > 0 && !result.matchWinner) {
     const hp = result.board.hp[side];
     healed = Math.max(0, Math.min(heal, startHpOf(result.board) - hp));
     result.board.hp[side] = hp + healed;
@@ -184,6 +198,7 @@ export function settleTrade(result: RoundResult, committed: Board, player: Augme
     const row = sideUnits(committed, side);
     const boost = (id: string) => hasAugment(state[side], id);
     let best: { u: Unit; g: number } | null = null;
+    const collectors: Unit[] = [];
     for (const u of row) {
       const mastered = isMastered(u.merges, cap);
       const line = (kind: TradeLine["kind"], gold: number, kills?: number) => {
@@ -203,9 +218,16 @@ export function settleTrade(result: RoundResult, committed: Board, player: Augme
         // Levies don't stack: only the side's best Tax collector, up to LEVY_CAP.
         const g = Math.min(LEVY_CAP, levyOf(u.merges, mastered));
         if (!best || g > best.g) best = { u, g };
+        collectors.push(u);
       }
     }
     if (best) {
+      // The rest collect a little for you; the enemy pays no more.
+      for (const u of collectors) {
+        if (u === best.u) continue;
+        gain[side] += EXTRA_TAX;
+        lines.push({ side, unit: u.id, key: u.key, merges: u.merges, kind: "levy", gold: EXTRA_TAX });
+      }
       levy[side] = best.g;
       const earn = best.g * (boost("iron-ledger") ? 2 : 1);
       lines.push({ side, unit: best.u.id, key: best.u.key, merges: best.u.merges, kind: "levy", gold: earn });

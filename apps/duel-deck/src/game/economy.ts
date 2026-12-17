@@ -9,8 +9,15 @@ import type { AugmentState } from "./augments";
 
 export const ECON = {
   income: 4,
-  /** Won the last round: this much more with the next round's income (the user's call, 2026-12-03). */
-  winGold: 2,
+  /**
+   * Catch-up gold: lost the last round and at least `lossGap` of the starting
+   * health behind, this much more with the next round's income. Until
+   * 2026-12-17 the round's *winner* got it (feedback 10j0ldki: no way back once
+   * someone leads). Paid for every loss, it cancelled small leads so well
+   * that most silver upgrades were worth nothing (`pnpm lab`).
+   */
+  lossGold: 2,
+  lossGap: 0.15,
   /** A card; each card tier above the first adds `tierExtra`. */
   unit: 2,
   tierExtra: 1,
@@ -81,8 +88,8 @@ export interface Econ {
   /** Heals bought this round, and the HP they actually restored (sent online: the other device adds it to its view of this pool). */
   heals?: number;
   healed?: number;
-  /** Gold for winning the last round, paid with the next round's income (`settleRound` sets it, `earnRound` pays and clears it). */
-  winBonus?: number;
+  /** Catch-up gold for the last round, paid with the next round's income (`settleRound` sets it, `earnRound` pays and clears it). */
+  lossBonus?: number;
   /** Trade units' gold from the last round (Merchants, bounties, the Levy, the Trade Guild), paid with the next income (`settleTrade`). */
   trade?: number;
   /** Gold the enemy's Tax collectors levied: taken off the next income. */
@@ -104,9 +111,12 @@ export function econOf(state: AugmentState): Econ {
 
 export const interestOf = (gold: number, guild = false) => Math.min(ECON.interestCap + (guild ? 1 : 0), Math.floor(gold / ECON.interestPer));
 
-/** What a side will earn next round, as things stand (a round won since adds `winGold`; Trade gold and levies too). Never below 0. */
+/** Health behind the enemy from which a lost round pays `lossGold` (30 of 200). */
+export const catchUpGap = (startHp: number) => Math.round(startHp * ECON.lossGap);
+
+/** What a side will earn next round, as things stand (a round lost while well behind adds `lossGold`; Trade gold and levies too). Never below 0. */
 export const earnings = (e: Econ) =>
-  Math.max(0, ECON.income + e.incomes + interestOf(e.gold, e.guild) + (e.winBonus ?? 0) + (e.trade ?? 0) - (e.taxed ?? 0));
+  Math.max(0, ECON.income + e.incomes + interestOf(e.gold, e.guild) + (e.lossBonus ?? 0) + (e.trade ?? 0) - (e.taxed ?? 0));
 
 // --- Trade units (2026-12-03) ---------------------------------------------
 /** The Trade Guild (5 Trade units on the row): this much gold a round, and interest up to one more. */
@@ -126,13 +136,14 @@ export const LEVY_CAP = 3;
 export const merchantGold = (merges: number, standing: boolean, mastered: boolean, boost = false) =>
   1 + Math.floor((lv(merges) - 1) / 4) + (standing ? 1 : 0) + (mastered ? 2 : 0) + (boost ? 2 : 0);
 /**
- * A Hoarder's bonus from gold held: +1 attack (and +2 health) per 5 gold (4
- * mastered), up to 4 + a level every 2. Dragon's hoard: per 3 gold (2
- * mastered), and up to 4 more.
+ * A Hoarder's bonus from gold held: +1 attack (and +2 health) per 4 gold (3
+ * mastered), up to 5 + a level every 2. Dragon's hoard: per 3 gold (2
+ * mastered), and up to 4 more. (Per 5, up to 4, until 2026-12-17: feedback
+ * g6u7jatm, 35-40% in the sim.)
  */
 export const hoardOf = (merges: number, gold: number, mastered: boolean, boost = false) => {
-  const per = (mastered ? 4 : 5) - (boost ? 2 : 0);
-  const atk = Math.min(4 + Math.floor(merges / 2) + (boost ? 4 : 0), Math.floor(gold / per));
+  const per = (mastered ? 3 : 4) - (boost ? 1 : 0);
+  const atk = Math.min(5 + Math.floor(merges / 2) + (boost ? 4 : 0), Math.floor(gold / per));
   return { atk, hp: atk * 2 };
 };
 /** A Bounty hunter's gold for its kills: 1 a kill (2 mastered), up to 3 kills a round + 1 every 3 levels. Dead or alive: no cap, and 1 more a kill. */
@@ -141,8 +152,11 @@ export const bountyGold = (merges: number, kills: number, mastered: boolean, boo
 /**
  * A standing Tax collector's levy: 1, +1 every 4 levels, +1 at Mastery. Only a
  * side's best one levies, at most `LEVY_CAP` (settleTrade); Iron ledger
- * doubles what the levier earns from it, not what the enemy loses.
+ * doubles what the levier earns from it, not what the enemy loses. Every
+ * other one standing earns you `EXTRA_TAX` and costs the enemy nothing
+ * (feedback nrtm3myz).
  */
+export const EXTRA_TAX = 1;
 export const levyOf = (merges: number, mastered: boolean) => 1 + Math.floor((lv(merges) - 1) / 4) + (mastered ? 1 : 0);
 /** How many times a level's stats a gold level gives a Golden golem (2, 3 mastered; 2 more with Midas core). */
 export const golemGoldMultiplier = (mastered: boolean, boost = false) => (mastered ? 3 : 2) + (boost ? 2 : 0);
@@ -154,7 +168,7 @@ export interface Earned {
   base: number;
   income: number;
   interest: number;
-  win: number;
+  lost: number;
   /** Trade units' gold, and what the enemy's levy took. */
   trade: number;
   taxed: number;
@@ -164,11 +178,11 @@ export interface Earned {
 /** A new round's gold, interest on what was kept included. Returns the breakdown. */
 export function earnRound(state: AugmentState): Earned {
   const e = econOf(state);
-  const paid: Earned = { held: e.gold, base: ECON.income, income: e.incomes, interest: interestOf(e.gold, e.guild), win: e.winBonus ?? 0, trade: e.trade ?? 0, taxed: e.taxed ?? 0, total: earnings(e) };
+  const paid: Earned = { held: e.gold, base: ECON.income, income: e.incomes, interest: interestOf(e.gold, e.guild), lost: e.lossBonus ?? 0, trade: e.trade ?? 0, taxed: e.taxed ?? 0, total: earnings(e) };
   // No limit on gold held (the user's call, 2026-12-03; it was 30, then 40).
   // Interest stops at `interestCap`, so saving still tops out.
   e.gold += paid.total;
-  e.winBonus = 0;
+  e.lossBonus = 0;
   e.trade = 0;
   e.taxed = 0;
   e.guild = false;
