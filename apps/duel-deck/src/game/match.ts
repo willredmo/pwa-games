@@ -152,6 +152,8 @@ export interface MatchRules {
   unlocks?: Unlocks;
   /** Each player picks a commander before round 1 (absent = yes). */
   commanders?: boolean;
+  /** Round events, every fourth round (absent = yes). */
+  events?: boolean;
 }
 
 export type Unlocks = "mine" | "even" | "all";
@@ -161,7 +163,7 @@ export const UNLOCK_OPTIONS: { id: Unlocks; icon: string; label: string; hint: s
   { id: "all", icon: "🔓", label: "All", hint: "Every upgrade open to both sides" },
 ];
 
-export const DEFAULT_RULES: MatchRules = { startHp: START_HP, easy: false, synergies: true, upgrades: true, levelCap: MAX_LEVEL, commanders: true };
+export const DEFAULT_RULES: MatchRules = { startHp: START_HP, easy: false, synergies: true, upgrades: true, levelCap: MAX_LEVEL, commanders: true, events: true };
 
 /**
  * Level caps a match can be played at. Not below 8: a Squire is knighted at
@@ -185,6 +187,7 @@ export function newBoard(rules: Partial<MatchRules> = {}): Board {
       ...(!r.synergies ? { synergies: false } : {}),
       ...(!r.upgrades ? { upgrades: false } : {}),
       ...(r.commanders === false ? { commanders: false } : {}),
+      ...(r.events === false ? { events: false } : {}),
     };
   }
   // A gold match opens on the slots it starts with, before any refresh.
@@ -203,6 +206,7 @@ export function rulesOf(board: Board): MatchRules {
     economy: board.rules?.economy === true,
     unlocks: board.rules?.unlocks ?? "mine",
     commanders: board.rules?.commanders !== false,
+    events: board.rules?.events !== false,
   };
 }
 
@@ -214,6 +218,7 @@ export function rulesSummary(r: MatchRules): string[] {
     ...(!r.synergies ? ["No class bonuses"] : []),
     ...(!r.upgrades ? ["No upgrades"] : []),
     ...(r.commanders === false ? ["No commanders"] : []),
+    ...(r.events === false ? ["No events"] : []),
     ...(r.levelCap && r.levelCap !== MAX_LEVEL ? [`Level cap ${r.levelCap}`] : []),
     ...(r.unlocks === "even" ? ["⚖️ Even unlocks"] : r.unlocks === "all" ? ["🔓 All unlocked"] : []),
   ];
@@ -1029,6 +1034,13 @@ export function aiEconomyCommit(
     picked = aiCommit(board, side, state, { ...opts, difficulty: difficulty === "hard" ? "normal" : difficulty, picks });
   }
   for (let i = 0; i < picked.length; i++) payCard(e);
+  // Star recruit: its levels land with a card, on whichever unit the card was.
+  if (e.recruit && picked.length > 0) {
+    const row = sideUnits(board, side);
+    const u = row.find((x) => x.key === picked[picked.length - 1]) ?? row[0];
+    if (u) levelUp(u, e.recruit, { state, board, side, id: "recruit" });
+    e.recruit = 0;
+  }
   if (sinks) aiSpendRest(board, side, state, round, opts, keep, upgradeRarity);
   return picked;
 }

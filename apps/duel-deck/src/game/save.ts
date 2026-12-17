@@ -5,6 +5,7 @@ import type { AugmentState } from "./augments";
 import type { Difficulty } from "./match";
 import type { MatchStats } from "./stats";
 import type { Hotseat } from "./hotseat";
+import type { EventDeal } from "./events";
 
 // The saved match, and the settings that outlive it.
 //
@@ -42,6 +43,8 @@ export interface SavedMatch {
   frozen?: number[];
   /** Seeds the upgrade rarities (`rollRarity`); absent in older saves, which get a new one. */
   seed?: string;
+  /** This round's event, while either side still has a pick to make (and after, until the next one). */
+  event?: EventDeal;
   /** Pass and play: who holds the phone, and the other player's things. */
   hotseat?: Hotseat;
 }
@@ -103,6 +106,7 @@ export interface Settings {
   synergies: boolean;
   upgrades: boolean;
   commanders: boolean;
+  events: boolean;
   /** Gold economy for a CPU match (MatchRules.economy). */
   economy: boolean;
   /** Level cap (LEVEL_CAP_OPTIONS in match.ts). */
@@ -135,6 +139,7 @@ const DEFAULTS: Settings = {
   synergies: true,
   upgrades: true,
   commanders: true,
+  events: true,
   economy: false,
   levelCap: 10,
   unlocks: "mine",
@@ -184,6 +189,7 @@ export function loadSettings(): Settings {
     synergies: saved.synergies ?? DEFAULTS.synergies,
     upgrades: saved.upgrades ?? DEFAULTS.upgrades,
     commanders: saved.commanders ?? DEFAULTS.commanders,
+    events: saved.events ?? DEFAULTS.events,
     economy: saved.economy ?? DEFAULTS.economy,
     levelCap: LEVEL_CAPS.includes(saved.levelCap as number) ? (saved.levelCap as number) : DEFAULTS.levelCap,
     unlocks: saved.unlocks === "even" || saved.unlocks === "all" ? saved.unlocks : DEFAULTS.unlocks,

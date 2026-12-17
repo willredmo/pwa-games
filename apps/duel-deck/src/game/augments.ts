@@ -68,6 +68,9 @@ export function rollRarity(seed: string, tier: number): Rarity {
 /** A fresh seed for a CPU match's upgrade rarities. */
 export const newUpgradeSeed = () => Math.random().toString(36).slice(2, 10);
 
+/** The Feast round event (game/events.ts): every unit, for one round. */
+export const FEAST = { atk: 4, hp: 8 };
+
 export type AugmentCategory = "class" | "global" | "synergy" | "combat" | "strategy";
 
 /** Everything an augment effect may inspect when it's evaluated. */
@@ -170,6 +173,10 @@ export interface AugmentState {
   lost?: boolean;
   /** The commander picked before round 1 (game/commanders.ts); absent without one. */
   commander?: string;
+  /** The last round event taken, and its round (game/events.ts). */
+  event?: { r: number; id: string };
+  /** Feast: extra stats for every unit this round; cleared by `settleRound`. */
+  feast?: boolean;
   /** One-time grants baked onto specific units (e.g. Last Stand). */
   grants: Record<string, Grant>; // unitId -> delta
   /**
@@ -1810,6 +1817,16 @@ export function applyAugments(
     delete unit.shieldLeft; // a fresh round, a fresh shield
   });
 
+  // Feast (a round event): everyone, this round.
+  if (state.feast) {
+    for (const u of units) {
+      u.atk += FEAST.atk;
+      u.maxHp += FEAST.hp;
+      u.hp = u.maxHp;
+      u.auras!.push("evt-feast");
+      u.auraDetails!.push({ id: "evt-feast", label: "🍖 Feast", atk: FEAST.atk, hp: FEAST.hp });
+    }
+  }
   // Commanders that change units, badged and itemised like an upgrade.
   if (state.commander === "captain" && units[0]) {
     const front = units[0];

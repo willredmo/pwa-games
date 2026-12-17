@@ -16,8 +16,9 @@ import { resolveRound } from "../src/engine/combat";
 import { earnRound } from "../src/game/economy";
 import { synergyOf } from "../src/engine/units";
 import type { Side } from "../src/engine/types";
-import { newBoard, aiCommit, aiEconomyCommit, humanCommit, HARD_TUNING, drillFor, PICK_COUNT, type Difficulty, aiPickAugment, aiTakeAugment, isAugmentRound, refreshForRound, upgradeTier, augmentOfferCount } from "../src/game/match";
+import { startHpOf, newBoard, aiCommit, aiEconomyCommit, humanCommit, HARD_TUNING, drillFor, PICK_COUNT, type Difficulty, aiPickAugment, aiTakeAugment, isAugmentRound, refreshForRound, upgradeTier, augmentOfferCount } from "../src/game/match";
 import { COMMANDERS, takeCommander } from "../src/game/commanders";
+import { aiEvent, dealEvent, isEventRound, takeEvent } from "../src/game/events";
 import { createAugmentState, offerAugments, takeAugment, OFFERED_AUGMENTS as AUGMENTS, aiTarget, applyTarget, newUpgradeSeed, rollRarity } from "../src/game/augments";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
 
@@ -91,11 +92,14 @@ const woundWin = { heal: [0, 0], none: [0, 0] };
 const fieldWin: Record<string, [number, number]> = {};
 /** Commanders, dealt at random to both sides. `pnpm lab --commanders` measures them properly. */
 const cmdWin: Record<string, [number, number]> = {};
+/** Round events: how often each is taken, and how often by the side that won. */
+const evWin: Record<string, [number, number]> = {};
 
 for (let i = 0; i < N; i++) {
   let board = newBoard({ economy: eco, ...(startHp ? { startHp } : {}) });
   aug = { player: createAugmentState(), enemy: createAugmentState() };
   const seed = newUpgradeSeed();
+  const took: Record<Side, string[]> = { player: [], enemy: [] };
   for (const s of SIDES) takeCommander(aug[s], COMMANDERS[Math.floor(Math.random() * COMMANDERS.length)].id);
   let winner: Side | null = null, r = 0;
   const lastSyn: Record<Side, string | null> = { player: null, enemy: null };
@@ -130,6 +134,18 @@ for (let i = 0; i < N; i++) {
     const level = (s: Side) => { const d = diff[s]; return d === "human" ? undefined : d; };
     if (eco) {
       for (const s of SIDES) earnRound(aug[s]);
+      if (isEventRound(r)) {
+        const start = startHpOf(c);
+        const deal = dealEvent(seed, r, c, aug.player, aug.enemy, start);
+        let left = deal.ids;
+        for (const s of [deal.first, other(deal.first)]) {
+          const id = aiEvent(left, c, s, aug[s], r, start, augMode !== "ai");
+          left = left.filter((x) => x !== id);
+          takeEvent(id, deal, c, s, aug[s], start);
+          took[s].push(id);
+        }
+        refreshForRound(c, aug.player, aug.enemy);
+      }
       for (const s of SIDES) {
         const d = level(s) ?? "normal";
         aiEconomyCommit(c, s, aug[s], r, { difficulty: d, oppAug: aug[other(s)], scout, sinks: noSinks !== s && noSinks !== "both" }, rarity);
@@ -190,6 +206,11 @@ for (let i = 0; i < N; i++) {
   }
   rounds.push(r); totRounds += r;
   if (winner) sideWins[winner]++;
+  if (winner) for (const s of SIDES) for (const id of took[s]) {
+    const t = (evWin[id] ??= [0, 0]);
+    t[1]++;
+    if (winner === s) t[0]++;
+  }
   if (winner) for (const s of SIDES) {
     const t = (cmdWin[aug[s].commander!] ??= [0, 0]);
     t[1]++;
@@ -234,6 +255,7 @@ if (args.includes("--brief")) {
   console.log(`sim ${N}: ${diff.player} ${f(100 * sideWins.player / N)}% vs ${diff.enemy} ${f(100 * sideWins.enemy / N)}% · rounds median ${pct(0.5)} p90 ${pct(0.9)} max ${rounds[rounds.length - 1]} · cap hits ${capHits}`);
   console.log(`units outside ${BRIEF_BAND.join("-")}%: ${out(unitWin)}`);
   console.log(`upgrades outside ${BRIEF_BAND.join("-")}%: ${out(augWin)}`);
+  console.log(`events: ${Object.entries(evWin).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1]).map(([k, [w, n]]) => `${k} ${f(100 * w / n, 0)}%`).join(", ")}`);
   console.log(`commanders: ${Object.entries(cmdWin).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1]).map(([k, [w, n]]) => `${k} ${f(100 * w / n, 0)}%`).join(", ")}`);
   console.log(`class bonuses: ${Object.entries(synWin).filter(([, [, n]]) => n).map(([a, [w, n]]) => `${a} ${f(100 * w / n, 0)}% (n=${n})`).join(", ") || "none"}`);
   process.exit(0);

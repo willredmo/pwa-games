@@ -41,6 +41,7 @@ const rulesFrom = (s: Settings): MatchRules => ({
   synergies: s.synergies,
   upgrades: s.upgrades,
   commanders: s.commanders,
+  events: s.events,
   levelCap: s.levelCap,
   unlocks: s.unlocks,
   // Every match is a gold match (newBoard forces it); the old switch is ignored.

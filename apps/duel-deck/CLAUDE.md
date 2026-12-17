@@ -1325,6 +1325,36 @@ ones are noisy). Judge the low ones in real play. **Also seen:** under gold
 everywhere Apotheosis (81%), Golden age (76%) and Legion (74%) read far above
 the rest (they were ~71/60/56): worth a balance pass.
 
+### Round events (2026-12-17, roadmap step 6; `PROTOCOL` 34)
+`game/events.ts`: nine offers; on event rounds (`isEventRound`: 4, 8, 13, 16, 20, 25…,
+never an upgrade round) both players see the same three and take one each, the one
+behind on health first (a tie is a coin toss from the seed).
+- **Dealt before either picks, then stored** (`EventDeal`: `eventRef`, `SavedMatch.event`):
+  what can be offered depends on both sides' slots, health and upgrades, so dealing
+  again after a pick would give other cards. `dealEvent` must read the same from either
+  side; netcheck and `pnpm upgrades` check it.
+- What a side took is `AugmentState.event` = `{ r, id }` (`eventTaken`). Waiting perks sit
+  on the purse (`mine`, `recruit`, `sale`), so undo covers them; `feast` lasts until
+  `settleRound`. Free upgrades are silver starters that touch no single unit type.
+- **Phase "event"** in Game, shown by `AugmentPanel` (`taken`, `busy`, `prompt`). The CPU picks
+  in `startRound` when it's first, else in `onPickEvent`. Pass and play: both pick in
+  the open before the cover, then `hot.start` is taken again with both picks on it.
+- **Online is in turn:** the pick goes to `events/<p>` at once (`sendEvent`), the second
+  player waits on it (`showTheirEvent`, held until this device is on that round), and
+  the first has `EVENT_SECONDS` 20 before the first offer is taken. What it gave
+  travels in the commit as usual. A rematch clears `events`.
+- Setting `MatchRules.events` (absent = on; also in the room's rules), telemetry `ev/<n>`:
+  **deploy the database rules before the release**, or hosting fails.
+- **`pnpm lab --events`** (6000 each, one event against none, at rounds 4 / 8 / 16):
+  recruit 69 / 65 / 59, mine 68 / 63 / 55, treasure 66 / 62 / 54, promotion 62 / 59 / 55, land
+  58 / 64 / 55, gift 56 / 56 / 54, feast 46 / 51 / 56, hospital 50 / 51 / 51 (often at full
+  health there; a match only offers it once someone is 20% down). The CPU never
+  sells, so Fire sale can't be judged. First tries: 3 levels on recruit 80% at round
+  4, 2 on promotion 71, 8 gold 71.
+- **Testing database rules:** the emulator on port 9000 may be another project's (party-games
+  leaves one running), with its own rules. Run `firebase emulators:exec` on another
+  port with a copy of `database.rules.json`, and check the rules it loaded.
+
 ### Commanders (2026-12-17, roadmap step 5; `PROTOCOL` 33)
 `game/commanders.ts`: eight, 1 of 3 picked before round 1, held as `AugmentState.commander`
 (saved, sent in the commit by `unpackCommit`, swapped in pass and play).

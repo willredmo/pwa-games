@@ -57,6 +57,7 @@ export function settleRound(
   // and not yet on the other.
   const lost = !!result.roundWinner && result.roundWinner !== side;
   state.lost = lost; // Underdog
+  state.feast = false;
   if (state.econ) {
     state.econ.lossBonus = lost && (result.lead ?? 0) >= catchUpGap(startHpOf(result.board)) ? ECON.lossGold : 0;
     // Last reserves: once, the first round that ends with the pool low.

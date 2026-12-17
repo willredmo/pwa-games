@@ -110,6 +110,10 @@ export interface Econ {
   /** Scavenger: units sell for more, and the last round paid `salvaged` for its kills. */
   salvage?: boolean;
   salvaged?: number;
+  /** Round events (game/events.ts): Gold mines, extra levels on the next card, and what the next sale is multiplied by. */
+  mine?: number;
+  recruit?: number;
+  sale?: number;
   /** The last round's row was a Trade Guild: interest goes up to `interestCap` + 1 this payday. */
   guild?: boolean;
   /**
@@ -151,8 +155,8 @@ export const catchUpGap = (startHp: number) => Math.round(startHp * ECON.lossGap
 export const earnings = (e: Econ) =>
   Math.max(0, ECON.income + e.incomes + interestOf(e.gold, e.guild, e) + (e.lossBonus ?? 0) + upgradeGold(e) + (e.trade ?? 0) - (e.taxed ?? 0));
 
-/** What War bonds, Last reserves and the Scavenger pay next round. */
-export const upgradeGold = (e: Econ) => ((e.bonds ?? 0) > 0 ? BOND_GOLD : 0) + (e.reserves ?? 0) + (e.salvaged ?? 0);
+/** What War bonds, Last reserves, the Scavenger and Gold mines pay next round. */
+export const upgradeGold = (e: Econ) => ((e.bonds ?? 0) > 0 ? BOND_GOLD : 0) + (e.reserves ?? 0) + (e.salvaged ?? 0) + (e.mine ?? 0);
 
 // --- Trade units (2026-12-03) ---------------------------------------------
 /** The Trade Guild (5 Trade units on the row): this much gold a round, and interest up to one more. */
@@ -299,5 +303,5 @@ export const slotCost = (e: Econ): number | null =>
 export const levelCost = (merges: number, levelCap = Infinity, e?: Econ) =>
   Math.max(1, ECON.levelBase - (e?.lessons ?? 0)) + levelOf(merges) + ECON.levelOverCap * Math.max(0, levelOf(merges) - levelCap + 1);
 
-/** What a unit sells for. Never more than its cards cost (2 each), or buying to sell would be free gold. */
-export const sellValue = (merges: number, e?: Econ) => (e?.salvage ? levelOf(merges) + 1 : ECON.sell + Math.floor(levelOf(merges) / 2));
+/** What a unit sells for. Never more than its cards cost (2 each), or buying to sell would be free gold: a Fire sale's triple is once. */
+export const sellValue = (merges: number, e?: Econ) => (e?.salvage ? levelOf(merges) + 1 : ECON.sell + Math.floor(levelOf(merges) / 2)) * (e?.sale ?? 1);

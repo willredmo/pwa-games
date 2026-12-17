@@ -329,11 +329,12 @@ function DockButton(p: { icon: string; label: string; onClick: () => void; dot?:
   );
 }
 
-const TOGGLES: { key: "easy" | "synergies" | "upgrades" | "commanders"; label: string; hint: string }[] = [
+const TOGGLES: { key: "easy" | "synergies" | "upgrades" | "commanders" | "events"; label: string; hint: string }[] = [
   { key: "easy", label: "Easy mode", hint: "Undo also takes back rerolls" },
   { key: "synergies", label: "Class bonuses", hint: "Full-row bonuses for one class" },
   { key: "commanders", label: "Commanders", hint: "Pick 1 of 3 before round 1, for the whole match" },
   { key: "upgrades", label: "Upgrades", hint: `A pick every 3 rounds` },
+  { key: "events", label: "Round events", hint: "Every 4 rounds: 3 offers, and whoever's behind picks first" },
 ];
 
 /**

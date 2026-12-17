@@ -121,6 +121,11 @@ export class MatchLog {
     send(`${this.base}/cmd`, entry);
   }
 
+  /** A round event: the three offers, yours, whether you picked first, and the other side's when it's known. */
+  event(n: number, entry: { o: string[]; t: string; f: boolean; e?: string }) {
+    send(`${this.base}/ev/${n}`, entry);
+  }
+
   /** What the CPU did and thought this round (`AiTrace`). */
   cpu(n: number, entry: { p: string[]; o?: string[]; rr?: number; pred?: string[]; est?: number; ao?: string[] }) {
     send(`${this.base}/cpu/${n}`, entry);

@@ -8,6 +8,7 @@
 //   pnpm lab apotheosis,legion [--n=2000] just these
 //   pnpm lab --rarity=gold [--hp=1000] [--at=9]
 //   pnpm lab --commanders [--n=4000]      each commander against a random other
+//   pnpm lab --events [--at=8]            each round event against none
 //   pnpm lab --health=100,200,1000        match length and lopsidedness instead
 //
 // An upgrade built around a unit (`units`, or SEED below) is tested with one of
@@ -22,6 +23,7 @@ import { resolveRound } from "../src/engine/combat";
 import type { Side } from "../src/engine/types";
 import { OFFERED_AUGMENTS, aiTarget, applyTarget, createAugmentState, newUpgradeSeed, offerAugments, rarityOf, rollRarity, takeAugment } from "../src/game/augments";
 import { COMMANDERS, takeCommander } from "../src/game/commanders";
+import { EVENTS, dealEvent, giftFor, takeEvent } from "../src/game/events";
 import { earnRound } from "../src/game/economy";
 import { aiEconomyCommit, augmentOfferCount, isAugmentRound, newBoard, refreshForRound, upgradeTier } from "../src/game/match";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
@@ -44,9 +46,9 @@ const flag = (n: string) => args.find((a) => a.startsWith(`--${n}=`))?.split("="
 const SIDES: Side[] = ["player", "enemy"];
 const CAP = 300;
 
-interface Opts { hp: number; grant?: string; at?: number; seed?: string; cmd?: string; save?: boolean }
+interface Opts { hp: number; grant?: string; at?: number; seed?: string; cmd?: string; save?: boolean; event?: string }
 
-function play({ hp, grant, at = 3, seed, cmd, save }: Opts) {
+function play({ hp, grant, at = 3, seed, cmd, save, event }: Opts) {
   let board = newBoard({ startHp: hp });
   if (seed) for (const s of SIDES) {
     // A Beacon does nothing without a support behind it.
@@ -78,6 +80,13 @@ function play({ hp, grant, at = 3, seed, cmd, save }: Opts) {
     }
     const scout = cloneBoard(c);
     for (const s of SIDES) earnRound(aug[s]);
+    // One event for the player at round `at`, nothing for the enemy: what the event itself is worth.
+    if (event && round === at) {
+      const deal = dealEvent(raritySeed, round, c, aug.player, aug.enemy, hp);
+      const gift = deal.gift ?? giftFor(raritySeed, round, aug.player, aug.enemy);
+      if (event !== "none") takeEvent(event, { ...deal, gift }, c, "player", aug.player, hp);
+      refreshForRound(c, aug.player, aug.enemy);
+    }
     // `save`: the player keeps back what earns the most interest, as a saver would.
     const purse = aug.player.econ!;
     const kept = save && round >= 4 ? Math.min(12, Math.max(0, purse.gold - 4)) : 0;
@@ -102,7 +111,7 @@ const seedOf = (id: string) => {
   return u === "knight" ? "squire" : u;
 };
 
-type Job = { cmd?: string; save?: boolean | undefined; seed?: string | undefined; grant?: string; hp: number; at: number; n: number };
+type Job = { cmd?: string; event?: string; save?: boolean | undefined; seed?: string | undefined; grant?: string; hp: number; at: number; n: number };
 type Out = Job & { wins: number; rounds: number[]; left: number[] };
 
 if (flag("job")) {
@@ -110,7 +119,7 @@ if (flag("job")) {
   const out: Out[] = (JSON.parse(Buffer.from(flag("job")!, "base64").toString()) as Job[]).map((j) => {
     const r: Out = { ...j, wins: 0, rounds: [], left: [] };
     for (let i = 0; i < j.n; i++) {
-      const m = play({ hp: j.hp, grant: j.grant, at: j.at, seed: j.seed ?? (j.grant ? seedOf(j.grant) : undefined), cmd: j.cmd, save: j.save });
+      const m = play({ hp: j.hp, grant: j.grant, at: j.at, seed: j.seed ?? (j.grant ? seedOf(j.grant) : undefined), cmd: j.cmd, save: j.save, event: j.event });
       if (m.winner === "player") r.wins++;
       r.rounds.push(m.rounds);
       r.left.push(m.left);
@@ -150,6 +159,22 @@ async function main() {
     return;
   }
   const n = Number(flag("n") ?? 1500);
+  if (args.includes("--events")) {
+    // Each event taken by one side at a few rounds, against a side that gets none.
+    const PARTS = 4;
+    const ats = flag("at") ? [at] : [4, 8, 16];
+    const ids = ["none", ...EVENTS.map((e) => e.id)];
+    const outs = await run(ids.flatMap((event) => ats.flatMap((r) => Array.from({ length: PARTS }, () => ({ event, at: r, hp, n: Math.ceil(n / PARTS) })))));
+    console.log(`one event against none · ♥${hp} · ${n} matches each (±${(98 / Math.sqrt(n)).toFixed(1)}) · at rounds ${ats.join(", ")}`);
+    for (const id of ids) {
+      const win = ats.map((r) => {
+        const o = outs.filter((x) => x.event === id && x.at === r);
+        return ((100 * o.reduce((a, x) => a + x.wins, 0)) / o.reduce((a, x) => a + x.n, 0)).toFixed(1).padStart(6);
+      });
+      console.log(`  ${win.join("")}  ${id}${id === "sale" ? "  (the CPU never sells)" : ""}`);
+    }
+    return;
+  }
   if (args.includes("--commanders")) {
     // Each against a random other one, the target 47-53%. Split into parts to share the cores.
     const PARTS = 4;

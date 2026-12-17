@@ -15,7 +15,7 @@ updates the patch notes, `CLAUDE.md` and (`pnpm guide`) the game guide.
 | 3 | 1.24.0 | New upgrades for the gaps | M | live since 2026-12-17 |
 | 4 | 1.25.0 | Pass and play, QR joining | M | live since 2026-12-17 |
 | 5 | 1.26.0 | Commanders | M | live since 2026-12-17 |
-| 6 | 1.27.0 | Round events | M | 2 |
+| 6 | 1.27.0 | Round events | M | live since 2026-12-17 |
 | 7 | 1.28.0 | Gauntlet run | L | 5, 6 |
 | 8 | 1.29.0 | Ghost duels | L | 2 |
 | 9 | 1.30.0 | Unit art at four detail levels | L | none; before 10 |
@@ -110,7 +110,12 @@ match that points at a plan. Eight to start:
 - A match setting, on by default; the CPU picks too.
 - Each should win 47-53% against a random other.
 
-## 6. Round events (1.27.0)
+## 6. Round events (1.27.0): live
+
+Built as planned, with these changes: the pick has its own field in the room
+(`events/<p>`), not the commit, which only goes out once a row is finished; no
+"ban" offer; and the level offers give 1-2 levels (a level-5 unit needs a free
+slot, which rows rarely have, and 3 levels won 80% of matches).
 
 After rounds 4, 8, 12… both players see the same 3 offers and take one each. **The
 player behind on health picks first**, and what they take is gone.

@@ -70,6 +70,7 @@ import { growthSince, permanentStats, settleRound, settleTrade, type Growth, typ
 /** Badge glyph for an augment id — "✦" if an id ever outlives its definition. */
 const auraIcon = (id: string) =>
   getAugment(id)?.icon ??
+  (id === "evt-feast" ? "🍖" : undefined) ??
   (id.startsWith("cmd-") ? getCommander(id.slice(4))?.icon : undefined) ??
   (id === "herald" ? "📯" : id === "warden" ? "🔰" : id === "acolyte" ? "💞" : id === "drill" ? "🎯" : id === "train" ? "🏋️" : id.startsWith("syn-") ? (SYNERGIES[id.slice(4) as Archetype]?.icon ?? "✦") : "✦");
 import { cellCenter, pixelToCell, unitCenter, type Cell } from "../board/render";
@@ -84,6 +85,7 @@ import { blastOn, type Graphics } from "../game/graphics";
 import { RoundBanner, type BannerTone } from "./RoundBanner";
 import { PatchNotes } from "./PatchNotes";
 import { PassCover } from "./PassCover";
+import { EVENT_SECONDS, aiEvent, dealEvent, eventCard, eventTaken, isEventRound, nextEventRound, takeEvent, type EventDeal } from "../game/events";
 import { aiCommander, dealCommanders, getCommander, takeCommander } from "../game/commanders";
 import { emptySeat, joinRows, mirrorBoard, mirrorFight, otherSeat, type Hotseat } from "../game/hotseat";
 import { UnitPortrait } from "./UnitPortrait";
@@ -106,7 +108,7 @@ import { MatchLog, rowLog, type PickLog } from "../game/telemetry";
 import { SPEEDS, clearMatch, saveMatch, type Look, type SavedMatch, type Speed } from "../game/save";
 import { sfx } from "../game/sound";
 import { setMusic } from "../game/music";
-import { askRematch, matchOf, packCommit, sendCommit, unpackCommit, type Commit, type Session } from "../online/room";
+import { askRematch, matchOf, packCommit, otherPlayer, sendCommit, sendEvent, unpackCommit, watchRoom, type Commit, type EventPick, type Session } from "../online/room";
 import { UpdatePrompt } from "./UpdatePrompt";
 import { displayName, isKawaii, kawaiiName, uwu, uwuWords } from "../game/kawaii";
 import { MenuPanel } from "./MenuPanel";
@@ -180,7 +182,7 @@ const BAR_BLAST_DELAY_MS = 300;
  * "waiting" is online only: your row is committed and locked, and the round
  * can't resolve until the opponent commits theirs too.
  */
-type Phase = "pick" | "augment" | "battle" | "over" | "waiting";
+type Phase = "pick" | "augment" | "event" | "battle" | "over" | "waiting";
 
 /** Everything a pick-phase action can change, captured just before it. */
 interface UndoEntry {
@@ -344,9 +346,13 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     online ? `${online.code}:${matchOf(online)}` : tutorial ? "tutorial" : (saved?.seed ?? newUpgradeSeed()),
   );
   const rarityFor = (r: number) => rollRarity(upgradeSeed, upgradeTier(r));
+  /** Round events are on (the setting; never in the tutorial or a challenge). */
+  const eventsOn = rules.events !== false && !tutorial && !challenge;
+  /** This round's event, or the last one's (game/events.ts). */
+  const eventRef = useRef<EventDeal | null>(saved?.event ?? null);
   const saveKind = hotseat ? ("hotseat" as const) : ("cpu" as const);
   const save = (raw: Omit<SavedMatch, "version">) => {
-    const s = { ...raw, seed: upgradeSeed, ...(hot.current ? { hotseat: hot.current } : {}) };
+    const s = { ...raw, seed: upgradeSeed, ...(eventRef.current ? { event: eventRef.current } : {}), ...(hot.current ? { hotseat: hot.current } : {}) };
     lastSave.current = s;
     // An online match lives in the room, not in localStorage: half of it is
     // the opponent's, so a local restore would put the two devices out of
@@ -379,7 +385,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const commandersOn = rules.commanders !== false && !tutorial && !challenge;
   /** Round 1 opens on the commander choice, in the same phase as an upgrade's. */
   const commanderDue = (roundNum: number, state?: AugmentState) => commandersOn && roundNum === 1 && !state?.commander;
-  const [phase, setPhase] = useState<Phase>(saved?.augmentPending || commanderDue(saved?.round ?? 1, saved?.player) ? "augment" : "pick");
+  /** A resumed round still has an event to pick from (a pass-and-play one can need either player's). */
+  const eventPending = !!saved?.event && saved.event.round === saved.round && (!eventTaken(saved.player, saved.round) || (!!hotseat && !eventTaken(saved.enemy, saved.round)));
+  const [phase, setPhase] = useState<Phase>(eventPending ? "event" : saved?.augmentPending || commanderDue(saved?.round ?? 1, saved?.player) ? "augment" : "pick");
   /**
    * Everything gained since the last fight began (Veteran and Fortify from it,
    * pick-time gains after it), behind the ⬆ Gains button. A round's gains
@@ -713,7 +721,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     syn: null,
   });
   /** The phone is changing hands: everything is hidden until the next player says they have it. */
-  const [covered, setCovered] = useState(!!hotseat);
+  const [covered, setCovered] = useState(!!hotseat && !eventPending);
   /** Pass and play: the names of the player on this side of the board. */
   const seatName = (side: Side) => (hot.current ? hot.current.names[side === PLAYER ? hot.current.seat : otherSeat(hot.current.seat)] : side === PLAYER ? "You" : "Enemy");
   /**
@@ -805,7 +813,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     classIcon: (u: Unit) => ARCHETYPES[UNITS[u.key]?.archetype]?.icon,
     promoteIn: squireToGo,
     battle: phase === "battle",
-    gained: phase === "pick" || phase === "augment" ? gainedTags : undefined,
+    gained: phase === "pick" || phase === "augment" || phase === "event" ? gainedTags : undefined,
   };
 
   useBoardLoop(canvasRef, viewRef, posesRef, fxRef);
@@ -858,6 +866,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         lastEarned.current = earnRound(playerAug.current);
         const theirs = earnRound(enemyAug.current);
         otherRound.current.earned = theirs;
+      }
+      eventRef.current = null;
+      if (eventsOn && isEventRound(roundNum)) {
+        const deal = dealEvent(upgradeSeed, roundNum, next, playerAug.current, enemyAug.current, startHpOf(next), online ? online.me === "p1" : hot.current ? hot.current.seat === 0 : true, rules.upgrades);
+        eventRef.current = deal;
+        // The CPU, when it's behind, has picked by the time you look.
+        if (deal.first === ENEMY && !online && !hot.current) cpuEvent(next);
+        showTheirEvent();
       }
       // Pass and play: whoever just built second starts the next round.
       if (hot.current) {
@@ -932,9 +948,12 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       // round, and the banner named it every round (a player's report, 2026-12-03).
       const synNote = syn && syn !== announcedSyn.current ? ` · ${SYNERGIES[syn].icon} ${SYNERGIES[syn].name}!` : "";
       announcedSyn.current = syn;
-      if (hot.current) setCovered(true);
-      else showBanner(augs.length > 0 ? `Round ${roundNum} · Upgrade!${synNote}` : `Round ${roundNum}${synNote}`, "neutral");
-      setPhase(augs.length > 0 || commanderDue(roundNum, playerAug.current) ? "augment" : "pick");
+      const eventDue = !!eventRef.current && eventRef.current.round === roundNum && !eventTaken(playerAug.current, roundNum);
+      if (hot.current) {
+        // An event comes first, in the open: both players pick, then the phone is covered.
+        if (!eventDue) setCovered(true);
+      } else showBanner(eventDue ? `Round ${roundNum} · Event!` : augs.length > 0 ? `Round ${roundNum} · Upgrade!${synNote}` : `Round ${roundNum}${synNote}`, "neutral");
+      setPhase(eventDue ? "event" : augs.length > 0 || commanderDue(roundNum, playerAug.current) ? "augment" : "pick");
     },
     [showBanner],
   );
@@ -1153,6 +1172,17 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
 
   // --- Online: the room ----------------------------------------------------
 
+  /** The opponent's last event pick, as it came in. */
+  const theirEvent = useRef<EventPick | null>(null);
+  const showTheirEventRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!online) return;
+    return watchRoom<EventPick>(online, `events/${otherPlayer(online.me)}`, (p) => {
+      theirEvent.current = p;
+      showTheirEventRef.current();
+    });
+  }, [online]);
+
   const { oppPresent, oppLeft, iAskedRematch, theyAskedRematch } = useOnlineRoom(online, {
     pendingCommit,
     roundRef,
@@ -1339,6 +1369,13 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       // A level-2 card: one more level, as a merge of its own kind.
       if (purse && purse.tier > 1) upgradeUnit(next, PLAYER, cell.lane, cell.spot, key, mergeRatioFor(playerAug.current));
       if (purse) payCard(purse);
+      // Star recruit: its extra levels land with the card.
+      const recruited = purse?.recruit ? next.slots.player[cell.lane][cell.spot] : null;
+      if (purse && recruited) {
+        levelUp(recruited, purse.recruit!, { state: playerAug.current, board: next, side: PLAYER, id: "recruit" });
+        purse.recruit = 0;
+        abilityLabel(next, cell, "Star recruit");
+      }
       refreshForRound(next, playerAug.current, enemyAug.current);
       const landed = next.slots.player[cell.lane][cell.spot];
       if (landed) {
@@ -1686,6 +1723,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     pushUndo();
     const e = econOf(playerAug.current);
     e.gold += sellValue(unit.merges, e);
+    e.sale = undefined; // a Fire sale is one unit
     const next = cloneBoard(board);
     writeLane(next, PLAYER, g.lane, row.filter((u) => u !== unit));
     refreshForRound(next, playerAug.current, enemyAug.current);
@@ -1877,6 +1915,86 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     }
     setPhase("pick");
   };
+
+  /** The CPU takes one of an event's offers, on `b`. */
+  function cpuEvent(b: Board): string {
+    const deal = eventRef.current!;
+    const left = deal.ids.filter((id) => id !== eventTaken(playerAug.current, deal.round));
+    const id = aiEvent(left, b, ENEMY, enemyAug.current, deal.round, startHpOf(b), difficultyRef.current === "easy");
+    takeEvent(id, deal, b, ENEMY, enemyAug.current, startHpOf(b));
+    refreshForRound(b, playerAug.current, enemyAug.current);
+    return id;
+  }
+  /** Online: mark the opponent's pick once this device is on that round too (it can arrive during our playback). */
+  function showTheirEvent() {
+    const deal = eventRef.current;
+    const pick = theirEvent.current;
+    if (!deal || !pick || pick.r !== deal.round || !deal.ids.includes(pick.id) || eventTaken(enemyAug.current, deal.round)) return;
+    enemyAug.current.event = { r: pick.r, id: pick.id };
+    const c = eventCard(pick.id, deal);
+    // Only said when we picked first: otherwise the choice itself shows it.
+    if (eventTaken(playerAug.current, deal.round)) showBanner(`Enemy took ${c.icon} ${c.name}`, "neutral");
+    setEconTick((n) => n + 1);
+  }
+  showTheirEventRef.current = showTheirEvent;
+  const deal = phase === "event" ? eventRef.current : null;
+  const eventSides: Side[] = deal ? (deal.first === PLAYER ? [PLAYER, ENEMY] : [ENEMY, PLAYER]) : [];
+  /** Whose pick it is. */
+  const eventSide = deal ? eventSides.find((s) => !eventTaken((s === PLAYER ? playerAug : enemyAug).current, deal.round)) : undefined;
+  const onPickEvent = (id: string) => {
+    if (!deal || !eventSide || (!hot.current && eventSide !== PLAYER)) return;
+    const state = (eventSide === PLAYER ? playerAug : enemyAug).current;
+    if (eventTaken(state, deal.round) || [playerAug.current, enemyAug.current].some((a) => eventTaken(a, deal.round) === id)) return;
+    sfx("upgrade");
+    const next = cloneBoard(board);
+    const before = permanentStats(sideUnits(next, eventSide), state);
+    takeEvent(id, deal, next, eventSide, state, startHpOf(next));
+    const mine = eventCard(id, deal);
+    const grew = growthSince(before, permanentStats(sideUnits(next, eventSide), state), mine.name, mine.icon);
+    if (online) sendEvent(online, { r: deal.round, id });
+    // The CPU picks second.
+    let theirs = eventTaken(enemyAug.current, deal.round);
+    if (!online && !hot.current && !theirs) {
+      theirs = cpuEvent(next);
+      const c = eventCard(theirs, deal);
+      showBanner(`${mine.icon} ${mine.name}`, "neutral", `The enemy took ${c.icon} ${c.name}`);
+    } else if (!hot.current) showBanner(`${mine.icon} ${mine.name}`, "neutral", mine.description);
+    refreshForRound(next, playerAug.current, enemyAug.current);
+    if (grew.length > 0 && !hot.current) showGrowth(next, grew);
+    const done = !hot.current || (!!eventTaken(playerAug.current, deal.round) && !!eventTaken(enemyAug.current, deal.round));
+    if (hot.current) {
+      // Both builders start from the board with both picks on it.
+      hot.current = { ...hot.current, start: { board: cloneBoard(next), aug: structuredClone(playerAug.current) } };
+      if (done) setCovered(true);
+    }
+    matchLog.event(deal.round, { o: deal.ids, t: id, f: deal.first === PLAYER, ...(theirs ? { e: theirs } : {}) });
+    scoutRef.current = next;
+    save({ board: next, round, offer, player: playerAug.current, enemy: enemyAug.current, difficulty: difficultyRef.current, stats: statsRef.current, frozen });
+    setBoard(next);
+    setPeeking(false);
+    setUnitRerolls(unitRerollsFor(playerAug.current));
+    setPicksLeft(affordable(econOf(playerAug.current)));
+    setEconTick((n) => n + 1);
+    if (done) setPhase("pick");
+  };
+  // Online, the first to pick has EVENT_SECONDS, so the other isn't left waiting.
+  const eventTimed = !!online && !!deal && eventSide === PLAYER && deal.first === PLAYER;
+  const [eventLeft, setEventLeft] = useState(EVENT_SECONDS);
+  const onPickEventRef = useRef(onPickEvent);
+  onPickEventRef.current = onPickEvent;
+  useEffect(() => {
+    if (!eventTimed) return;
+    const end = Date.now() + EVENT_SECONDS * 1000;
+    setEventLeft(EVENT_SECONDS);
+    const t = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      setEventLeft(left);
+      if (left > 0) return;
+      window.clearInterval(t);
+      onPickEventRef.current(eventRef.current!.ids[0]);
+    }, 250);
+    return () => window.clearInterval(t);
+  }, [eventTimed, round]);
 
   const choosingCommander = phase === "augment" && commanderDue(round, playerAug.current);
   /** Your three: fixed by the match's seed, different for each player. */
@@ -2183,6 +2301,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       ? "Build your row"
       : choosingCommander
         ? "Choose a commander"
+        : phase === "event"
+        ? "Event"
         : phase === "augment"
         ? "Choose an upgrade"
         : phase === "battle"
@@ -2296,12 +2416,57 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           <AugmentPanel
             key="commander"
             title="Choose your commander"
+            prompt="Tap a commander to choose it"
             tags={Object.fromEntries(myCommanders.map((c) => [c.id, c.tag]))}
             hint={online || hot.current ? "A perk for the whole match. Your opponent sees yours when you first battle." : "A perk for the whole match. The computer picks one too."}
             hideRerolls
             round={round}
             offers={myCommanders.map((c) => ({ ...c, category: "strategy" as const, rarity: "gold" as const }))}
             onPick={onPickCommander}
+            peeking={peeking}
+            onPeek={() => setPeeking((p) => !p)}
+            rerollsLeft={[]}
+            onReroll={() => {}}
+            units={[]}
+            canTarget={() => false}
+          />
+        )}
+        {deal && eventSide && (
+          <AugmentPanel
+            key={`event-${deal.round}-${hot.current ? eventSide : ""}`}
+            title={
+              hot.current ? `${seatName(eventSide)}${eventSide === deal.first ? " picks first" : ", your pick"}` : "Round event"
+            }
+            hint={
+              hot.current
+                ? `Both of you take one${eventSide !== deal.first ? "" : deal.tied ? ". You're level on health, so a coin toss chose who goes first" : ": whoever is behind on health goes first"}.`
+                : deal.first === PLAYER
+                  ? `Take one. ${deal.tied ? "You won the coin toss" : "You're behind"}, so you pick first. The enemy gets one of the others.`
+                  : eventSide === ENEMY
+                    ? `${deal.tied ? "The enemy won the coin toss" : "The enemy is behind"}, so it picks first. You're next.`
+                    : `${deal.tied ? "The enemy won the coin toss" : "The enemy is behind"}, so it picked first. Take one of the others.`
+            }
+            prompt={`Tap an offer to choose it${eventTimed ? ` · ${eventLeft}s` : ""}`}
+            busy={
+              !hot.current && eventSide === ENEMY
+                ? oppLeft
+                  ? "Your opponent left the match"
+                  : oppPresent
+                    ? "Your opponent is choosing…"
+                    : "Opponent disconnected, waiting…"
+                : undefined
+            }
+            taken={Object.fromEntries(
+              eventSides.flatMap((s) => {
+                const id = eventTaken((s === PLAYER ? playerAug : enemyAug).current, deal.round);
+                return id ? [[id, `${seatName(s)} took it`]] : [];
+              }),
+            )}
+            tags={Object.fromEntries(deal.ids.map((id) => [id, eventCard(id, deal).tag]))}
+            hideRerolls
+            round={round}
+            offers={deal.ids.map((id) => ({ ...eventCard(id, deal), id, category: "strategy" as const, rarity: "gold" as const }))}
+            onPick={onPickEvent}
             peeking={peeking}
             onPeek={() => setPeeking((p) => !p)}
             rerollsLeft={[]}
@@ -2396,6 +2561,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             foe={{ purse: econOf(enemyAug.current), trade: lastFoeTrade.current }}
             startHp={startHpOf(board)}
             upgradeBought={purse.upgradeAt === round}
+            nextEvent={eventsOn ? nextEventRound(round) : undefined}
             round={lastFight.current && lastRound ? { n: lastFight.current.round, text: lastRound.long } : undefined}
             gains={growthRows(gains).length}
             onGains={() => { setGoldOpen(null); setShowGains(true); }}
@@ -2692,7 +2858,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             </>
           ) : (
             <span className="econ-bar__tip" title={`Cards cost ${cardPrice(purse)} gold each; you can buy ${picksLeft}`}>
-              {cardPrice(purse)}<Coin />/card
+              {cardPrice(purse)}<Coin />/card{purse.recruit ? ` · 🌠+${purse.recruit} Lv` : ""}
             </span>
           )}
           <button
@@ -2913,7 +3079,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             </ol>
             )
           ) : (
-            <p className="hand__empty">{choosingCommander ? "Choose a commander above." : phase === "augment" ? "Choose an upgrade above." : ""}</p>
+            <p className="hand__empty">{choosingCommander ? "Choose a commander above." : phase === "augment" ? "Choose an upgrade above." : phase === "event" ? "Round event above." : ""}</p>
           )
         )}
       </div>

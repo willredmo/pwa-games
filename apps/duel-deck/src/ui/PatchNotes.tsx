@@ -19,6 +19,16 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.27.0",
+    date: "Dec 17, 2026",
+    notes: [
+      "Round events: about every 4th round (4, 8, 13, 16…), you and your opponent see the same 3 offers and take one each. Whoever is behind on health picks first, and what they take is gone.",
+      "Nine offers: 💎 6 gold, ⛏️ 1 more gold every round, ⛺ 20% of your health back, 🚩 a free slot, 🌠 2 extra levels on the next card you buy, 🏅 a level for your front unit, 🎁 a free silver upgrade, 🏷️ triple gold for the next unit you sell, and 🍖 +4 attack and +8 health for your whole row this round.",
+      "Online, the first to pick has 20 seconds. In pass and play you both pick before the phone is covered.",
+      "Don't want them? Turn Round events off in the match settings.",
+    ],
+  },
+  {
     version: "1.26.0",
     date: "Dec 17, 2026",
     notes: [

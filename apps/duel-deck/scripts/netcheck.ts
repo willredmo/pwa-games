@@ -24,6 +24,8 @@ import { OFFERED_AUGMENTS as AUGMENTS, aiTarget, applyTarget, createAugmentState
 import { settleRound, settleTrade } from "../src/game/roundEnd";
 import { buyHeal, earnRound, econOf, slotCost } from "../src/game/economy";
 import { COMMANDERS, takeCommander } from "../src/game/commanders";
+import { dealEvent, isEventRound, takeEvent } from "../src/game/events";
+import { newUpgradeSeed } from "../src/game/augments";
 import { packCommit, unpackCommit, type Commit } from "../src/online/room";
 
 const MATCHES = Number(process.argv[2]) || 200;
@@ -52,6 +54,7 @@ function assemble(mine: Unit[], myAug: AugmentState, theirs: Commit, view: View,
   // As in Game's resolveOnline: a gold match adopts the sender's own pool.
   if (aug.econ?.pool !== undefined) board.hp.enemy = aug.econ.pool;
   view.theirUpgrades = [...aug.active];
+  view.foe = aug;
   refreshForRound(board, myAug, aug);
   return board;
 }
@@ -61,6 +64,8 @@ interface View {
   mine: number;
   theirs: number;
   theirUpgrades: string[];
+  /** The opponent's state as it arrived, then settled and paid here: round events are dealt from it. */
+  foe: AugmentState;
 }
 
 /**
@@ -90,6 +95,7 @@ function land(state: AugmentState, id: string, row: Unit[], cap: number): Unit[]
 
 let desyncs = 0;
 let rounds = 0;
+let events = 0;
 /** Rounds with a row past the board's starting 5 slots, so the check is known to cover them. */
 let bigRows = 0;
 
@@ -102,8 +108,9 @@ for (let m = 0; m < MATCHES; m++) {
   let bRow: Unit[] = [];
   // Each device keeps its own view of both pools, as the app does, so an HP
   // change only one of them makes (Bloodpact's cost) shows up as a desync.
-  const viewA: View = { mine: 200, theirs: 200, theirUpgrades: [] };
-  const viewB: View = { mine: 200, theirs: 200, theirUpgrades: [] };
+  const viewA: View = { mine: 200, theirs: 200, theirUpgrades: [], foe: createAugmentState() };
+  const viewB: View = { mine: 200, theirs: 200, theirUpgrades: [], foe: createAugmentState() };
+  const seed = newUpgradeSeed();
   const cap = pick(LEVEL_CAP_OPTIONS);
   // Every match is a gold match (2026-12-03): each purse (and the row size it
   // has paid for) travels on the augment state and must arrive intact.
@@ -126,6 +133,35 @@ for (let m = 0; m < MATCHES; m++) {
     if (economy) {
       earnRound(aAug);
       earnRound(bAug);
+      earnRound(viewA.foe);
+      earnRound(viewB.foe);
+      // A round event: each device deals it from its own copy of both sides.
+      if (isEventRound(round)) {
+        const at = (row: Unit[], v: View) => {
+          const b = newBoard({ levelCap: cap });
+          b.hp = { player: v.mine, enemy: v.theirs };
+          writeLane(b, PLAYER, 0, row);
+          return b;
+        };
+        const onA = at(aRow, viewA);
+        const onB = at(bRow, viewB);
+        const da = dealEvent(seed, round, onA, aAug, viewA.foe, 200, true);
+        const db = dealEvent(seed, round, onB, bAug, viewB.foe, 200, false);
+        events++;
+        if (da.ids.join() !== db.ids.join() || da.gift !== db.gift || da.first !== flip(db.first)) {
+          desyncs++;
+          console.log(`match ${m} round ${round} EVENT DESYNC: ${JSON.stringify(da)} against ${JSON.stringify(db)}`);
+          break;
+        }
+        const ia = pick(da.ids);
+        const ib = pick(da.ids.filter((id) => id !== ia));
+        takeEvent(ia, da, onA, PLAYER, aAug, 200);
+        takeEvent(ib, db, onB, PLAYER, bAug, 200);
+        viewA.mine = onA.hp.player;
+        viewB.mine = onB.hp.player;
+        aRow = occupants(onA, PLAYER, 0);
+        bRow = occupants(onB, PLAYER, 0);
+      }
       spend(aAug, viewA);
       spend(bAug, viewB);
     }
@@ -186,16 +222,17 @@ for (let m = 0; m < MATCHES; m++) {
       break;
     }
 
+    settleRound(ra, PLAYER, aAug, aBoard);
+    settleRound(ra, ENEMY, viewA.foe, aBoard);
+    settleRound(rb, PLAYER, bAug, bBoard);
+    settleRound(rb, ENEMY, viewB.foe, bBoard);
+    // After settling, as in the app: pool healing counts.
     viewA.mine = ra.board.hp.player;
     viewA.theirs = ra.board.hp.enemy;
     viewB.mine = rb.board.hp.player;
     viewB.theirs = rb.board.hp.enemy;
-    settleRound(ra, PLAYER, aAug, aBoard);
-    settleRound(rb, PLAYER, bAug, bBoard);
-    // Each device settles Trade gold for both sides; only its own purse counts
-    // (the other's arrives in their next commit), so a copy stands in for it.
-    settleTrade(ra, aBoard, aAug, structuredClone(bAug));
-    settleTrade(rb, bBoard, bAug, structuredClone(aAug));
+    settleTrade(ra, aBoard, aAug, viewA.foe);
+    settleTrade(rb, bBoard, bAug, viewB.foe);
     // Fallen units respawn, carrying any Fortify growth, as in the app.
     aRow = occupants(aBoard, PLAYER, 0).map((u) => ({ ...u }));
     bRow = occupants(bBoard, PLAYER, 0).map((u) => ({ ...u }));
@@ -203,5 +240,5 @@ for (let m = 0; m < MATCHES; m++) {
   }
 }
 
-console.log(`${desyncs} desync${desyncs === 1 ? "" : "s"} across ${rounds} online rounds in ${MATCHES} matches (${bigRows} with 6+ unit rows)`);
+console.log(`${desyncs} desync${desyncs === 1 ? "" : "s"} across ${rounds} online rounds in ${MATCHES} matches (${bigRows} with 6+ unit rows, ${events} events)`);
 if (desyncs > 0) process.exit(1);

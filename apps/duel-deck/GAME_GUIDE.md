@@ -1,6 +1,6 @@
 # Duel Deck: how the game works
 
-**Snapshot of v1.26.0 (2026-12-17).** A plain-language guide to the game as it
+**Snapshot of v1.27.0 (2026-12-17).** A plain-language guide to the game as it
 stands: what a match is, every unit, the gold economy, upgrades, modes and
 progression. Numbers and the tables in the appendices come from the code, so
 they're correct for this version. To refresh this file after the game
@@ -143,6 +143,26 @@ the whole match. Both sides can see each other's from the first battle.
 
 The tutorial and the daily challenge don't use them.
 
+### Round events
+
+As rounds 4, 8, 13, 16, 20, 25 and so on open, both players see the same 3
+offers and take one each. Whoever is behind on health picks first (a coin
+toss if level), and what they take is gone.
+
+- **💎 Buried treasure:** 6🪙 now.
+- **⛏️ Gold mine:** 1 more gold every round, from the next one on.
+- **⛺ Field hospital:** 20% of your starting health back (only offered once
+  someone is at least that far down).
+- **🚩 New ground:** a free slot.
+- **🌠 Star recruit:** the next card you buy brings 2 extra levels.
+- **🏅 Promotion:** your front unit gains a level.
+- **🎁 Free upgrade:** a silver upgrade, named on the card.
+- **🏷️ Fire sale:** the next unit you sell pays triple.
+- **🍖 Feast:** all your units have +4 attack and +8 health this round.
+
+Online, the first player has 20 seconds, then gets the first offer. The
+tutorial and the daily challenge have no events.
+
 ## 8. Opponents and modes
 
 - **Easy CPU:** random cards and upgrades. **Normal:** values cards and
@@ -174,7 +194,7 @@ Chosen before a CPU or pass-and-play match (and by the host for a duel):
   everything), ⚖️ Even (both get only your unlocks), 🔓 All (everything for
   both).
 - **Easy mode** (undo takes back rerolls too), **Class bonuses** on/off,
-  **Commanders** on/off, **Upgrades** on/off.
+  **Commanders** on/off, **Upgrades** on/off, **Round events** on/off.
 
 ## 10. Progression and accounts
 

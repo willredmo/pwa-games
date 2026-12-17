@@ -48,7 +48,8 @@ efreshForRound compute (unit
 // 31 (2026-12-17): the balance release: catch-up gold, retuned upgrades, Tax collector and Hoarder.
 // 32 (2026-12-17): fourteen new upgrades (economy perks on the purse, Underdog's `lost`, shield breaking, Feint).
 // 33 (2026-12-17): commanders, picked before round 1 and sent on the upgrade state.
-export const PROTOCOL = 33;
+// 34 (2026-12-17): round events, picked in turn (`events/<p>`).
+export const PROTOCOL = 34;
 
 export type Player = "p1" | "p2";
 export const otherPlayer = (p: Player): Player => (p === "p1" ? "p2" : "p1");
@@ -105,6 +106,8 @@ export interface Room {
   rematch?: Partial<Record<Player, number>>;
   presence?: Partial<Record<Player, boolean>>;
   commits?: Partial<Record<Player, Commit>>;
+  /** Round events: each player's last pick (`sendEvent`). */
+  events?: Partial<Record<Player, EventPick>>;
   /** Set to the player who left for good; the room is then closed. */
   left?: Player;
 }
@@ -185,6 +188,8 @@ export function unpackCommit(
       drill: a.drill ?? 0,
       lost: a.lost ?? false,
       ...(a.commander ? { commander: a.commander } : {}),
+      ...(a.event ? { event: { ...a.event } } : {}),
+      ...(a.feast ? { feast: true } : {}),
       // A gold match's purse: its bought slots size the sender's row here.
       ...(a.econ ? { econ: { ...a.econ } } : {}),
       grants,
@@ -256,6 +261,15 @@ export const watchRoom = <T,>(s: Session, field: string | undefined, cb: (v: T |
   watch<T>(GAME, s.code, field, cb);
 export const stayPresent = (s: Session) => presence(GAME, s.code, s.me);
 export const sendCommit = (s: Session, c: Commit) => quiet(setField(GAME, s.code, `commits/${s.me}`, c));
+/**
+ * A round event's pick, sent as it's made: the second player waits to see what's
+ * left. Only the choice; what it gave arrives with that round's commit.
+ */
+export interface EventPick {
+  r: number;
+  id: string;
+}
+export const sendEvent = (s: Session, p: EventPick) => quiet(setField(GAME, s.code, `events/${s.me}`, p));
 export const leaveRoom = (s: Session) => quiet(setField(GAME, s.code, "left", s.me));
 
 // --- Emotes ------------------------------------------------------------------
@@ -302,7 +316,7 @@ export function startRematch(s: Session): void {
       if (!cur) return null; // not loaded yet: see transactRoom
       if (cur.left || (cur.match ?? 1) !== match) return undefined; // closed, or already started
       if (cur.rematch?.p1 !== match || cur.rematch?.p2 !== match) return undefined;
-      const { commits, rematch, ...rest } = cur;
+      const { commits, rematch, events, ...rest } = cur;
       return { ...rest, match: match + 1, startedAt: Date.now() };
     }),
   );

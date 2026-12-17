@@ -7,7 +7,7 @@
 // Also checks the level cap survives the round's board clone, and fails if
 // an offered upgrade has no check here.
 
-import { canMerge, cloneBoard, insertUnit, levelCapOf, makeUnit, mergeGain, occupants, upgradeUnit } from "../src/engine/board";
+import { canMerge, capacityOf, cloneBoard, insertUnit, levelCapOf, makeUnit, mergeGain, occupants, sideUnits, upgradeUnit } from "../src/engine/board";
 import { resolveRound } from "../src/engine/combat";
 import { readFileSync } from "node:fs";
 import { CHALLENGE_UPGRADES, CH_GOLD, CH_START_SLOTS, CH_UPGRADE, ENEMY_ROW, answerCost, answerWins, challengeRound, dailyChallenge, pastDays } from "../src/game/challenge";
@@ -27,6 +27,7 @@ import {
   levelUp,
   transferGrant,
   type AugmentState,
+  FEAST,
 } from "../src/game/augments";
 import {
   ENEMY,
@@ -49,6 +50,7 @@ import {
 } from "../src/game/match";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
 import { ECON, affordable, cardPrice, payCard, earnRound, earnings, econOf, incomeCost, interestOf, levelCost, slotCost, sellValue, LEVY_CAP, TRADE_GOLD_CAP, merchantGold } from "../src/game/economy";
+import { EVENTS, EVENT_BOOST, EVENT_GOLD, EVENT_PROMOTE, dealEvent, eventTaken, isEventRound, nextEventRound, takeEvent, type EventDeal } from "../src/game/events";
 import { BANKER_PER, CAPTAIN, CHAPLAIN_BONUS, CHAPLAIN_RELAY, COMMANDERS, SCAVENGER_KILLS, STRATEGIST_GOLD, dealCommanders, getCommander, takeCommander } from "../src/game/commanders";
 import { joinRows, mirrorBoard, mirrorFight } from "../src/game/hotseat";
 import { qrMatrix } from "../src/ui/qr";
@@ -1287,6 +1289,79 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   const fr = resolveRound(f.board);
   const swings = attacks(fr).filter((a) => a.attacker === f.p[0].id && !a.tag).map((a) => a.damage);
   check("feint", "+1/+3, and +6 attack after the dodge", f.p[0].atk === 6 && f.p[0].maxHp === 53 && swings[0] === 6 && swings[1] === 12 && buffs(fr).some((x) => x.label === "Feint" && x.atk === 6), swings);
+}
+
+// --- Round events ------------------------------------------------------------
+
+{
+  const rounds = Array.from({ length: 40 }, (_, i) => i + 1);
+  const evs = rounds.filter(isEventRound);
+  check("events", "rounds 4, 8, 13, 16, 20, 25…, never an upgrade round", evs.slice(0, 6).join() === "4,8,13,16,20,25" && evs.every((r) => !isAugmentRound(r)) && nextEventRound(8) === 13, evs);
+
+  const deal = (id: string, gift?: string): EventDeal => ({ round: 4, ids: [id], first: PLAYER, ...(gift ? { gift } : {}) });
+  const seen = new Set<string>();
+  const take = (id: string, gift?: string) => {
+    seen.add(id);
+    const s = setup(["guard", "striker"], ["guard"], [], { aug: createAugmentState() });
+    econOf(s.pAug);
+    s.board.hp.player = 100;
+    const was = { gold: s.pAug.econ!.gold, slots: s.pAug.econ!.slots, merges: s.p[0].merges, pay: earnings(s.pAug.econ!), atk: s.p.map((u) => u.atk), hp: s.p.map((u) => u.maxHp) };
+    takeEvent(id, deal(id, gift), s.board, PLAYER, s.pAug, 200);
+    refreshForRound(s.board, s.pAug, s.eAug);
+    return { s, e: s.pAug.econ!, was };
+  };
+  const t = take("treasure");
+  check("treasure", "6 gold", t.e.gold - t.was.gold === EVENT_GOLD);
+  const mi = take("mine");
+  const pays = [earnRound(mi.s.pAug).upgrades, earnRound(mi.s.pAug).upgrades];
+  check("mine", "1 gold every round, and income still costs the same", pays.join() === "1,1" && incomeCost(mi.e) === ECON.income1, pays);
+  const ho = take("hospital");
+  check("hospital", "20% of the start back, never past it", ho.s.board.hp.player === 140 && (takeEvent("hospital", deal("hospital"), Object.assign(ho.s.board, { hp: { player: 195, enemy: 200 } }), PLAYER, ho.s.pAug, 200), ho.s.board.hp.player === 200));
+  const la = take("land");
+  check("land", "a slot, on the board at once", la.e.slots === la.was.slots + 1 && capacityOf(la.s.board, PLAYER) === la.e.slots);
+  const pr = take("promotion");
+  check("promotion", "the front unit gains a level", pr.s.p[0].merges === pr.was.merges + EVENT_PROMOTE && pr.s.p[1].merges === 0);
+  const gi = take("gift", "whetstone");
+  check("gift", "the silver upgrade on the card", gi.s.pAug.active.join() === "whetstone");
+  const sa = take("sale");
+  check("sale", "the next unit sells for triple", sellValue(4, sa.e) === sellValue(4) * 3);
+  const fe = take("feast");
+  check("feast", "+4/+8 for every unit", fe.s.p.every((u, i) => u.atk - fe.was.atk[i] === FEAST.atk && u.maxHp - fe.was.hp[i] === FEAST.hp));
+  settleRound(resolveRound(fe.s.board), PLAYER, fe.s.pAug, fe.s.board);
+  refreshForRound(fe.s.board, fe.s.pAug, fe.s.eAug);
+  check("feast", "gone after the round", fe.s.p.every((u, i) => u.atk === fe.was.atk[i]));
+  const re = take("recruit");
+  re.e.gold = 10;
+  aiEconomyCommit(re.s.board, PLAYER, re.s.pAug, 4, { difficulty: "easy" });
+  check("recruit", "2 extra levels, once, with a card", !re.e.recruit && Math.max(...sideUnits(re.s.board, PLAYER).map((u) => u.merges)) >= EVENT_BOOST, sideUnits(re.s.board, PLAYER).map((u) => u.merges));
+
+  // Dealing: the same three from either side, the one behind first.
+  const a = createAugmentState(), b = createAugmentState();
+  takeAugment(a, "whetstone", []);
+  const wrong: string[] = [];
+  const counts = new Map<string, number>();
+  let ties = 0;
+  for (let i = 0; i < 2000; i++) {
+    const hp = { player: 60 + (i % 5) * 20, enemy: 100 };
+    const one = dealEvent(`s${i}`, 8, { ...newBoard(), hp }, a, b, 200, true);
+    const two = dealEvent(`s${i}`, 8, { ...newBoard(), hp: { player: hp.enemy, enemy: hp.player } }, b, a, 200, false);
+    if (one.ids.join() !== two.ids.join() || one.gift !== two.gift || one.first === two.first || new Set(one.ids).size !== 3 || one.gift === "whetstone") wrong.push(`s${i}`);
+    if (hp.player !== 100 && (one.first === PLAYER) !== hp.player < 100) wrong.push(`first ${i}`);
+    if (hp.player === 100 && one.first === PLAYER) ties++;
+    for (const id of one.ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  check("events", "both devices deal the same three, and whoever is behind picks first (a tie is a coin toss)", wrong.length === 0 && ties > 150 && ties < 250, [wrong.slice(0, 5), ties]);
+  check("events", "each is dealt about as often", EVENTS.every((e) => Math.abs((counts.get(e.id) ?? 0) / 2000 - 1 / 3) < 0.06), [...counts]);
+  const gifts = new Set(Array.from({ length: 2000 }, (_, i) => dealEvent(`g${i}`, 8, newBoard(), a, b, 200)).flatMap((d) => d.gift ?? []));
+  check("events", "free upgrades help any row", gifts.size >= 4 && !["adrenaline", "precision-strikes", "reinforced-plating", "iron-will", "market-stall"].some((id) => gifts.has(id)), [...gifts]);
+  const healthy = Array.from({ length: 300 }, (_, i) => dealEvent(`h${i}`, 4, newBoard(), a, b, 200, true, false)).flatMap((d) => d.ids);
+  check("events", "no hospital at full health, no free upgrade with upgrades off", !healthy.includes("hospital") && !healthy.includes("gift"));
+  const st = createAugmentState();
+  takeEvent("feast", deal("feast"), newBoard(), PLAYER, st, 200);
+  const sent = unpackCommit(JSON.parse(JSON.stringify(packCommit(4, [[]], st))), ENEMY, 1).aug;
+  check("events", "arrives with an online commit", sent.feast === true && eventTaken(sent, 4) === "feast");
+  check("events", "the setting survives on the board", rulesOf(cloneBoard(newBoard({ events: false }))).events === false && rulesOf(newBoard()).events === true);
+  for (const e of EVENTS) check("events", `${e.id} has a check`, seen.has(e.id));
 }
 
 // --- Commanders --------------------------------------------------------------

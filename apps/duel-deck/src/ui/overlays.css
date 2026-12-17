@@ -940,6 +940,9 @@ button.unit-entry__aug:hover, button.unit-entry__aug:focus-visible { border-colo
 .aug-cards--picked .aug-card { pointer-events: none; }
 .aug-card--chosen { transform: translateY(-10px) scale(1.07); }
 .aug-card--away { opacity: 0.2; transform: scale(0.94); }
+/* Round events: the other player has it. */
+.aug-card--taken .aug-card__inner > :not(.aug-card__tag) { opacity: 0.35; }
+.aug-card--taken .aug-card__tag { background: #d9788a; }
 
 /* A light band sweeping across gold and prismatic frames (transform only). */
 .aug-card--gold::before,

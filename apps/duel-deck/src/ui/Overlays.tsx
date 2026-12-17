@@ -56,6 +56,11 @@ interface AugmentPanelProps {
   /** Commanders: their own title, and each card's tag (instead of an upgrade's category). */
   title?: string;
   tags?: Record<string, string>;
+  /** The button before a card is tapped, or (`busy`) what's being waited for, when nothing can be taken yet. */
+  prompt?: string;
+  busy?: string;
+  /** Round events: offers already gone, and who took each. */
+  taken?: Record<string, string>;
 }
 
 /**
@@ -102,6 +107,9 @@ export function AugmentPanel({
   preview,
   title,
   tags,
+  prompt,
+  busy,
+  taken,
 }: AugmentPanelProps) {
   // Two steps, so one stray tap can't lock in an upgrade for the whole match:
   // tapping a card only selects it, and "Take" commits the selection.
@@ -122,10 +130,10 @@ export function AugmentPanel({
   }, [offerKey]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const select = (id: string) => {
-    if (preview || picked || peeking || performance.now() < armedAt.current) return;
+    if (preview || busy || taken?.[id] || picked || peeking || performance.now() < armedAt.current) return;
     setSelected(id);
   };
-  const selectedDef = offers.find((a) => a.id === selected);
+  const selectedDef = busy || (selected && taken?.[selected]) ? undefined : offers.find((a) => a.id === selected);
   const choose = (id: string, unitId?: string) => {
     if (picked || peeking) return;
     if (prefersReducedMotion()) return onPick(id, unitId);
@@ -218,10 +226,11 @@ export function AugmentPanel({
                   <button
                     className={`aug-card aug-card--${rarityOf(a)}${
                       picked ? (picked === a.id ? " aug-card--chosen" : " aug-card--away") : ""
-                    }${selected === a.id && !picked ? " aug-card--selected" : ""}`}
+                    }${selected === a.id && !picked ? " aug-card--selected" : ""}${taken?.[a.id] ? " aug-card--taken" : ""}`}
                     style={{ "--i": i } as React.CSSProperties}
                     onClick={() => select(a.id)}
                     aria-pressed={selected === a.id}
+                    aria-disabled={!!taken?.[a.id] || undefined}
                     tabIndex={peeking ? -1 : undefined}
                   >
                     <span className="aug-card__bg" aria-hidden="true" />
@@ -230,7 +239,7 @@ export function AugmentPanel({
                         {a.icon}
                       </span>
                       <span className="aug-card__name">{a.name}</span>
-                      <span className="aug-card__tag">{tags?.[a.id] ?? (a.target ? "Choose a unit" : CATEGORY_LABEL[a.category])}</span>
+                      <span className="aug-card__tag">{taken?.[a.id] ?? tags?.[a.id] ?? (a.target ? "Choose a unit" : CATEGORY_LABEL[a.category])}</span>
                       {a.repeatable && !onBack && <span className="aug-card__again">🔁 Can pick again</span>}
                       <span className="aug-card__desc">{a.description}</span>
                     </span>
@@ -267,7 +276,7 @@ export function AugmentPanel({
                     Take {selectedDef.icon} {selectedDef.name}
                   </>
                 ) : (
-                  (tags ? "Tap a commander to choose it" : "Tap an upgrade to choose it")
+                  (busy ?? prompt ?? "Tap an upgrade to choose it")
                 )}
               </button>
             )}
@@ -1231,7 +1240,7 @@ export function RoundStatsPanel({ round, stats, winner, cap, earned, gold, growt
               ["Every round", earned.base, undefined],
               ["Income bought", earned.income, undefined],
               ["Interest", earned.interest, `on the ${earned.held}🪙 you held: +1 per ${earned.per}, up to +${earned.most}`],
-              ...(earned.upgrades ? [["Your upgrades", earned.upgrades, "War bonds, Last reserves"]] : []),
+              ...(earned.upgrades ? [["Upgrades and events", earned.upgrades, "War bonds, Last reserves, Scavenger, Gold mine"]] : []),
               ["Catch-up", earned.lost, earned.lost ? "you lost the round before, well behind on health" : `+${ECON.lossGold} after a lost round, once you're well behind on health`],
               ...(tradeLines
                 ? tradeLines.map((l) => [
@@ -1405,7 +1414,7 @@ function GoldInfo({ purse, startHp, upgradeBought }: { purse: Econ; startHp: num
           {row("Every round", `+${ECON.income}`)}
           {row("Income bought", `+${purse.incomes}`, purse.incomes ? undefined : `buy +1 for ${incomeCost(purse)}🪙`)}
           {row("Catch-up", `+${ECON.lossGold}`, `if you lose this round and are ${catchUpGap(startHp)}♥ or more behind`)}
-          {upgradeGold(purse) > 0 && row("Your upgrades", `+${upgradeGold(purse)}`, "War bonds, Last reserves, Scavenger")}
+          {upgradeGold(purse) > 0 && row("Upgrades and events", `+${upgradeGold(purse)}`, "War bonds, Last reserves, Scavenger, Gold mine")}
           {row(
             "Interest",
             `+${interest}`,
@@ -1442,7 +1451,7 @@ export type MatchInfoTab = "round" | "gold" | "row";
  * bans, upgrades). Opened from the gold in the gold bar or its class meter.
  */
 export function MatchInfoPanel({
-  tab: startTab, purse, foe, startHp, upgradeBought, round, gains, onGains, onStats, onReplay, synergy, upgrades, onUpgrades, onClose,
+  tab: startTab, purse, foe, startHp, upgradeBought, round, gains, onGains, onStats, onReplay, synergy, upgrades, nextEvent, onUpgrades, onClose,
 }: {
   tab: MatchInfoTab;
   purse: Econ;
@@ -1458,6 +1467,8 @@ export function MatchInfoPanel({
   onReplay?: () => void;
   synergy: SynergyGoal | null;
   upgrades: [number, number];
+  /** The round the next event comes in, when the match has them. */
+  nextEvent?: number;
   onUpgrades: () => void;
   onClose: () => void;
 }) {
@@ -1486,6 +1497,7 @@ export function MatchInfoPanel({
           (round ? (
             <>
               <p className="match-info__summary">{round.text}</p>
+              {nextEvent && <p className="panel__hint">Next event: round {nextEvent}</p>}
               <div className="match-info__actions">
                 {gains > 0 && (
                   <button className="ghost-btn gains-btn" onClick={onGains}>⬆ Gains ({gains})</button>
@@ -1619,6 +1631,8 @@ export function HelpPanel({ onClose }: HelpPanelProps) {
 
         <h3>Getting stronger</h3>
         <ul className="rules">
+          <li>Before round 1 you pick a <strong>commander</strong>: a perk for the whole match.</li>
+          <li>About every 4th round there's an <strong>event</strong>: the same 3 offers for both players, one each, and whoever is behind on health picks first.</li>
           <li><strong>Merging</strong> adds half the card's stats and a level, the cheap way to grow. At the level cap (MAX, {MAX_LEVEL} unless the match settings change it) a unit's ability gets stronger, merging stops, and only gold levels take it further.</li>
           <li><strong>Upgrades</strong>: every {AUGMENT_EVERY} rounds, pick one that lasts the whole match.</li>
           <li>

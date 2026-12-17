@@ -59,6 +59,17 @@
               "e": { ".validate": "newData.isString() && newData.val().length <= 24" },
               "$other": { ".validate": false }
             },
+            "ev": {
+              "$n": {
+                ".write": "!data.exists()",
+                ".validate": "$n.length <= 3 && newData.hasChildren(['t'])",
+                "o": { "$i": { ".validate": "$i.length <= 1 && newData.isString() && newData.val().length <= 24" } },
+                "t": { ".validate": "newData.isString() && newData.val().length <= 24" },
+                "e": { ".validate": "newData.isString() && newData.val().length <= 24" },
+                "f": { ".validate": "newData.isBoolean()" },
+                "$other": { ".validate": false }
+              }
+            },
             "cfg": {
               ".write": "!data.exists()",
               ".validate": "newData.hasChildren(['hp', 'cap'])",
@@ -254,6 +265,7 @@
             "upgrades": { ".validate": "newData.isBoolean() && (!data.exists() || data.val() === newData.val())" },
             "economy": { ".validate": "newData.isBoolean() && (!data.exists() || data.val() === newData.val())" },
             "commanders": { ".validate": "newData.isBoolean() && (!data.exists() || data.val() === newData.val())" },
+            "events": { ".validate": "newData.isBoolean() && (!data.exists() || data.val() === newData.val())" },
             "levelCap": { ".validate": "(newData.val() === 8 || newData.val() === 10 || newData.val() === 12 || newData.val() === 15) && (!data.exists() || data.val() === newData.val())" },
             "$other": { ".validate": false }
           },
@@ -310,6 +322,11 @@
                 ".validate": false
               }
             }
+          },
+          "events": {
+            "p1": { ".validate": "newData.hasChildren(['r', 'id']) && newData.child('r').isNumber() && newData.child('id').isString() && newData.child('id').val().length <= 24" },
+            "p2": { ".validate": "newData.hasChildren(['r', 'id']) && newData.child('r').isNumber() && newData.child('id').isString() && newData.child('id').val().length <= 24" },
+            "$other": { ".validate": false }
           },
           "emotes": {
             "p1": { ".validate": "newData.hasChildren(['i', 'n']) && newData.child('i').isNumber() && newData.child('i').val() >= 0 && newData.child('i').val() <= 7 && newData.child('n').isNumber()" },
