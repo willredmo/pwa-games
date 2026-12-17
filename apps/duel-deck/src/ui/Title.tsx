@@ -38,6 +38,12 @@ export interface TitleProps {
   /** Start a CPU match, from the pre-match sheet. */
   onPlay: () => void;
   onResume: () => void;
+  /** Pass and play: the names typed for each player, the match in progress, and starting or resuming one. */
+  names: [string, string];
+  onNames: (names: [string, string]) => void;
+  savedHotseat: SavedMatch | null;
+  onHotseat: () => void;
+  onResumeHotseat: () => void;
   onHelp: () => void;
   onCodex: () => void;
   /** Open the daily challenge. */
@@ -77,7 +83,7 @@ export interface TitleProps {
 export function Title(props: TitleProps) {
   const { saved, difficulty } = props;
   /** The pre-match sheet: which match it's about to start, or closed. */
-  const [setup, setSetup] = useState<"cpu" | "host" | null>(null);
+  const [setup, setSetup] = useState<"cpu" | "host" | "hotseat" | null>(null);
   const closeSetup = () => setSetup(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const info = DIFFICULTY_INFO[difficulty] ?? { icon: "🤖", blurb: "" };
@@ -166,19 +172,27 @@ export function Title(props: TitleProps) {
 
         <section className="title-card" aria-labelledby="title-online">
           <h2 id="title-online" className="title-card__label">
-            <span aria-hidden="true">🌐</span> Online duel
+            <span aria-hidden="true">👥</span> Play a friend
           </h2>
           {props.rejoinCode && (
             <button className="title-play" onClick={props.onRejoin}>
               Rejoin duel · {props.rejoinCode}
             </button>
           )}
-          <div className="title__row">
+          {props.savedHotseat?.hotseat && (
+            <button className="title-play title-play--quiet" onClick={props.onResumeHotseat}>
+              Continue {props.savedHotseat.hotseat.names.join(" vs ")} · Round {props.savedHotseat.round}
+            </button>
+          )}
+          <div className="title__row title__row--three">
             <button className="title-btn" onClick={() => setSetup("host")}>
-              Host a duel <small>Your settings</small>
+              Host online <small>Your settings</small>
             </button>
             <button className="title-btn" onClick={props.onJoin}>
-              Join with code <small>Host's settings</small>
+              Join online <small>With a code</small>
+            </button>
+            <button className="title-btn" onClick={() => setSetup("hotseat")}>
+              Pass &amp; play <small>One phone</small>
             </button>
           </div>
           {props.notice && <p className="title__notice" role="status">{props.notice}</p>}
@@ -255,25 +269,43 @@ export function Title(props: TitleProps) {
           >
             <div className="panel__head">
               <h2 id="settings-title">
-                {setup === "cpu" ? `${info.icon} vs ${DIFFICULTY_LABEL[difficulty]} CPU` : "🌐 Host a duel"}
+                {setup === "cpu" ? `${info.icon} vs ${DIFFICULTY_LABEL[difficulty]} CPU` : setup === "host" ? "🌐 Host a duel" : "🤝 Pass and play"}
               </h2>
               <button className="close-btn" onClick={closeSetup} aria-label="Close">✕</button>
             </div>
             <p className="panel__hint">
-              {setup === "cpu" ? "Match settings for this match." : "Match settings for this duel. Your opponent plays under them too."}
+              {setup === "cpu" ? "Match settings for this match." : setup === "hotseat" ? "Two players, one phone. Build in secret, then watch the battle together." : "Match settings for this duel. Your opponent plays under them too."}
             </p>
-            <MatchSettings rules={props.rules} onRules={props.onRules} />
-            {setup === "cpu" && saved && <p className="title__warn sheet__warn">Ends the match in progress.</p>}
+            {setup === "hotseat" && (
+              <div className="seat-names">
+                {([0, 1] as const).map((i) => (
+                  <label key={i}>
+                    <span className="match-settings__label">Player {i + 1}</span>
+                    <input
+                      type="text"
+                      value={props.names[i]}
+                      placeholder={`Player ${i + 1}`}
+                      maxLength={12}
+                      autoComplete="off"
+                      onChange={(e) => props.onNames(i === 0 ? [e.target.value, props.names[1]] : [props.names[0], e.target.value])}
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
+            <MatchSettings rules={props.rules} onRules={props.onRules} twoPlayer={setup === "hotseat"} />
+            {((setup === "cpu" && saved) || (setup === "hotseat" && props.savedHotseat)) && <p className="title__warn sheet__warn">Ends the match in progress.</p>}
             <button
               className="primary-btn primary-btn--wide sheet__done"
               onClick={() => {
                 closeSetup();
                 if (setup === "cpu") props.onPlay();
+                else if (setup === "hotseat") props.onHotseat();
                 else props.onHost();
               }}
               autoFocus
             >
-              {setup === "cpu" ? "Start match" : "Host duel"}
+              {setup === "host" ? "Host duel" : "Start match"}
             </button>
           </div>
         </div>
@@ -307,7 +339,7 @@ const TOGGLES: { key: "easy" | "synergies" | "upgrades"; label: string; hint: st
  * The match settings: starting health and three switches. They apply to a new
  * CPU match and to a duel you host (the guest plays under the host's).
  */
-function MatchSettings({ rules, onRules }: { rules: MatchRules; onRules: (r: Partial<MatchRules>) => void }) {
+function MatchSettings({ rules, onRules, twoPlayer }: { twoPlayer?: boolean; rules: MatchRules; onRules: (r: Partial<MatchRules>) => void }) {
   const preset = (START_HP_OPTIONS as readonly number[]).includes(rules.startHp);
   /** Custom health: open while picked, holding what's typed until it's a valid number. */
   const [custom, setCustom] = useState(!preset);
@@ -392,8 +424,9 @@ function MatchSettings({ rules, onRules }: { rules: MatchRules; onRules: (r: Par
       </small>
       <span className="match-settings__label">Unlocks</span>
       <div className="title__hp" role="radiogroup" aria-label="Unlocks">
-        {UNLOCK_OPTIONS.map((o) => {
-          const on = (rules.unlocks ?? "mine") === o.id;
+        {UNLOCK_OPTIONS.filter((o) => !twoPlayer || o.id !== "even").map((o) => {
+          // With no CPU, Even and Yours are the same thing.
+          const on = (rules.unlocks ?? "mine") === o.id || (!!twoPlayer && o.id === "mine" && rules.unlocks === "even");
           return (
             <button key={o.id} role="radio" aria-checked={on} className={`hp-option${on ? " hp-option--on" : ""}`} onClick={() => onRules({ unlocks: o.id })}>
               {o.icon} {o.label}
@@ -402,7 +435,11 @@ function MatchSettings({ rules, onRules }: { rules: MatchRules; onRules: (r: Par
         })}
       </div>
       <small className="match-settings__note">
-        {UNLOCK_OPTIONS.find((o) => o.id === (rules.unlocks ?? "mine"))!.hint}. CPU matches only: online, each player gets their own unlocks.
+        {twoPlayer
+          ? rules.unlocks === "all"
+            ? "Every upgrade open to both players."
+            : "Both players get the upgrades unlocked on this phone."
+          : `${UNLOCK_OPTIONS.find((o) => o.id === (rules.unlocks ?? "mine"))!.hint}. CPU matches only: online, each player gets their own unlocks.`}
       </small>
       <div className="match-settings__toggles">
         {TOGGLES.map((t) => (

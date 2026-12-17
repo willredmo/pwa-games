@@ -10,6 +10,7 @@ import {
   type JoinError,
   type Session,
 } from "../online/room";
+import { QrCode } from "./QrCode";
 import { THIS_BUILD, newerDeploy, updateNow, type DeployInfo } from "../pwa";
 
 // Getting two devices into one room. Host: a room is made and its code shown
@@ -170,7 +171,7 @@ export function Lobby({ kind, session: initialSession, code: initialCode, onRead
           </div>
         ) : kind === "host" ? (
           <>
-            <p className="lobby__hint">Share this code with your opponent. The duel starts when they join.</p>
+            <p className="lobby__hint">Your opponent scans this with their camera, or types the code. The duel starts when they join.</p>
             <p className="lobby__rules">
               Settings: {rulesSummary(session?.rules ?? rules ?? DEFAULT_RULES).join(" · ") || "Standard"}
             </p>
@@ -181,6 +182,7 @@ export function Lobby({ kind, session: initialSession, code: initialCode, onRead
                 <span className="lobby__dots">· · · · ·</span>
               )}
             </div>
+            <div className="lobby__qr">{session && <QrCode text={link} label={`QR code to join duel ${session.code}`} />}</div>
             <button className="primary-btn primary-btn--wide" disabled={!session} onClick={() => void share()}>
               {copied ? "✓ Link copied" : "Share invite link"}
             </button>

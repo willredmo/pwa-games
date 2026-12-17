@@ -465,6 +465,8 @@ export function AugmentsView({ player, enemy, onClose }: AugmentsViewProps) {
 }
 
 interface ResultPanelProps {
+  /** Pass and play: the winner's name and the loser's; the panel is then the winner's. */
+  seats?: [string, string];
   winner: "player" | "enemy";
   round: number;
   stats: MatchStats;
@@ -656,7 +658,7 @@ function LevelChip({ merges, cap = MAX_LEVEL }: { merges: number; cap?: number }
  * falls. Units that left the row (merged into another, or replaced) stay
  * listed, faded, so the totals add up.
  */
-function UnitLedger({ stats, winner, cap, round }: { stats: MatchStats; winner: "player" | "enemy" | null; cap?: number; round?: boolean }) {
+function UnitLedger({ stats, winner, cap, round, seats }: { seats?: [string, string]; stats: MatchStats; winner: "player" | "enemy" | null; cap?: number; round?: boolean }) {
   const [tab, setTab] = useState<"player" | "enemy">("player");
   const total = roundsPlayed(stats);
   const bookFor = (s: "player" | "enemy") => (s === "player" ? stats.units : (stats.foes ?? {}));
@@ -678,7 +680,7 @@ function UnitLedger({ stats, winner, cap, round }: { stats: MatchStats; winner: 
             className={`ledger__tab ledger__tab--${s}${tab === s ? " ledger__tab--on" : ""}`}
             onClick={() => setTab(s)}
           >
-            {s === "player" ? "Your units" : "Enemy units"} ({Object.keys(bookFor(s)).length})
+            {seats ? seats[s === "player" ? 0 : 1] : s === "player" ? "Your units" : "Enemy units"} ({Object.keys(bookFor(s)).length})
           </button>
         ))}
       </div>
@@ -754,7 +756,7 @@ function UnitLedger({ stats, winner, cap, round }: { stats: MatchStats; winner: 
   );
 }
 
-export function ResultPanel({ winner, round, stats, hp, startHp, upgrades, opponent, onNewMatch, newMatchLabel, onReplay, rematch, onPlayAgain, onFeedback, levelCap, xp, onProgress }: ResultPanelProps) {
+export function ResultPanel({ seats, winner, round, stats, hp, startHp, upgrades, opponent, onNewMatch, newMatchLabel, onReplay, rematch, onPlayAgain, onFeedback, levelCap, xp, onProgress }: ResultPanelProps) {
   const won = winner === "player";
   const mvp = mvpOf(stats);
   const rounds = stats.won + stats.lost + stats.drawn;
@@ -764,19 +766,19 @@ export function ResultPanel({ winner, round, stats, hp, startHp, upgrades, oppon
       <ResultBackdrop won={won} />
       <div className={`panel panel--center panel--result ${won ? "panel--victory" : "panel--defeat"}`}>
         <div className="result-emblem" aria-hidden="true">{won ? "🏆" : "🛡️"}</div>
-        <h2>{won ? "Victory" : "Defeat"}</h2>
+        <h2>{seats ? `${seats[0]} wins!` : won ? "Victory" : "Defeat"}</h2>
         <p className="result-sub">
-          {won ? "You emptied their HP pool" : "Your HP pool hit zero"} on round {round} · {opponent}
+          {seats ? `${seats[1]}'s health hit zero` : won ? "You emptied their HP pool" : "Your HP pool hit zero"} on round {round} · {opponent}
         </p>
 
         <div className="result-hp">
           <div className="result-hp__row">
-            <span>You</span>
+            <span>{seats?.[0] ?? "You"}</span>
             <div className="result-hp__track"><div className="result-hp__fill result-hp__fill--player" style={{ width: pct(hp.player) }} /></div>
             <b>{Math.max(0, hp.player)}</b>
           </div>
           <div className="result-hp__row">
-            <span>Enemy</span>
+            <span>{seats?.[1] ?? "Enemy"}</span>
             <div className="result-hp__track"><div className="result-hp__fill result-hp__fill--enemy" style={{ width: pct(hp.enemy) }} /></div>
             <b>{Math.max(0, hp.enemy)}</b>
           </div>
@@ -815,7 +817,7 @@ export function ResultPanel({ winner, round, stats, hp, startHp, upgrades, oppon
           <Stat i={7} label="Best win streak" value={stats.bestStreak} sub={stats.healed > 0 ? `healed ${stats.healed} HP` : undefined} />
         </div>
 
-        <UnitLedger stats={stats} winner={winner} cap={levelCap} />
+        <UnitLedger stats={stats} winner={winner} cap={levelCap} seats={seats} />
 
         {upgrades.length > 0 && (
           <div className="result-upgrades">

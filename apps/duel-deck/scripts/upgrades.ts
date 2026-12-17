@@ -47,6 +47,8 @@ import {
 } from "../src/game/match";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
 import { ECON, affordable, cardPrice, payCard, earnRound, earnings, econOf, incomeCost, interestOf, levelCost, slotCost, LEVY_CAP, TRADE_GOLD_CAP, merchantGold } from "../src/game/economy";
+import { joinRows, mirrorBoard, mirrorFight } from "../src/game/hotseat";
+import { qrMatrix } from "../src/ui/qr";
 import { packCommit, unpackCommit } from "../src/online/room";
 import { MAX_LEVEL as PROGRESSION_MAX, MAX_MATCH_XP, STARTER, TRACK, levelOf, matchXp, unlockedAt, xpToNext } from "../src/game/progression";
 
@@ -1282,6 +1284,57 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   const fr = resolveRound(f.board);
   const swings = attacks(fr).filter((a) => a.attacker === f.p[0].id && !a.tag).map((a) => a.damage);
   check("feint", "+1/+3, and +6 attack after the dodge", f.p[0].atk === 6 && f.p[0].maxHp === 53 && swings[0] === 6 && swings[1] === 12 && buffs(fr).some((x) => x.label === "Feint" && x.atk === 6), swings);
+}
+
+// --- Pass and play: the two sides swap when the phone does -----------------------
+
+{
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const PIECES = ["guard", "striker", "skirmisher", "lancer", "warden", "acolyte", "sentinel", "golem", "bulwark"];
+  const any = () => Array.from({ length: 3 + Math.floor(Math.random() * 5) }, () => PIECES[Math.floor(Math.random() * PIECES.length)]);
+  let twice = true;
+  let joined = true;
+  let fights = true;
+  let pools = true;
+  for (let i = 0; i < 60; i++) {
+    const s = setup(any(), any(), ["sabotage", "thorns"], { enemyUps: ["feint"] });
+    s.board.hp = { player: 90, enemy: 170 };
+    const fight = { committed: s.board, result: resolveRound(s.board) };
+    const back = mirrorBoard(mirrorBoard(s.board));
+    twice &&= same(back.slots, s.board.slots) && same(back.hp, s.board.hp);
+    // Each player built on their own copy of the round, across from an old enemy row.
+    const alone = (b: Board) => {
+      const c = cloneBoard(b);
+      c.slots.enemy = c.slots.enemy.map((lane) => lane.map(() => null));
+      c.hp.enemy = 1;
+      return c;
+    };
+    const both = joinRows(alone(s.board), alone(mirrorBoard(s.board)));
+    refreshForRound(both, s.pAug, s.eAug);
+    joined &&= same(both.slots.enemy, s.board.slots.enemy) && same(both.slots.player, s.board.slots.player);
+    pools &&= both.hp.player === 90 && both.hp.enemy === 170;
+    const seen = mirrorFight(fight).result;
+    const other = { player: "enemy", enemy: "player" } as const;
+    fights &&=
+      seen.roundWinner === (fight.result.roundWinner && other[fight.result.roundWinner]) &&
+      seen.hpLoss === fight.result.hpLoss &&
+      seen.damageDealt.player === fight.result.damageDealt.enemy;
+  }
+  check("hotseat", "swapping sides twice changes nothing", twice);
+  check("hotseat", "the locked row arrives whole, with its upgrades", joined);
+  check("hotseat", "both players' own health is kept", pools);
+  check("hotseat", "a fight replays the same from either side", fights);
+}
+
+// --- The invite link's QR code ---------------------------------------------------
+
+{
+  // Decoded with Apple's Vision reader on 2026-12-17; any change here needs decoding again.
+  const m = qrMatrix("https://duel-deck-game.web.app/?join=K7QXM");
+  let h = 0x811c9dc5;
+  for (const on of m?.flat() ?? []) h = Math.imul(h ^ (on ? 1 : 2), 0x01000193) >>> 0;
+  check("qr", "the invite link's code is the one a phone read", m?.length === 29 && h === 2829011766, [m?.length, h]);
+  check("qr", "a preview link still fits", !!qrMatrix("https://duel-deck-game--phone-dacn0ter.web.app/?join=K7QXM"));
 }
 
 // --- Coverage ----------------------------------------------------------------

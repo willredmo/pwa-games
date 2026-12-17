@@ -23,6 +23,7 @@ import { ProgressPanel } from "./ui/Progress";
 import { ChallengeScreen } from "./ui/Challenge";
 import { dailyChallenge, dayKey, loadResults, recordTry } from "./game/challenge";
 import { useProgress } from "./online/progress";
+import { seatNames } from "./game/hotseat";
 import { styleUnlockLevel } from "./game/progression";
 import "./App.css";
 
@@ -53,6 +54,8 @@ interface Run {
   /** Settings for a fresh CPU match. */
   rules?: MatchRules;
   online?: Session;
+  /** Pass and play: the two players' names. */
+  hotseat?: [string, string];
   /** The first-match tutorial (vs Easy, never saved). */
   tutorial?: boolean;
   /** A daily challenge (its UTC day). */
@@ -79,6 +82,7 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
   /** The save as the title screen last read it, for the Continue button. */
   const [saved, setSaved] = useState<SavedMatch | null>(loadMatch);
+  const [savedHotseat, setSavedHotseat] = useState<SavedMatch | null>(() => loadMatch("hotseat"));
   const [run, setRun] = useState<Run | null>(null);
   const [help, setHelp] = useState(false);
   const [units, setUnits] = useState(false);
@@ -155,6 +159,13 @@ export default function App() {
     setScreen("game");
   };
 
+  /** Pass and play: a fresh match, or the one in progress. */
+  const startHotseat = (resume: SavedMatch | null) => {
+    if (settings.sound) unlockSound();
+    setRun({ id: ++runId.n, resume, difficulty: "normal", rules: { ...rulesFrom(settings), ...(settings.unlocks === "even" ? { unlocks: "mine" as const } : {}) }, hotseat: resume?.hotseat?.names ?? seatNames(settings.names) });
+    setScreen("game");
+  };
+
   /** Play a day's challenge in a Game (its picks on the normal board), then back to the calendar. */
   const startChallenge = (day: string) => {
     if (settings.sound) unlockSound();
@@ -205,6 +216,7 @@ export default function App() {
     setRun(null);
     setScreen("title");
     setSaved(loadMatch()); // may have been cleared, or advanced several rounds
+    setSavedHotseat(loadMatch("hotseat"));
   };
 
   const rejoin = async () => {
@@ -236,6 +248,7 @@ export default function App() {
           difficulty={run.difficulty}
           rules={run.rules}
           online={run.online}
+          hotseat={run.hotseat}
           tutorial={run.tutorial}
           challenge={
             run.challenge && {
@@ -274,7 +287,7 @@ export default function App() {
               ? undefined
               : (difficulty, rules) => {
                   if (settings.sound) unlockSound();
-                  setRun({ id: ++runId.n, resume: null, difficulty, rules });
+                  setRun({ id: ++runId.n, resume: null, difficulty, rules, hotseat: run.hotseat });
                 }
           }
           onFeedback={(context) => void openFeedback(context)}
@@ -299,6 +312,11 @@ export default function App() {
           }}
           onPlay={() => start(settings.difficulty, null)}
           onResume={() => saved && start(saved.difficulty ?? settings.difficulty, saved)}
+          names={settings.names}
+          onNames={(names) => setSettings((s) => ({ ...s, names }))}
+          savedHotseat={savedHotseat}
+          onHotseat={() => startHotseat(null)}
+          onResumeHotseat={() => startHotseat(savedHotseat)}
           onHelp={() => setHelp(true)}
           onCodex={() => setUnits(true)}
           onChallenge={() => setChallengeView({ day: dayKey() })}

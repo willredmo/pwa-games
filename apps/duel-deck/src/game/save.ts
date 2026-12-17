@@ -4,6 +4,7 @@ import type { Board } from "../engine/types";
 import type { AugmentState } from "./augments";
 import type { Difficulty } from "./match";
 import type { MatchStats } from "./stats";
+import type { Hotseat } from "./hotseat";
 
 // The saved match, and the settings that outlive it.
 //
@@ -14,6 +15,10 @@ import type { MatchStats } from "./stats";
 // opponent's row is the server's copy, not ours to restore.
 
 const MATCH_KEY = "duel-deck:match";
+/** A pass-and-play match has its own save, so it never ends a CPU match in progress. */
+const HOTSEAT_KEY = "duel-deck:hotseat";
+export type MatchKind = "cpu" | "hotseat";
+const keyOf = (kind: MatchKind) => (kind === "hotseat" ? HOTSEAT_KEY : MATCH_KEY);
 /** Bump when the saved shape changes — older saves are then ignored. */
 const SAVE_VERSION = 6;
 
@@ -37,16 +42,20 @@ export interface SavedMatch {
   frozen?: number[];
   /** Seeds the upgrade rarities (`rollRarity`); absent in older saves, which get a new one. */
   seed?: string;
+  /** Pass and play: who holds the phone, and the other player's things. */
+  hotseat?: Hotseat;
 }
 
-export function loadMatch(): SavedMatch | null {
+export function loadMatch(kind: MatchKind = "cpu"): SavedMatch | null {
   try {
-    const raw = localStorage.getItem(MATCH_KEY);
+    const raw = localStorage.getItem(keyOf(kind));
     if (!raw) return null;
     const s = JSON.parse(raw) as SavedMatch;
     if (s.version !== SAVE_VERSION || !s.board || !s.player || !s.enemy) return null;
     if (!Number.isInteger(s.round) || !Array.isArray(s.offer)) return null;
+    if ((kind === "hotseat") !== !!s.hotseat) return null;
     reserveUnitIds(s.board);
+    if (s.hotseat?.locked) reserveUnitIds(s.hotseat.locked.board);
     return s;
   } catch {
     return null; // corrupt or storage disabled — start fresh
@@ -55,15 +64,15 @@ export function loadMatch(): SavedMatch | null {
 
 export function saveMatch(s: Omit<SavedMatch, "version">) {
   try {
-    localStorage.setItem(MATCH_KEY, JSON.stringify({ ...s, version: SAVE_VERSION }));
+    localStorage.setItem(keyOf(s.hotseat ? "hotseat" : "cpu"), JSON.stringify({ ...s, version: SAVE_VERSION }));
   } catch {
     /* not persisting is fine — the match still plays */
   }
 }
 
-export function clearMatch() {
+export function clearMatch(kind: MatchKind = "cpu") {
   try {
-    localStorage.removeItem(MATCH_KEY);
+    localStorage.removeItem(keyOf(kind));
   } catch {
     /* nothing to clear if storage is unavailable */
   }
@@ -103,6 +112,8 @@ export interface Settings {
   look: Look;
   /** Graphics quality for this device (game/graphics.ts). */
   graphics: Graphics;
+  /** Pass and play: the two players' names as typed ("" = Player 1 / Player 2). */
+  names: [string, string];
 }
 
 /**
@@ -127,6 +138,7 @@ const DEFAULTS: Settings = {
   unlocks: "mine",
   look: "normal",
   graphics: "high",
+  names: ["", ""],
 };
 /** Mirrors LEVEL_CAP_OPTIONS in match.ts, for the same reason as START_HP_RANGE below. */
 const LEVEL_CAPS = [8, 10, 12, 15];
@@ -175,6 +187,7 @@ export function loadSettings(): Settings {
     // Kawaii and Blood used to be switches of their own.
     look: LOOKS.includes(saved.look as Look) ? saved.look! : saved.kawaii ? "kawaii" : saved.blood ? "bloody" : DEFAULTS.look,
     graphics: GRAPHICS.includes(saved.graphics as Graphics) ? saved.graphics! : DEFAULTS.graphics,
+    names: Array.isArray(saved.names) ? [String(saved.names[0] ?? ""), String(saved.names[1] ?? "")] : DEFAULTS.names,
   };
 }
 

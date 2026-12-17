@@ -81,6 +81,8 @@ import { HP_BAR_BLAST_MS, HpBarBlast } from "./HpBarBlast";
 import { blastOn, type Graphics } from "../game/graphics";
 import { RoundBanner, type BannerTone } from "./RoundBanner";
 import { PatchNotes } from "./PatchNotes";
+import { PassCover } from "./PassCover";
+import { emptySeat, joinRows, mirrorBoard, mirrorFight, otherSeat, type Hotseat } from "../game/hotseat";
 import { UnitPortrait } from "./UnitPortrait";
 import { OfferInfo, UnitInfo, type Dock } from "./UnitInfo";
 import {
@@ -226,6 +228,11 @@ export interface GameProps {
   onBattleLog: (on: boolean) => void;
   /** Back to the title screen (New match, or leaving a finished one). */
   onExit: () => void;
+  /**
+   * Pass and play: both players on this phone, by name (a resumed match keeps
+   * its own). See game/hotseat.ts for how the sides swap.
+   */
+  hotseat?: [string, string];
   /** Set for an online match: the opponent is a person, not `aiCommit`. */
   online?: Session;
   /** The first-match tutorial: coach card, set first offers, never saved or logged. */
@@ -266,7 +273,7 @@ export interface GameProps {
   };
 }
 
-export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, sound, onSound, music, onMusic, look, onLook, graphics, onGraphics, battleLog, onBattleLog, onExit, online, tutorial, rules: startRules, onRematch, onPlayAgain, onFeedback, onProgress, challenge }: GameProps) {
+export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, sound, onSound, music, onMusic, look, onLook, graphics, onGraphics, battleLog, onBattleLog, onExit, online, tutorial, rules: startRules, onRematch, onPlayAgain, onFeedback, onProgress, challenge, hotseat }: GameProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   /** The match being resumed, if any; resuming always lands in the pick phase. */
@@ -334,8 +341,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     online ? `${online.code}:${matchOf(online)}` : tutorial ? "tutorial" : (saved?.seed ?? newUpgradeSeed()),
   );
   const rarityFor = (r: number) => rollRarity(upgradeSeed, upgradeTier(r));
+  const saveKind = hotseat ? ("hotseat" as const) : ("cpu" as const);
   const save = (raw: Omit<SavedMatch, "version">) => {
-    const s = { ...raw, seed: upgradeSeed };
+    const s = { ...raw, seed: upgradeSeed, ...(hot.current ? { hotseat: hot.current } : {}) };
     lastSave.current = s;
     // An online match lives in the room, not in localStorage: half of it is
     // the opponent's, so a local restore would put the two devices out of
@@ -345,7 +353,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   };
   /** Balance telemetry for this match (game/telemetry.ts). */
   const [matchLog] = useState(() =>
-    tutorial || challenge ? MatchLog.none() : online ? MatchLog.online(online.code, online.me, matchOf(online)) : MatchLog.cpu(!!saved, saved?.difficulty ?? startDifficulty),
+    tutorial || challenge || hotseat ? MatchLog.none() : online ? MatchLog.online(online.code, online.me, matchOf(online)) : MatchLog.cpu(!!saved, saved?.difficulty ?? startDifficulty),
   );
   useEffect(() => {
     matchLog.config({ hp: rules.startHp, cap: rules.levelCap, syn: rules.synergies, up: rules.upgrades, easy: rules.easy, ...(rules.economy ? { eco: true } : {}) });
@@ -677,6 +685,30 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const [startEnemy] = useState<AugmentState>(() => saved?.enemy ?? chStart?.enemy ?? startAug());
   const playerAug = useRef<AugmentState>(startPlayer);
   const enemyAug = useRef<AugmentState>(startEnemy);
+  /** Pass and play: who holds the phone, and the other player's things (null otherwise). */
+  const [startHot] = useState<Hotseat | null>(() =>
+    !hotseat
+      ? null
+      : (saved?.hotseat ?? {
+          names: hotseat,
+          seat: 0,
+          turn: 1,
+          start: { board: cloneBoard(board), aug: structuredClone(startPlayer) },
+          other: emptySeat(),
+        }),
+  );
+  const hot = useRef(startHot);
+  /** The other player's view of the last round, shown on their next turn (not saved, as for a CPU match). */
+  const otherRound = useRef<{ gains: Growth[]; earned: Earned | null; lastRound: { long: string; short: string } | null; syn: Archetype | null }>({
+    gains: [],
+    earned: null,
+    lastRound: null,
+    syn: null,
+  });
+  /** The phone is changing hands: everything is hidden until the next player says they have it. */
+  const [covered, setCovered] = useState(!!hotseat);
+  /** Pass and play: the names of the player on this side of the board. */
+  const seatName = (side: Side) => (hot.current ? hot.current.names[side === PLAYER ? hot.current.seat : otherSeat(hot.current.seat)] : side === PLAYER ? "You" : "Enemy");
   /**
    * The board as committed, before any blows land — every unit alive and in
    * queue order. Fallen units respawn at the end of the round, so this snapshot
@@ -788,6 +820,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       showBanner("Daily challenge", "neutral", `${level[0].toUpperCase()}${level.slice(1)} · beat the enemy row`);
       return;
     }
+    if (hot.current) return; // announced when the cover comes off
     const changed = rulesSummary(rules);
     showBanner(`Round ${round}`, "neutral", changed.length > 0 ? changed.join(" · ") : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -816,8 +849,21 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       scoutRef.current = next;
       if (rules.economy) {
         lastEarned.current = earnRound(playerAug.current);
-        earnRound(enemyAug.current);
+        const theirs = earnRound(enemyAug.current);
+        otherRound.current.earned = theirs;
       }
+      // Pass and play: whoever just built second starts the next round.
+      if (hot.current) {
+        hot.current = { ...hot.current, turn: 1, locked: undefined, start: { board: cloneBoard(next), aug: structuredClone(playerAug.current) } };
+      }
+      openTurn(next, roundNum);
+    },
+    [refreshed, showBanner],
+  );
+
+  /** Deal a player their round: cards, and the upgrade choice when it's due. */
+  const openTurn = useCallback(
+    (next: Board, roundNum: number) => {
       // Frozen cards keep their slot; the rest are dealt fresh.
       const keep = frozenRef.current;
       const prevOffer = offerRef.current;
@@ -872,11 +918,58 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       // round, and the banner named it every round (a player's report, 2026-12-03).
       const synNote = syn && syn !== announcedSyn.current ? ` · ${SYNERGIES[syn].icon} ${SYNERGIES[syn].name}!` : "";
       announcedSyn.current = syn;
-      showBanner(augs.length > 0 ? `Round ${roundNum} · Upgrade!${synNote}` : `Round ${roundNum}${synNote}`, "neutral");
+      if (hot.current) setCovered(true);
+      else showBanner(augs.length > 0 ? `Round ${roundNum} · Upgrade!${synNote}` : `Round ${roundNum}${synNote}`, "neutral");
       setPhase(augs.length > 0 ? "augment" : "pick");
     },
-    [refreshed, showBanner],
+    [showBanner],
   );
+
+  /**
+   * Pass and play: the first builder is done. Put their row away and hand the
+   * board over as the round began, so nothing they did can be seen.
+   */
+  const passPhone = (current: Board) => {
+    const h = hot.current!;
+    const mine = { offer: offerRef.current, frozen: frozenRef.current, stats: statsRef.current };
+    const theirs = h.other;
+    const was = otherRound.current;
+    otherRound.current = { gains: [], earned: lastEarned.current, lastRound, syn: announcedSyn.current };
+    hot.current = {
+      ...h,
+      seat: otherSeat(h.seat),
+      turn: 2,
+      locked: { board: cloneBoard(current), aug: playerAug.current },
+      other: mine,
+    };
+    playerAug.current = enemyAug.current;
+    enemyAug.current = structuredClone(h.start.aug);
+    offerRef.current = theirs.offer;
+    frozenRef.current = theirs.frozen;
+    statsRef.current = theirs.stats;
+    setFrozen(theirs.frozen);
+    // Their own view of the last round.
+    lastEarned.current = was.earned;
+    announcedSyn.current = was.syn;
+    [lastTrade.current, lastFoeTrade.current] = [lastFoeTrade.current, lastTrade.current];
+    if (lastFight.current) lastFight.current = mirrorFight(lastFight.current);
+    setGains(was.gains);
+    setLastRound(was.lastRound);
+    setBuildTab("cards");
+    setEnemyOpen(false);
+    setRerollN((n) => n + 1);
+    boughtUpgrade.current = false;
+    openTurn(refreshed(mirrorBoard(h.start.board)), roundRef.current);
+  };
+  const passPhoneRef = useRef(passPhone);
+  passPhoneRef.current = passPhone;
+
+  /** Pass and play: the named player has the phone. */
+  const uncover = () => {
+    setCovered(false);
+    const changed = round === 1 ? rulesSummary(rules) : [];
+    showBanner(`Round ${round}${phase === "augment" ? " · Upgrade!" : ""}`, "neutral", changed.length > 0 ? changed.join(" · ") : null);
+  };
 
   /**
    * Online: the row as committed, held until the opponent's arrives. A ref,
@@ -1001,6 +1094,18 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         );
         setSelected(null);
         setPhase("waiting");
+        return;
+      }
+      if (hot.current) {
+        if (hot.current.turn === 1 || !hot.current.locked) {
+          passPhoneRef.current(current);
+          return;
+        }
+        // Both rows are in: the first builder's joins the board for the fight.
+        const both = joinRows(current, hot.current.locked.board);
+        enemyAug.current = hot.current.locked.aug;
+        refreshForRound(both, playerAug.current, enemyAug.current);
+        playRound(both);
         return;
       }
       const committed = cloneBoard(current);
@@ -1733,7 +1838,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     // commit, so there's nothing to do here but take ours.
     const enemyHad = enemyAug.current.active.length;
     // A bought upgrade is this side's alone: the CPU buys its own with gold.
-    if (!online && !bought) aiTakeAugment(next, ENEMY, enemyAug.current, rarityFor(round), difficultyRef.current, playerHad, aiTrace.current, cpuAllowed());
+    if (!online && !hot.current && !bought) aiTakeAugment(next, ENEMY, enemyAug.current, rarityFor(round), difficultyRef.current, playerHad, aiTrace.current, cpuAllowed());
     matchLog.augment(round, {
       o: augOffers.map((a) => a.id),
       t: id,
@@ -1806,12 +1911,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       }
       const grew: Growth[] = [];
       const healed = settleRound(result, PLAYER, playerAug.current, committed, grew);
-      const enemyHealed = settleRound(result, ENEMY, enemyAug.current, committed);
+      const enemyGrew: Growth[] = [];
+      const enemyHealed = settleRound(result, ENEMY, enemyAug.current, committed, enemyGrew);
       // Trade units' gold, both sides at once (paid with the next round's income).
       const trade = challenge ? [] : settleTrade(result, committed, playerAug.current, enemyAug.current);
       lastTrade.current = trade.filter((l) => l.side === PLAYER);
       lastFoeTrade.current = trade.filter((l) => l.side === ENEMY);
       recordRound(statsRef.current, result, committed, PLAYER, healed, trade);
+      if (hot.current) recordRound(hot.current.other.stats, result, committed, ENEMY, enemyHealed, trade);
       const log = roundLog.current;
       matchLog.round(round, {
         offer: log.offer,
@@ -1826,7 +1933,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       aiTrace.current = {};
       if (result.matchWinner) {
         // Progression XP: every finished match, more for a win. Not the tutorial.
-        if (!tutorial) setXpAward(awardMatch(result.matchWinner === PLAYER, startHpOf(result.board)));
+        // Nor pass and play: one person could win both sides of it.
+        if (!tutorial && !hot.current) setXpAward(awardMatch(result.matchWinner === PLAYER, startHpOf(result.board)));
         matchLog.end({
           won: result.matchWinner === PLAYER ? 1 : -1,
           rounds: round,
@@ -1849,26 +1957,34 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       // Round damage is the winner's survivors' attack, so name the survivors.
       const left = result.survivors?.ids.length ?? 0;
       const standing = `${left} unit${left === 1 ? "" : "s"} left standing`;
-      setLastRound({
-        short:
-          `${winner ? `${winner === PLAYER ? "You" : "Enemy"} held · ${left} left` : "Both rows wiped"}` +
-          (winner ? ` · ${winner === PLAYER ? "Enemy" : "You"} −${result.hpLoss} HP` : "") +
-          (healed > 0 ? ` · +${healed} healed` : ""),
-        long:
-        `${winner ? `${winner === PLAYER ? "You" : "Enemy"} held the row with ${standing}` : "Both rows wiped"}` +
-          ` · dealt ${dealt.player} / took ${dealt.enemy}` +
-          (winner ? ` · ${winner === PLAYER ? "Enemy" : "You"} lost ${result.hpLoss} HP` : " · no HP lost") +
-          (healed > 0 ? ` · you healed ${healed} (Field medic)` : "") +
-          (enemyHealed > 0 ? ` · enemy healed ${enemyHealed}` : "") +
-          (result.ascendantHit ? ` · 🌟 champions struck the pools for ${result.ascendantHit}` : "") +
-          bounty,
-      });
-      if (winner === PLAYER) showBanner(`You hold the row! ${left} left · −${result.hpLoss}${bounty}`, "win");
+      /** The round in a line, as one side saw it. */
+      const summaryFor = (me: Side) => {
+        const foe = me === PLAYER ? ENEMY : PLAYER;
+        const [mineHealed, theirsHealed] = me === PLAYER ? [healed, enemyHealed] : [enemyHealed, healed];
+        return {
+          short:
+            `${winner ? `${winner === me ? "You" : "Enemy"} held · ${left} left` : "Both rows wiped"}` +
+            (winner ? ` · ${winner === me ? "Enemy" : "You"} −${result.hpLoss} HP` : "") +
+            (mineHealed > 0 ? ` · +${mineHealed} healed` : ""),
+          long:
+            `${winner ? `${winner === me ? "You" : "Enemy"} held the row with ${standing}` : "Both rows wiped"}` +
+            ` · dealt ${dealt[me]} / took ${dealt[foe]}` +
+            (winner ? ` · ${winner === me ? "Enemy" : "You"} lost ${result.hpLoss} HP` : " · no HP lost") +
+            (mineHealed > 0 ? ` · you healed ${mineHealed} (Field medic)` : "") +
+            (theirsHealed > 0 ? ` · enemy healed ${theirsHealed}` : "") +
+            (result.ascendantHit ? ` · 🌟 champions struck the pools for ${result.ascendantHit}` : "") +
+            (me === PLAYER ? bounty : ""),
+        };
+      };
+      setLastRound(summaryFor(PLAYER));
+      if (hot.current) otherRound.current.lastRound = summaryFor(ENEMY);
+      if (winner && hot.current) showBanner(`${seatName(winner)} holds the row! ${left} left · −${result.hpLoss}${winner === PLAYER ? bounty : ""}`, "win");
+      else if (winner === PLAYER) showBanner(`You hold the row! ${left} left · −${result.hpLoss}${bounty}`, "win");
       else if (winner === ENEMY) showBanner(`Wiped out! ${left} left · −${result.hpLoss}${bounty}`, "lose");
       else showBanner(`Both rows fall${bounty}`, "draw");
       // The round's verdict, on the banner rather than the last blow — a draw
       // gets nothing, since neither sting would be true.
-      if (winner === PLAYER) sfx("round-win");
+      if (winner === PLAYER || (winner && hot.current)) sfx("round-win");
       else if (winner === ENEMY) sfx("round-loss");
       // Losing the match blows your row up before the result screen; winning
       // blows up the enemy's HP bar, in slow motion. Neither follows the battle
@@ -1882,8 +1998,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       t.after(() => {
         if (result.matchWinner) {
           // Online and tutorial matches were never saved; clearing would drop a real one.
-          if (!online && !tutorial) clearMatch();
-          sfx(result.matchWinner === PLAYER ? "victory" : "defeat");
+          if (!online && !tutorial) clearMatch(saveKind);
+          sfx(result.matchWinner === PLAYER || hot.current ? "victory" : "defeat");
           setPhase("over");
         } else {
           // Everyone who fell comes back: rebuild from the pre-combat roster,
@@ -1896,6 +2012,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           // are placed in canvas pixels, and placed now they landed where the
           // units stood in the bigger battle layout (far off on a phone).
           setGains(grew);
+          otherRound.current.gains = enemyGrew;
           if (grew.length > 0) {
             timeout(() => {
               const live = viewRef.current?.board;
@@ -1945,7 +2062,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   /** Where the player is, for a feedback report: mode, round, phase. */
   const feedbackContext = () =>
     [
-      online ? `online ${online.me} match ${matchOf(online)} room ${online.code}` : tutorial ? "tutorial" : challenge ? "daily challenge" : `cpu ${difficulty}`,
+      online ? `online ${online.me} match ${matchOf(online)} room ${online.code}` : tutorial ? "tutorial" : challenge ? "daily challenge" : hot.current ? `pass and play, turn ${hot.current.turn}` : `cpu ${difficulty}`,
       `round ${round}`,
       phase,
       `hp ${board.hp.player}/${board.hp.enemy} of ${startHpOf(board)}`,
@@ -1994,14 +2111,17 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     });
 
 
+  /** Pass and play, won by the player who isn't on the bottom row: the result screen shows their side. */
+  const flipResult = !!hot.current && result?.matchWinner === ENEMY;
+
   const newMatch = () => {
-    if (!online && !tutorial && !challenge) clearMatch();
+    if (!online && !tutorial && !challenge) clearMatch(saveKind);
     onExit();
   };
   /** Same opponent, same rules, a fresh match: this one's save goes. */
   const playAgain = onPlayAgain
     ? () => {
-        clearMatch();
+        clearMatch(saveKind);
         onPlayAgain(difficulty, rules);
       }
     : undefined;
@@ -2045,11 +2165,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   return (
     <div className={`app${phase === "battle" ? " app--battle" : " app--build"}${folded ? " app--fold" : ""}${shopOpen ? " app--shop" : ""}`}>
       <UpdatePrompt />
+      {covered && hot.current && (
+        <PassCover name={seatName(PLAYER)} other={seatName(ENEMY)} round={round} turn={hot.current.turn} onReady={uncover} onMenu={onExit} />
+      )}
       <SidePanels
         player={playerAug.current}
         enemy={enemyAug.current}
         stats={statsRef.current}
-        difficulty={DIFFICULTY_LABEL[difficulty]}
+        difficulty={hot.current ? seatName(ENEMY) : DIFFICULTY_LABEL[difficulty]}
       />
       <header className="app__header">
         <button className="menu-btn" onClick={() => setShowMenu(true)} aria-label="Menu" title="Menu">
@@ -2087,12 +2210,12 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       </header>
 
       {/* A challenge is one round: the health pools never move, so they're hidden. */}
-      {!challenge && <HpBar side={ENEMY} label="Enemy" hp={Math.max(0, board.hp.enemy)} max={startHpOf(board)} blown={barBlast} />}
+      {!challenge && <HpBar side={ENEMY} label={seatName(ENEMY)} hp={Math.max(0, board.hp.enemy)} max={startHpOf(board)} blown={barBlast} />}
 
       <div className="app__stage" ref={stageRef}>
         {folded && (
           <button className="enemy-strip" onClick={() => setEnemyOpen(true)} title="Show the enemy's row">
-            <span className="enemy-strip__label">Enemy</span>
+            <span className="enemy-strip__label">{seatName(ENEMY)}</span>
             <span className="enemy-strip__units">
               {sideUnits(board, ENEMY).map((u) => (
                 <span key={u.id} className="enemy-strip__unit">
@@ -2182,13 +2305,15 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           <ResultPanel
             levelCap={levelCapOf(board)}
             onReplay={lastFight.current ? startReplay : undefined}
-            winner={result.matchWinner}
+            // Pass and play celebrates whoever won, with their own numbers.
+            winner={hot.current ? PLAYER : result.matchWinner}
+            seats={hot.current ? [seatName(result.matchWinner), seatName(result.matchWinner === PLAYER ? ENEMY : PLAYER)] : undefined}
             round={round}
-            stats={statsRef.current}
-            hp={result.board.hp}
+            stats={flipResult ? hot.current!.other.stats : statsRef.current}
+            hp={flipResult ? { player: result.board.hp.enemy, enemy: result.board.hp.player } : result.board.hp}
             startHp={startHpOf(result.board)}
-            upgrades={playerAug.current.active}
-            opponent={online ? "online duel" : `${DIFFICULTY_LABEL[difficulty]} AI`}
+            upgrades={(flipResult ? enemyAug : playerAug).current.active}
+            opponent={hot.current ? "pass and play" : online ? "online duel" : `${DIFFICULTY_LABEL[difficulty]} AI`}
             onNewMatch={newMatch}
             newMatchLabel={online ? "Leave duel" : undefined}
             onPlayAgain={playAgain}
@@ -2282,6 +2407,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             battleLog={battleLog}
             onBattleLog={onBattleLog}
             difficultyLabel={DIFFICULTY_LABEL[difficulty]}
+            hotseat={hot.current?.names}
             rulesLabel={rulesSummary(rules).join(" · ") || "Standard"}
             online={!!online}
           />
@@ -2360,7 +2486,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         )}
       </div>
 
-      {!challenge && <HpBar side={PLAYER} label="You" hp={Math.max(0, board.hp.player)} max={startHpOf(board)} />}
+      {!challenge && <HpBar side={PLAYER} label={seatName(PLAYER)} hp={Math.max(0, board.hp.player)} max={startHpOf(board)} />}
 
       {/* Always rendered: the board fills the space left over, so rows that came
           and went would resize it between phases. */}
@@ -2406,7 +2532,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           }
           disabled={!chSkip && (phase !== "pick" || (!!challenge && sideUnits(board, PLAYER).length === 0))}
         >
-          {chSkip ? "⏭ Skip to result" : "⚔ Battle"}
+          {chSkip ? "⏭ Skip to result" : phase === "pick" && hot.current?.turn === 1 ? "✓ Done" : "⚔ Battle"}
         </button>
         <button
           className={`ghost-btn${speed > 1 ? " ghost-btn--on" : ""}`}

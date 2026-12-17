@@ -19,6 +19,15 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.25.0",
+    date: "Dec 17, 2026",
+    notes: [
+      "🤝 Pass and play: two players, one phone. Build your row in secret, pass the phone, then watch the battle together. Whoever builds second goes first next round, so it changes hands once a round.",
+      "Type your names before you start. The match saves itself, separately from your match against the computer. It earns no XP.",
+      "Hosting a duel shows a QR code: your opponent points their camera at it to join.",
+    ],
+  },
+  {
     version: "1.24.0",
     date: "Dec 17, 2026",
     notes: [

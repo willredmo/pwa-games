@@ -13,7 +13,7 @@ updates the patch notes, `CLAUDE.md` and (`pnpm guide`) the game guide.
 | 1 | 1.22.1 | The two bugs, the coin icon | S | live since 2026-12-17 |
 | 2 | 1.23.0 | Balance: catch-up gold, upgrades, Trade, the coin icon | M | live since 2026-12-17 |
 | 3 | 1.24.0 | New upgrades for the gaps | M | live since 2026-12-17 |
-| 4 | 1.25.0 | Pass and play, QR joining | M | 1 |
+| 4 | 1.25.0 | Pass and play, QR joining | M | live since 2026-12-17 |
 | 5 | 1.26.0 | Commanders | M | 2 |
 | 6 | 1.27.0 | Round events | M | 2 |
 | 7 | 1.28.0 | Gauntlet run | L | 5, 6 |
@@ -70,7 +70,7 @@ from the start rather than all sitting past level 60.
 - [ ] **Judge in real play:** Feint, Compound interest, Piggy bank and Training grounds
   (the CPU can't show what they're worth).
 
-## 4. Pass and play, QR joining (1.25.0)
+## 4. Pass and play, QR joining (1.25.0): live
 
 Asked for in `305pnvev`.
 
@@ -83,9 +83,9 @@ Asked for in `305pnvev`.
   2. Player 2 builds from their own side.
   3. The battle plays once for both.
 - **How:** `Game` holds one human side today. A `hotseat` mode keeps two
-  purses, offers and rerolls, and swaps which is on the bottom. The round
-  itself is the online path (`packCommit`/`unpackCommit`) without a network,
-  which also hides each side's picks properly.
+  purses, offers and rerolls, and swaps which is on the bottom. As built, the
+  board is mirrored when the phone changes hands (game/hotseat.ts) rather than
+  going through the online commit, so unit ids and stats carry over.
 - Saved and resumable. No XP, no telemetry win rates, and both players get the
   upgrades this phone has unlocked.
 

@@ -53,12 +53,14 @@ export interface MenuPanelProps {
   rulesLabel: string;
   /** An online duel: one "Leave duel" instead of Main menu / New match. */
   online?: boolean;
+  /** Pass and play: the two players' names. */
+  hotseat?: [string, string];
 }
 
 type CheckState = "idle" | "checking" | "done";
 
 export function MenuPanel(props: MenuPanelProps) {
-  const { onClose, onCodex, onNotes, onHelp, onFeedback, onNewMatch, onPlayAgain, restart, onExit, sound, onSound, music, onMusic, look, onLook, graphics, onGraphics, difficultyLabel, rulesLabel, online } = props;
+  const { onClose, onCodex, onNotes, onHelp, onFeedback, onNewMatch, onPlayAgain, restart, onExit, sound, onSound, music, onMusic, look, onLook, graphics, onGraphics, difficultyLabel, rulesLabel, online, hotseat } = props;
   const waiting = usePwaUpdate();
   const [latest, setLatest] = useState<DeployInfo | null>(null);
   const [check, setCheck] = useState<CheckState>("idle");
@@ -136,7 +138,7 @@ export function MenuPanel(props: MenuPanelProps) {
 
         <p className="menu-match">
           <span>
-            {online ? "🌐 Online duel" : `🤖 vs ${difficultyLabel}`} · ⚙️ {rulesLabel}
+            {hotseat ? `🤝 ${hotseat[0]} vs ${hotseat[1]}` : online ? "🌐 Online duel" : `🤖 vs ${difficultyLabel}`} · ⚙️ {rulesLabel}
           </span>
           <small>Fixed for this match{online ? "" : ". New match to change them"}.</small>
         </p>

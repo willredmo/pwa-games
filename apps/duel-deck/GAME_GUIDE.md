@@ -1,6 +1,6 @@
 # Duel Deck: how the game works
 
-**Snapshot of v1.24.0 (2026-12-17).** A plain-language guide to the game as it
+**Snapshot of v1.25.0 (2026-12-17).** A plain-language guide to the game as it
 stands: what a match is, every unit, the gold economy, upgrades, modes and
 progression. Numbers and the tables in the appendices come from the code, so
 they're correct for this version. To refresh this file after the game
@@ -129,10 +129,14 @@ every price as it stands. Easy mode lets you undo purchases (and rerolls).
   upgrades with a scoring table. **Hard:** fights out its options against
   your row before choosing (card pairs, merges, row order, upgrades), and
   has learned card values from real matches.
-- **Online duel:** host a room and share the code; the guest plays under the
-  host's settings. Each device runs the same deterministic battle, so both
+- **Online duel:** host a room and share the code, its QR code or a link; the
+  guest plays under the host's settings. Each device runs the same deterministic battle, so both
   players need the same game version (the lobby says who must update).
   Either player can ask for a rematch or a restart.
+- **Pass and play:** two players on one phone. Each builds in secret behind a
+  "pass the phone" cover, then both watch the battle. Whoever builds second
+  goes first next round. Both get the upgrades unlocked on that phone (or all
+  of them, with Unlocks on All). It has its own save and earns no XP.
 - **Daily challenge:** one round, the same for everyone that day (from the
   date). Seven free units, 30🪙 for levels, slots and the day's upgrades, and
   a fixed enemy row. Rated easy, medium or hard. Progression doesn't apply.
@@ -142,7 +146,7 @@ every price as it stands. Easy mode lets you undo purchases (and rerolls).
 
 ## 9. Match settings
 
-Chosen before a CPU match (and by the host for a duel):
+Chosen before a CPU or pass-and-play match (and by the host for a duel):
 
 - **Starting health:** 100, 200, 300, or custom 20-2000.
 - **Level cap:** 8, 10, 12 or 15.
@@ -156,7 +160,7 @@ Chosen before a CPU match (and by the host for a duel):
 
 - **Sign in** (email or Google) to earn XP. Guests play with the starting
   upgrades only.
-- **XP per finished match:** 100 for a loss, 250 for a win, scaled by starting
+- **XP per finished match** (not pass and play)**:** 100 for a loss, 250 for a win, scaled by starting
   health ÷ 200 (at least 20, at most 1250).
 - **The track** runs to **level 67**. Every unit and **54 upgrades** are open
   from level 1; each level after that unlocks one more upgrade or a battle

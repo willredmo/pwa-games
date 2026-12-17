@@ -1325,6 +1325,32 @@ ones are noisy). Judge the low ones in real play. **Also seen:** under gold
 everywhere Apotheosis (81%), Golden age (76%) and Legion (74%) read far above
 the rest (they were ~71/60/56): worth a balance pass.
 
+### Pass and play, QR joining (2026-12-17, roadmap step 4; no `PROTOCOL` change)
+**Pass and play** (Game's `hotseat` prop, `game/hotseat.ts`, `ui/PassCover.tsx`): the
+player holding the phone is always `PLAYER`; `hot.current` (`Hotseat`) holds the
+rest and rides in the save.
+- A round: `startRound` → first builder → "✓ Done" → `passPhone` → second builder →
+  "⚔ Battle" → `joinRows` → `playRound`. `openTurn` deals one player's cards and
+  upgrade choice; `startRound` and `passPhone` both end in it.
+- **Nothing may leak.** The second builder works from `hot.start`, the board and the
+  first builder's upgrades as the round began; their finished row and real
+  `AugmentState` wait in `hot.locked`. Anything new shown about the enemy while
+  building must read `enemyAug` / `board`, never `locked`.
+- The second builder keeps the phone and goes first next round: one handoff a round.
+- What each player keeps between turns: `hot.other` (cards, freezes, match stats;
+  saved) and `otherRound` (gains, last round's line and gold; not saved).
+  **New per-player state in Game must be swapped in `passPhone`.**
+- The last fight is `mirrorFight`ed for the second builder, which leans on the engine
+  being side-symmetric, as online does. `pnpm upgrades` checks it ("hotseat").
+- Own save (`duel-deck:hotseat`; `loadMatch`/`clearMatch` take a kind). No XP, no
+  telemetry. "Yours" unlocks: both players get this phone's.
+
+**QR** (`ui/qr.ts`, hand-written: byte mode, level M, up to 106 characters;
+`ui/QrCode.tsx`): the invite link in the lobby. `pnpm upgrades` pins one code's hash;
+after touching the encoder, decode its output again (macOS Vision) before
+updating the hash. On an iPhone the link opens in the browser, not the installed app,
+which has its own storage.
+
 ### Fourteen upgrades for the gaps (2026-12-17, roadmap step 3; `PROTOCOL` 32)
 118 offered upgrades. Wording and numbers are in the patch notes; how they work:
 - **Economy perks live on the purse.** `onPick` sets a field on `Econ` (`bargain` /
