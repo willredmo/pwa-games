@@ -1325,6 +1325,14 @@ ones are noisy). Judge the low ones in real play. **Also seen:** under gold
 everywhere Apotheosis (81%), Golden age (76%) and Legion (74%) read far above
 the rest (they were ~71/60/56): worth a balance pass.
 
+### Tax collectors take nothing (1.28.1, the user's call; `PROTOCOL` 35)
+"I don't want a unit to be able to take money away from an enemy." The best standing
+Tax collector now earns `levyOf` (2, +1 per 4 levels, +1 mastered, cap `LEVY_CAP` 4)
+into your `econ.trade`; others +1 each; Iron ledger doubles the best. `econ.taxed`
+(income cut) is now only set by the Tax Office boss. Sim (6000): Tax collector holders
+48.5% → 48.2%, Iron ledger 37.7% → 46.8%. Older notes below that mention the levy
+describe the old rule.
+
 ### The Gauntlet (2026-12-17, roadmap step 7; no `PROTOCOL` change)
 `game/gauntlet.ts` (rules, the run and its save `duel-deck:gauntlet`), `game/relics.ts`,
 `ui/Gauntlet.tsx` (everything between fights). Eight fights, bosses 4th and 8th.

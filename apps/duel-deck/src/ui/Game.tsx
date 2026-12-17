@@ -2213,7 +2213,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                   const live = viewRef.current?.board;
                   const cell = live && findUnitCell(live, l.unit!);
                   if (!live || !cell) return;
-                  fxAt(live, cell, "stat-gain", { text: `+${l.gold}🪙${l.kind === "levy" ? " levy" : ""}` });
+                  fxAt(live, cell, "stat-gain", { text: `+${l.gold}🪙` });
                   sfx("coin");
                 }, wait + (grew.length ? 500 : 0) + i * 380);
               });

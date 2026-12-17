@@ -1139,9 +1139,9 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   const m = trade([{ key: "guard", hp: 99, atk: 20 }, "merchant"], ["guard"]);
   check("merchant", "a standing Merchant earns 2 next round", m.p.trade === 2, m.p.trade);
   const t = trade([{ key: "guard", hp: 99, atk: 20 }, "taxman"], ["guard"]);
-  check("taxman", "a standing Tax collector: +1 for you, −1 for them", t.p.trade === 1 && t.e.taxed === 1, [t.p.trade, t.e.taxed]);
+  check("taxman", "a standing Tax collector: +2 for you, nothing from them", t.p.trade === 2 && !t.e.taxed, [t.p.trade, t.e.taxed]);
   const before = earnings(t.e);
-  check("taxman", "the levy comes off their next income", before === ECON.income - 1, before);
+  check("taxman", "the enemy's next income is untouched", before === ECON.income, before);
   const guild = trade([{ key: "merchant", hp: 99, atk: 20 }, "merchant", "hoarder", "golem", "taxman"], ["guard"]);
   check("guild", "a Trade Guild: +2 gold and interest up to +3", guild.p.guild === true && (guild.p.trade ?? 0) >= 2 + 2 + 1 && interestOf(30, true) === 3 && interestOf(30) === 2, guild.p);
   const b = trade([{ key: "bounty", atk: 30, hp: 99 }], ["guard", "guard", "guard", "guard", "guard"]);
@@ -1162,12 +1162,12 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   const doa = tradeWith([{ key: "bounty", atk: 30, hp: 99 }], ["guard", "guard", "guard", "guard", "guard"], ["dead-or-alive"]);
   check("dead-or-alive", "five kills pay 2 each, no cap", doa.p.trade === 10, doa.p.trade);
   const il = tradeWith([{ key: "guard", hp: 99, atk: 20 }, "taxman"], ["guard"], ["iron-ledger"]);
-  check("iron-ledger", "you earn the levy twice (+2), they still lose it once (−1)", il.p.trade === 2 && il.e.taxed === 1, [il.p.trade, il.e.taxed]);
+  check("iron-ledger", "the best collector earns twice (+4), the enemy loses nothing", il.p.trade === 4 && !il.e.taxed, [il.p.trade, il.e.taxed]);
   // Balance review fixes (2026-12-05).
   const two = trade([{ key: "guard", hp: 99, atk: 20 }, "taxman", "taxman"], ["guard"]);
-  check("taxman", "a second Tax collector earns you +1 more; the enemy still loses 1", two.e.taxed === 1 && two.p.trade === 2, [two.p.trade, two.e.taxed]);
+  check("taxman", "a second Tax collector earns you +1 more", !two.e.taxed && two.p.trade === 3, [two.p.trade, two.e.taxed]);
   const big = trade([{ key: "guard", hp: 99, atk: 20 }, { key: "taxman", merges: 20 }], ["guard"]);
-  check("taxman", "a levy never takes more than LEVY_CAP", big.e.taxed === LEVY_CAP, big.e.taxed);
+  check("taxman", "a collection is never more than LEVY_CAP", big.p.trade === LEVY_CAP && !big.e.taxed, big.p.trade);
   const rich2 = trade([{ key: "guard", hp: 99, atk: 30 }, { key: "merchant", merges: 9 }, { key: "merchant", merges: 9 }, { key: "merchant", merges: 9 }, { key: "merchant", merges: 9 }], ["guard"]);
   check("merchant", "Merchants add (Lv10 standing: 3+1 = 4 each), and Trade gold stops at TRADE_GOLD_CAP", merchantGold(9, true, false) === 4 && merchantGold(9, true, true) === 6 && rich2.p.trade === TRADE_GOLD_CAP, [merchantGold(9, true, true), rich2.p.trade]);
   check("economy", "a gold level past the cap costs 2 more per level over it", levelCost(9, 10) === 13 + 2 && levelCost(19, 10) === 23 + 22 && levelCost(8, 10) === 12, [levelCost(9, 10), levelCost(19, 10)]);

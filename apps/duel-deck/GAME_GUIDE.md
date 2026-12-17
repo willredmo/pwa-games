@@ -1,6 +1,6 @@
 # Duel Deck: how the game works
 
-**Snapshot of v1.28.0 (2026-12-17).** A plain-language guide to the game as it
+**Snapshot of v1.28.1 (2026-12-17).** A plain-language guide to the game as it
 stands: what a match is, every unit, the gold economy, upgrades, modes and
 progression. Numbers and the tables in the appendices come from the code, so
 they're correct for this version. To refresh this file after the game
@@ -87,9 +87,9 @@ Every match uses gold.
   Compound interest makes it +1 per 4🪙, up to 3 further).
 - **Catch-up:** +2🪙 if you lost the last round and are at least 15% of the
   starting health behind (30 of 200). Winning a round pays nothing.
-- **Trade units:** Merchants, Bounty hunters' kills, the Tax collector's levy
-  and the Trade Guild, **at most 10🪙 a round together**.
-- An enemy Tax collector takes up to 3🪙 off your next income.
+- **Trade units:** Merchants, Bounty hunters' kills, what standing Tax
+  collectors collect and the Trade Guild, **at most 10🪙 a round together**.
+  No unit takes gold from the other side.
 
 **Spending:**
 
@@ -306,7 +306,7 @@ Stats are level 1 (attack/health).
 | **Merchant** | 1/6 | **Trade:** Earns +1 gold next round while it's on your row, and +1 more if it's still standing when the round ends. | Earns 2 more. |
 | **Hoarder** | 2/5 | **Hoard:** +1 attack and +2 health for every 4 gold you're holding, up to +5 attack. | Every 3 gold instead of 4. |
 | **Bounty hunter** | 4/4 | **Bounty:** Each enemy it defeats pays +1 gold next round, up to 3 a round. | +2 gold a kill. |
-| **Tax collector** | 2/7 | **Levy:** If it's still standing when the round ends, the enemy earns 1 less gold next round and you earn 1 more. Only your best Tax collector levies, at most 3; every other one standing earns you 1 gold. | Levies 1 more. |
+| **Tax collector** | 2/7 | **Collect:** If it's still standing when the round ends, you earn 2 more gold next round. Only your best Tax collector collects that, at most 4; every other one standing earns you 1 gold. The enemy loses nothing. | Collects 1 more. |
 | **Golden golem** | 3/8 | **Gilded:** A level bought with gold gives it twice the stats a level normally does. | Gold levels give it three times the stats. |
 
 <!-- /guide:units -->
@@ -355,7 +355,7 @@ Stats are level 1 (attack/health).
 | 🏪 **Market stall** | Merchants have +3 health, and earn 1 more gold if they're still standing. | Start |
 | 🐖 **Piggy bank** | Hoarders count 8 more gold than you're holding. | Start |
 | 🪧 **Wanted poster** ↻ | +2 attack and +1 health to all Bounty hunters. | Start |
-| 🚔 **Armed escort** ↻ | +1 attack and +3 health to all Tax collectors, so they're still standing when the levy falls due. | Start |
+| 🚔 **Armed escort** ↻ | +1 attack and +3 health to all Tax collectors, so they're still standing when the round ends. | Start |
 | 🥇 **Gilded core** ↻ | +2 attack and +3 health to all Golden golems. | Start |
 
 #### Gold (44)
@@ -432,7 +432,7 @@ Stats are level 1 (attack/health).
 | 🐪 **Trade route** | Merchants pay 2 more gold each. | Lv 55 |
 | 🐉 **Dragon's hoard** | Hoarders count every 3 gold held instead of 5 (2 instead of 4 at Mastery), up to 4 more. | Lv 57 |
 | 🤠 **Dead or alive** | Bounty hunters' kills have no cap, and each pays 1 more gold. | Lv 56 |
-| 📒 **Iron ledger** | You earn twice your Tax collector's levy (the enemy still loses it once). | Lv 58 |
+| 📒 **Iron ledger** | Your best Tax collector collects twice as much. | Lv 58 |
 | 🏺 **Midas core** | A level bought with gold gives Golden golems 4× a level's stats (5× at Mastery), not 2× (3×). | Lv 59 |
 | ⛰️ **Living fortress** | Bulwarks' Fortify works even if the Bulwark falls, so every Bulwark hardens every round, and it gives 2 more health. | Lv 37 |
 | ⛪ **Sanctum** | Every support ability counts twice (Rally, Mend, Barrier, Lifebond), as if your row were all Support. Doesn't stack with that bonus. | Lv 42 |

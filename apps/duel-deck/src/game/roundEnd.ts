@@ -224,25 +224,25 @@ export function settleTrade(result: RoundResult, committed: Board, player: Augme
         gain[side] += g;
         line("bounty", g, kills);
       } else if (u.key === "taxman" && standing.has(u.id)) {
-        // Levies don't stack: only the side's best Tax collector, up to LEVY_CAP.
+        // Collections don't stack: only the side's best Tax collector, up to LEVY_CAP.
         const g = Math.min(LEVY_CAP, levyOf(u.merges, mastered));
         if (!best || g > best.g) best = { u, g };
         collectors.push(u);
       }
     }
     if (best) {
-      // The rest collect a little for you; the enemy pays no more.
+      // The rest collect a little more. None of it comes from the enemy.
       for (const u of collectors) {
         if (u === best.u) continue;
         gain[side] += EXTRA_TAX;
         lines.push({ side, unit: u.id, key: u.key, merges: u.merges, kind: "levy", gold: EXTRA_TAX });
       }
-      levy[side] = best.g;
       const earn = best.g * (boost("iron-ledger") ? 2 : 1);
+      gain[side] += earn;
       lines.push({ side, unit: best.u.id, key: best.u.key, merges: best.u.merges, kind: "levy", gold: earn });
     }
-    const office = state[side].econ?.office ?? 0;
-    if (office > levy[side]) levy[side] = office;
+    // The Tax Office (a Gauntlet boss, not a unit) is all that cuts the other side's income.
+    levy[side] = state[side].econ?.office ?? 0;
     if (synergyOf(row, capacityOf(committed, side)) === "trade") {
       guild[side] = true;
       gain[side] += GUILD_GOLD;
@@ -253,8 +253,7 @@ export function settleTrade(result: RoundResult, committed: Board, player: Augme
     const e = state[side].econ;
     if (!e) continue;
     const other: Side = side === "player" ? "enemy" : "player";
-    const earn = levy[side] * (hasAugment(state[side], "iron-ledger") ? 2 : 1);
-    e.trade = Math.min(TRADE_GOLD_CAP, gain[side] + earn);
+    e.trade = Math.min(TRADE_GOLD_CAP, gain[side]);
     e.taxed = state[other].econ ? levy[other] : 0;
     e.guild = guild[side];
   }

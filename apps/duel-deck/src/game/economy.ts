@@ -170,7 +170,7 @@ const lv = (merges: number) => merges + 1;
  * zeroed Hard's income and multiplied Merchant gold ran past 100 a round).
  */
 export const TRADE_GOLD_CAP = 10;
-export const LEVY_CAP = 3;
+export const LEVY_CAP = 4;
 /**
  * A Merchant's gold: 1 on the row (+1 every 4 levels), +1 if it was standing
  * at the end, +2 at Mastery, +2 with Trade route,
@@ -193,14 +193,14 @@ export const hoardOf = (merges: number, gold: number, mastered: boolean, boost =
 export const bountyGold = (merges: number, kills: number, mastered: boolean, boost = false) =>
   (boost ? kills : Math.min(kills, 3 + Math.floor(merges / 3))) * ((mastered ? 2 : 1) + (boost ? 1 : 0));
 /**
- * A standing Tax collector's levy: 1, +1 every 4 levels, +1 at Mastery. Only a
- * side's best one levies, at most `LEVY_CAP` (settleTrade); Iron ledger
- * doubles what the levier earns from it, not what the enemy loses. Every
- * other one standing earns you `EXTRA_TAX` and costs the enemy nothing
- * (feedback nrtm3myz).
+ * What a standing Tax collector collects for you: 2, +1 every 4 levels, +1 at
+ * Mastery. Only a side's best one collects that, at most `LEVY_CAP`
+ * (settleTrade); Iron ledger doubles it. Every other one standing earns
+ * `EXTRA_TAX` (feedback nrtm3myz). Since 1.28.1 (the user's call) it takes
+ * nothing from the enemy: it used to cut the enemy's next income by as much.
  */
 export const EXTRA_TAX = 1;
-export const levyOf = (merges: number, mastered: boolean) => 1 + Math.floor((lv(merges) - 1) / 4) + (mastered ? 1 : 0);
+export const levyOf = (merges: number, mastered: boolean) => 2 + Math.floor((lv(merges) - 1) / 4) + (mastered ? 1 : 0);
 /** How many times a level's stats a gold level gives a Golden golem (2, 3 mastered; 2 more with Midas core). */
 export const golemGoldMultiplier = (mastered: boolean, boost = false) => (mastered ? 3 : 2) + (boost ? 2 : 0);
 

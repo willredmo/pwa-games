@@ -236,8 +236,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["taxman", "trade"],
     archetype: "trade",
     role: "Trade: takes gold from the enemy",
-    ability: { name: "Levy", trigger: "Round end", text: "If it's still standing when the round ends, the enemy earns 1 less gold next round and you earn 1 more. Only your best Tax collector levies, at most 3; every other one standing earns you 1 gold.", scaling: "+1 every 4 levels" },
-    mastery: "Levies 1 more.",
+    ability: { name: "Collect", trigger: "Round end", text: "If it's still standing when the round ends, you earn 2 more gold next round. Only your best Tax collector collects that, at most 4; every other one standing earns you 1 gold. The enemy loses nothing.", scaling: "+1 every 4 levels" },
+    mastery: "Collects 1 more.",
   },
   golem: {
     name: "Golden golem",

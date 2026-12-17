@@ -1253,10 +1253,10 @@ export function RoundStatsPanel({ round, stats, winner, cap, earned, gold, growt
                 ? tradeLines.map((l) => [
                     l.kind === "guild" ? "🏦 Trade Guild" : `${kawaiiName(l.key, UNITS[l.key].name)} Lv${l.merges + 1}`,
                     l.gold,
-                    l.kind === "merchant" ? "on your row" : l.kind === "bounty" ? `${l.kills} kill${l.kills === 1 ? "" : "s"}` : l.kind === "levy" ? "levy: the enemy earned this much less" : "five Trade units",
+                    l.kind === "merchant" ? "on your row" : l.kind === "bounty" ? `${l.kills} kill${l.kills === 1 ? "" : "s"}` : l.kind === "levy" ? "collected" : "five Trade units",
                   ])
                 : earned.trade ? [["💰 Trade units", earned.trade, "Merchants, bounties, levies and the Trade Guild"]] : []),
-              ...(earned.taxed ? [["Levied by the enemy", -earned.taxed, "their Tax collectors"]] : []),
+              ...(earned.taxed ? [["Taken by the Tax Office", -earned.taxed, "the boss"]] : []),
             ].map(([label, n, note], i) => (
               <li key={i} className="gold-panel__row">
                 <span>
@@ -1528,14 +1528,14 @@ export function MatchInfoPanel({
               <li className="gold-panel__row"><span>Income bought</span><b>+{foe.purse.incomes}</b></li>
               <li className="gold-panel__row"><span>Interest<small>on the {foe.purse.gold}<Coin /> they hold</small></span><b>+{interestOf(foe.purse.gold, foe.purse.guild, foe.purse)}</b></li>
               {(foe.purse.lossBonus ?? 0) > 0 && <li className="gold-panel__row"><span>Catch-up<small>lost the round, well behind</small></span><b>+{foe.purse.lossBonus}</b></li>}
-              {(foe.purse.taxed ?? 0) > 0 && <li className="gold-panel__row"><span>Levied by you<small>your Tax collectors</small></span><b>−{foe.purse.taxed}</b></li>}
+              {(foe.purse.taxed ?? 0) > 0 && <li className="gold-panel__row"><span>Taken by the Tax Office<small>the boss</small></span><b>−{foe.purse.taxed}</b></li>}
               {foe.trade.map((l, i) => (
                 <li key={i} className="gold-panel__row">
                   <span>
                     {l.kind === "guild" ? "🏦 Trade Guild" : `${UNITS[l.key]?.name ?? l.key} Lv${l.merges + 1}`}
                     <small>
                       last round ·{" "}
-                      {l.kind === "merchant" ? "on their row" : l.kind === "bounty" ? `${l.kills} kill${l.kills === 1 ? "" : "s"}` : l.kind === "levy" ? "levy: you earn this much less" : "five Trade units"}
+                      {l.kind === "merchant" ? "on their row" : l.kind === "bounty" ? `${l.kills} kill${l.kills === 1 ? "" : "s"}` : l.kind === "levy" ? "collected" : "five Trade units"}
                     </small>
                   </span>
                   <b>+{l.gold}</b>

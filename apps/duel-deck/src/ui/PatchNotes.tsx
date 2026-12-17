@@ -19,6 +19,13 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.28.1",
+    date: "Dec 17, 2026",
+    notes: [
+      "Tax collectors no longer take gold from your opponent. If one is still standing when the round ends, you earn 2 more gold next round (up to 4 as it levels), and every other one standing earns you 1. Iron ledger doubles what your best one collects.",
+    ],
+  },
+  {
     version: "1.28.0",
     date: "Dec 17, 2026",
     notes: [

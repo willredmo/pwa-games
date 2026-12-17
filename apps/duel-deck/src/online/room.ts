@@ -49,7 +49,8 @@ efreshForRound compute (unit
 // 32 (2026-12-17): fourteen new upgrades (economy perks on the purse, Underdog's `lost`, shield breaking, Feint).
 // 33 (2026-12-17): commanders, picked before round 1 and sent on the upgrade state.
 // 34 (2026-12-17): round events, picked in turn (`events/<p>`).
-export const PROTOCOL = 34;
+// 35 (2026-12-17): Tax collectors collect for you and take nothing from the enemy.
+export const PROTOCOL = 35;
 
 export type Player = "p1" | "p2";
 export const otherPlayer = (p: Player): Player => (p === "p1" ? "p2" : "p1");
