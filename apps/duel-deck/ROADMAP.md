@@ -1,0 +1,242 @@
+# Duel Deck roadmap (2026-12-17)
+
+What to build next, from the December review (6 open feedback reports, 70 simulation
+runs, player logs to Dec 9) and the user's call: balance, then all five big
+features, then a menu and UI redesign. `CLAUDE.md` says how the game works
+today; `PLAN.md` is the finished October plan.
+
+Each release stands alone, goes live only when the user says "deploy", and
+updates the patch notes, `CLAUDE.md` and (`pnpm guide`) the game guide.
+
+| # | Release | What | Size | Needs |
+|---|---|---|---|---|
+| 1 | 1.22.1 | The two bugs, the coin icon | S | built, except the coin |
+| 2 | 1.23.0 | Balance: catch-up gold, upgrades, Trade | M | 1 |
+| 3 | 1.24.0 | New upgrades for the gaps | M | 2 |
+| 4 | 1.25.0 | Pass and play, QR joining | M | 1 |
+| 5 | 1.26.0 | Commanders | M | 2 |
+| 6 | 1.27.0 | Round events | M | 2 |
+| 7 | 1.28.0 | Gauntlet run | L | 5, 6 |
+| 8 | 1.29.0 | Ghost duels | L | 2 |
+| 9 | 2.0.0 | Menu and UI redesign | L | 4-8 |
+
+Why this order: Hard and the economy have to be right before anything is tuned
+against them. Commanders and events come before the Gauntlet because its
+bosses and rewards are made of them. The redesign is last, as asked, so it's
+designed around every mode that exists; until then each new mode gets a plain
+button on today's menu, not a polished screen that would be thrown away.
+
+---
+
+## 1. Bug fixes (1.22.1)
+
+- [x] **Online rows with a 6th-8th slot arrive whole.** `writeLane` cut the
+  opponent's row to the board's old size. `pnpm netcheck` now checks row
+  lengths (it cut both rows alike, so it agreed). `PROTOCOL` 30.
+- [x] **Hard plays its opening.** It bought nothing in rounds 1-4.
+- [ ] **Coin icon** (`obnelw8r`): 🪙 is silver on iPhones, and "⬆Lv2 4🪙🪙" shows
+  two. Draw one gold coin (an inline SVG `<Coin/>` for the UI, the same shape
+  on the canvas for coin pops) and use it in place of the emoji. Plain-text
+  places (tooltips, patch notes) say "gold".
+
+**Done when:** `pnpm quick` passes, a duel past slot 6 agrees on two phones, and
+the user has played the new Hard. If Hard is now too tough, tune
+`HARD_OPENING` before touching balance.
+
+## 2. Balance (1.23.0)
+
+**Catch-up gold** (`10j0ldki`). The round's loser gets the 2 gold, not the winner
+(`ECON.winGold` → a loser bonus in `settleRound`). Simulated at 200 health:
+lopsided wins 53% → 38%, matches 19 → 22 rounds. A draw pays nobody. Watch for
+losing on purpose: 2 gold must stay worth less than the health a loss costs.
+
+**Upgrades.** Targets are the win rate of one upgrade against none, taken at
+round 3: silver 55-65%, gold 63-75%, prismatic 72-88%. First numbers to test:
+
+| Upgrade | Now | Change |
+|---|---|---|
+| Apotheosis (prismatic) | 98% | 5 levels → 3 |
+| United front (prismatic) | 97% | +1 health per 2 units → per 3; +1 attack at 6+ units |
+| Golden age (prismatic) | 97% | +1/+4 → +1/+2 |
+| Legion (prismatic) | 96% | +2/+1 → +1/+2 for all |
+| Commission (gold) | 92% | 3 levels → 2 |
+| Drill sergeant (gold) | 88% | 2 levels and +2 attack → 1 level and +2 attack |
+| Berserker's rally, Field promotion, Shield wall, Vanguard's edge (silver) | 71-84% | move to gold |
+| Phantom, Blitz, Warlord, Mirror image (prismatic) | 56-63% | move to gold |
+| Living fortress (prismatic) | 57% | buff: Fortify also +1 attack |
+| Vengeance, Lifesteal, War horn, Field medic (silver) | 51-55% | buff |
+| Grievous wounds, Skewer (gold) | 53-56% | buff, or move to silver |
+| War chest, Golden fleece, Field medic | fade above 200 health | damage and healing as a share of starting health |
+| United front, Bloodpact, Mixed formation, Overwhelm | strong, almost never picked | clearer text; no buff |
+
+Two of these meet: Commission at 2 levels would equal Field promotion once
+that is gold, so they merge into one upgrade or Commission keeps 3 levels as a
+prismatic. Decide from the test.
+
+**Trade units.**
+- **Tax collector** (`nrtm3myz`): each one after the best earns you +1 gold; the
+  enemy still loses only the best one's levy.
+- **Hoarder** (`g6u7jatm`, wins 35-40%): per 4 gold held instead of 5, and the
+  cap grows a level sooner.
+
+**Tooling.** The test used for the review (one side gets an upgrade, the other
+gets nothing) goes into the repo as `pnpm lab`, so each number above is
+measured and every later upgrade can be. Also fix `pnpm sim --hp`: it sets the
+pools but not the match's starting health, so share-of-health upgrades read
+wrong.
+
+**Done when:** every upgrade is inside its band or listed with a reason, and
+lopsided wins at 200 health are under 42%. `PROTOCOL` bump.
+
+## 3. New upgrades (1.24.0)
+
+Nothing today covers these gaps. Draft list, numbers from `pnpm lab`:
+
+| Gap | Upgrades |
+|---|---|
+| Economy | **Bargain** (silver): the first card each round costs 1 less. **Lucky dice** (silver): a second free reroll. **Compound interest** (gold): interest up to +4. **War bonds** (gold): bank 10 gold now, get 16 back in 3 rounds |
+| Trade units | **Guild charter** (gold): Trade units +1/+3 (the Choir for Trade). A silver each for Merchant, Hoarder, Bounty hunter, Tax collector and Golem |
+| Armour | **Armour breaker** (gold): blows ignore 1 armour and hit shields for double |
+| Comebacks | **Underdog** (silver): +1/+2 to all the round after a loss. **Last reserves** (gold): once, below 30% health, 12 gold |
+| Skirmisher | **Feint** (gold): a dodge also gives +2 attack for the round |
+
+About 14 upgrades, so the pool reaches ~118. They go on the track from level
+60, with the database's claim cap raised to match. The CPU has to learn to
+use the economy ones, or it will take dead cards.
+
+## 4. Pass and play, QR joining (1.25.0)
+
+Asked for in `305pnvev`.
+
+- **QR joining.** The lobby already makes a `?join=CODE` link. Show it as a QR
+  beside the code (a small offline generator, no new service). The phone's own
+  camera opens it, so there's no scanner to build.
+- **Pass and play.** Two players, one phone:
+  1. Player 1 builds and presses Done, then a full-screen "Pass to Player 2"
+     cover hides the row.
+  2. Player 2 builds from their own side.
+  3. The battle plays once for both.
+- **How:** `Game` holds one human side today. A `hotseat` mode keeps two
+  purses, offers and rerolls, and swaps which is on the bottom. The round
+  itself is the online path (`packCommit`/`unpackCommit`) without a network,
+  which also hides each side's picks properly.
+- Saved and resumable. No XP, no telemetry win rates, and both players get the
+  upgrades this phone has unlocked.
+
+## 5. Commanders (1.26.0)
+
+At the start each player picks 1 of 3 dealt commanders: a passive for the whole
+match that points at a plan. Eight to start:
+
+| Commander | Passive |
+|---|---|
+| Captain | Your front unit has +1 attack and +2 health |
+| Quartermaster | Start with a 5th slot |
+| Banker | Interest up to +3 |
+| Drillmaster | Merges give 60% of the card's stats |
+| Chaplain | Support abilities are 1 stronger |
+| Scavenger | Selling pays 2 more |
+| Gambler | Two free rerolls a round |
+| Warlord | First upgrade choice in round 2 |
+
+- Built like an upgrade held from round 1 (`AugmentState.commander`), so it
+  saves, shows as a badge and travels online already.
+- A match setting, on by default; the CPU picks too.
+- Each should win 47-53% against a random other.
+
+## 6. Round events (1.27.0)
+
+After rounds 4, 8, 12… both players see the same 3 offers and take one each. **The
+player behind on health picks first**, and what they take is gone.
+
+- Examples: a level-5 unit, 8 gold, heal 10%, a free slot, a random silver
+  upgrade, a ban, "sell a unit for triple".
+- Drawn from the match's shared seed, so both online devices see the same
+  offers.
+- Online this is the first step that isn't simultaneous: the second player
+  waits for the first. Write the pick into the round's commit, with a 20 s
+  timer that takes the first offer.
+- A match setting. Falls on rounds without an upgrade choice (12 moves to 13).
+
+## 7. Gauntlet run (1.28.0)
+
+The roguelike run. Eight fights in a row, one life.
+
+- **Map:** 3 fights, a mini-boss, 3 fights, a boss. Before each fight you choose
+  between 2 opponents, each showing its theme and reward.
+- **Short fights:** 60 health each, so about 10-12 rounds. Your health carries
+  over, with a small heal between fights.
+- **Keep between fights:** your commander, one unit and one upgrade of your
+  choice, plus the reward. The enemy's starting row grows to match.
+- **Bosses** break a rule: the Mirror (copies your kept unit), the Tax Office
+  (levies all game), the Wall (Iron Line from round 1), the Swarm (8 slots).
+- **Rewards:** relics (small permanent passives, sharing the commander code),
+  gold, a level, a heal.
+- **After a run:** XP by fights won, and a best run on your profile. Difficulty
+  tiers open as you win.
+- Saved separately from a normal match, so both can be in progress.
+
+Size check: a full run is ~80-90 rounds. If that's too long on a phone, cut
+to five fights before cutting the bosses.
+
+## 8. Ghost duels (1.29.0)
+
+Play a real player's past match, any time.
+
+- **Recording:** each finished match saves your side round by round (row,
+  upgrades, purse), which is exactly an online `Commit` per round. Kept in the
+  database under `ghosts/duel-deck`, newest few per player.
+- **Playing:** the game fetches a ghost of similar strength and feeds its
+  commits into the online path. When the ghost's recording runs out, its last
+  row keeps levelling at its average pace.
+- **Matching:** a simple rating on your account, moved by ghost wins. It starts
+  by comparing total levels at round 10.
+- **Fairness:** a ghost can't react to you, so ghosts give normal XP but no
+  online win record. Only ghosts from the same `PROTOCOL` are served.
+- **Privacy:** shown as a username or "Guest", never a device id. A switch turns
+  sharing off.
+- **Seeding:** there are only a few real players, so CPU rows fill the pool at
+  first, labelled as CPU.
+- Needs database rules (create-only, size-capped) and pruning like telemetry.
+
+## 9. Menu and UI redesign (2.0.0)
+
+By now the menu has to hold: vs CPU, online, pass and play, ghost duels,
+Gauntlet, daily challenge, tutorial, codex, progression, settings. Today's
+single column already uses the whole screen.
+
+**Mockups first.** Two or three directions for the home screen and the build
+screen, as pictures to choose from, before any code.
+
+- **Home:** four tabs at the bottom, within thumb reach. **Play** (one big
+  button for the last thing you played, then the modes as cards), **Run**
+  (Gauntlet), **Collection** (codex and progression together), **Profile**
+  (account, records, settings).
+- **Setup:** one sheet for every mode: opponent, then a summary line of settings
+  that opens to change them. Recommend 100-300 health, and say that longer
+  matches are more one-sided.
+- **Build screen:** gold, next-round income and the class meter always in the
+  same place; cards bigger; one clear main button.
+- **Match feel:** who's ahead and why (levels, gold, upgrades) at a glance, and
+  a better result screen: the round that turned it, and what to try next.
+- **System:** one set of sizes, colours, buttons and panels replacing ~3,900 lines
+  of CSS in two files. `Game.tsx` (2,800 lines) is split as screens move over.
+- **Checks:** 320×568 up to desktop, all three styles, reduced motion, iOS
+  Safari, contrast and tap sizes.
+
+Moved one screen at a time (home, setup, build, result, the rest), each one
+playable on the phone preview before the next.
+
+---
+
+## Decisions to confirm
+
+Defaults below are what gets built unless the user says otherwise.
+
+| Question | Default |
+|---|---|
+| Catch-up gold: loser gets 2, winner 0? | Yes |
+| Commanders and events on by default? | Yes, each with a switch |
+| Do ghosts share your rows unless you turn it off? | Off until you turn it on, asked once |
+| Gauntlet length | 8 fights, then judge on the phone |
+| Commission: merge with Field promotion, or prismatic? | Prismatic with 3 levels |

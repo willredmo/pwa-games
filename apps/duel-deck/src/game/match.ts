@@ -930,8 +930,17 @@ export function aiCommit(
   return picked;
 }
 
-/** Gold Hard keeps back, for interest. */
+/** Gold Hard keeps back, for interest, once its opening is done (`hardKeep`). */
 const HARD_GOLD_FLOOR = 6;
+/** Hard spends freely through this round, and for as long as a starting slot is empty. */
+const HARD_OPENING = 6;
+/**
+ * What Hard won't spend this round. Nothing is held back in the opening: the
+ * floor is more than the first rounds earn, so Hard used to buy no units at
+ * all in rounds 1-4 (every logged Hard match from 1.15.0 to 1.22.0).
+ */
+const hardKeep = (board: Board, side: Side, round: number) =>
+  round <= HARD_OPENING || sideUnits(board, side).length < ECON.startSlots ? 0 : HARD_GOLD_FLOOR;
 /** The CPU buys its first income upgrade by this round, or not at all: later it can't pay back. */
 const AI_INCOME_BY = 6;
 
@@ -975,8 +984,10 @@ export function aiEconomyCommit(
   }
   if (difficulty !== "easy") {
     // Income: the first by round 6, a second by round 10 (each dearer).
+    // Hard fields a few units first (income ate its whole opening).
     const income = incomeCost(e);
-    if (e.incomes < AI_INCOMES && round <= AI_INCOME_BY + e.incomes * 4 && e.gold >= income) {
+    const ready = difficulty !== "hard" || sideUnits(board, side).length >= 3;
+    if (ready && e.incomes < AI_INCOMES && round <= AI_INCOME_BY + e.incomes * 4 && e.gold >= income) {
       e.gold -= income;
       e.incomes++;
     }
@@ -991,7 +1002,7 @@ export function aiEconomyCommit(
   }
   const price = cardPrice(e);
   // Normal holds a card back on round 1, or it could never afford income.
-  const keep = difficulty === "hard" ? HARD_GOLD_FLOOR : difficulty === "normal" && round === 1 ? ECON.unit : 0;
+  const keep = difficulty === "hard" ? hardKeep(board, side, round) : difficulty === "normal" && round === 1 ? ECON.unit : 0;
   // A maxed row only swaps cards in, so one card a round is plenty: the rest
   // of the gold goes on upgrades, bans and training below.
   const maxed = rowMaxed(board, side);

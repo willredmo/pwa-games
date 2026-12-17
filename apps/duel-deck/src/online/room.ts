@@ -44,7 +44,8 @@ efreshForRound compute (unit
  * Rooms from before it existed have none, which reads as 1.
  */
 // 29 (2026-12-05): Trade gold caps, non-stacking levy, additive Merchants, Trade prismatics.
-export const PROTOCOL = 29;
+// 30 (2026-12-17): a row with a newly bought 6th-8th slot arrives whole.
+export const PROTOCOL = 30;
 
 export type Player = "p1" | "p2";
 export const otherPlayer = (p: Player): Player => (p === "p1" ? "p2" : "p1");

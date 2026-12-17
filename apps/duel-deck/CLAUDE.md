@@ -1325,6 +1325,23 @@ ones are noisy). Judge the low ones in real play. **Also seen:** under gold
 everywhere Apotheosis (81%), Golden age (76%) and Legion (74%) read far above
 the rest (they were ~71/60/56): worth a balance pass.
 
+### Hard's opening, and long online rows (2026-12-17; `PROTOCOL` 30)
+Found in the December review ([`ROADMAP.md`](ROADMAP.md) is the plan that came out of it):
+- **Hard bought nothing in rounds 1-4** (every logged Hard match from 1.15.0 to
+  1.22.0; rounds 1-2 before that): `HARD_GOLD_FLOOR` 6 is more than the first
+  rounds earn, and income took what it saved. `hardKeep` holds nothing back
+  through round `HARD_OPENING` 6 or while a starting slot is empty, and Hard
+  buys income only with 3 units out. In review sims at 200 health, Normal beat
+  the old Hard 49% and the fixed one 8%; a Trade-heavy CPU 92% and 29%.
+  `pnpm upgrades` checks the opening.
+- **Online rows were cut to the board's depth** (feedback `gwsu1zlp`, "one
+  screen ended, the other had 3 health"): `resolveOnline` writes the
+  opponent's row before `refreshForRound` grows the board, so a unit in a
+  newly bought 6th-8th slot was missing on the other device for a round.
+  `writeLane` now grows the board to fit. `pnpm netcheck` missed it because it
+  cut both rows alike; it now fails when a row arrives short, and counts the
+  6+ unit rounds it covered.
+
 ### Trade balance fixes (2026-12-05, from the telemetry balance review; `PROTOCOL` 29)
 Real players beat Hard 18 of 19 with Trade rows: stacked mastered levies zeroed
 Hard's income from round 10, and multiplied Merchant gold bought unlimited

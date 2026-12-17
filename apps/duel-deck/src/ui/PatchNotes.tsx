@@ -19,6 +19,14 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.22.1",
+    date: "Dec 17, 2026",
+    notes: [
+      "🔥 Hard now fields units from round 1. It was saving its gold and leaving its row empty for the first four rounds, so expect a much tougher fight.",
+      "Online: a unit placed in a newly bought 6th, 7th or 8th slot could be missing on the other player's phone for a round, so the two could disagree about health and even about who won. Fixed. Both players need this version.",
+    ],
+  },
+  {
     version: "1.22.0",
     date: "Dec 5, 2026",
     notes: [

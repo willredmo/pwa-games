@@ -37,6 +37,7 @@ import {
   chargeNewUpgrades,
   knightAt,
   newBoard,
+  aiEconomyCommit,
   aiTakeAugment,
   rulesOf,
   refreshForRound,
@@ -1151,6 +1152,28 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   levelUp(mc.p[0], 1, { state: mc.pAug, board: mc.board, side: PLAYER, id: "gold" });
   levelUp(mc.p[1], 1, { state: mc.pAug, board: mc.board, side: PLAYER, id: "gold" });
   check("midas-core", "a gold level gives the Golem 4× a level's stats, a Guard still once", mc.p[0].baseAtk - mcGolem === 4 * gg.atk && mc.p[1].baseAtk - mcGuard === mergeGain("guard", mergeRatioFor(createAugmentState()), 0).atk, [mc.p[0].baseAtk - mcGolem, gg.atk]);
+}
+
+// --- Hard's opening (2026-12-17) ------------------------------------------------
+{
+  // Hard bought nothing for four rounds: its gold floor was more than it earned.
+  let worst1 = 9;
+  let worst3 = 9;
+  for (let i = 0; i < 20; i++) {
+    const b = newBoard();
+    const me = createAugmentState();
+    const opp = createAugmentState();
+    for (let round = 1; round <= 3; round++) {
+      earnRound(me);
+      aiEconomyCommit(b, ENEMY, me, round, { difficulty: "hard", oppAug: opp, scout: b });
+      refreshForRound(b, opp, me);
+      // Levels, not units: a merge is as good a buy as another body.
+      const n = occupants(b, ENEMY, 0).reduce((sum, u) => sum + u.merges + 1, 0);
+      if (round === 1) worst1 = Math.min(worst1, n);
+      if (round === 3) worst3 = Math.min(worst3, n);
+    }
+  }
+  check("hard", "Hard buys from round 1, and has at least 3 levels on its row by round 3", worst1 >= 1 && worst3 >= 3, [worst1, worst3]);
 }
 
 // --- Coverage ----------------------------------------------------------------

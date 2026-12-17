@@ -39,8 +39,9 @@ const wire = <T,>(v: T): T =>
 function assemble(mine: Unit[], myAug: AugmentState, theirs: Commit, view: View, cap: number, economy: boolean) {
   const board = newBoard({ levelCap: cap, economy });
   board.hp = { player: view.mine, enemy: view.theirs };
-  // As in the app, where the row comes from a board already sized for it
-  // (a gold match's bought slot included): written whole, not inserted.
+  // Both rows go on a board still at its starting depth, the worst case: a
+  // row with a bought 6th-8th slot has to arrive whole (2026-12-17: the app
+  // cut the opponent's to 5, and this check cut both alike, so it agreed).
   writeLane(board, PLAYER, 0, mine);
   const { lanes, aug } = unpackCommit(theirs, ENEMY, board.lanes);
   for (let lane = 0; lane < board.lanes; lane++) writeLane(board, ENEMY, lane, lanes[lane]);
@@ -88,6 +89,8 @@ function land(state: AugmentState, id: string, row: Unit[], cap: number): Unit[]
 
 let desyncs = 0;
 let rounds = 0;
+/** Rounds with a row past the board's starting 5 slots, so the check is known to cover them. */
+let bigRows = 0;
 
 for (let m = 0; m < MATCHES; m++) {
   const aAug = createAugmentState();
@@ -150,11 +153,18 @@ for (let m = 0; m < MATCHES; m++) {
     const aBoard = assemble(aRow.map((u) => ({ ...u })), aAug, bCommit, viewA, cap, economy);
     const bBoard = assemble(bRow.map((u) => ({ ...u })), bAug, aCommit, viewB, cap, economy);
 
+    const whole = [aBoard, bBoard].every((b, i) => {
+      const [mine, theirs] = i === 0 ? [aRow, bRow] : [bRow, aRow];
+      return occupants(b, PLAYER, 0).length === mine.length && occupants(b, ENEMY, 0).length === theirs.length;
+    });
+    if (aRow.length > 5 || bRow.length > 5) bigRows++;
+
     const ra = resolveRound(aBoard);
     const rb = resolveRound(bBoard);
     rounds++;
 
     const agree =
+      whole &&
       ra.hpLoss === rb.hpLoss &&
       ra.roundWinner === flip(rb.roundWinner) &&
       ra.matchWinner === flip(rb.matchWinner) &&
@@ -165,7 +175,7 @@ for (let m = 0; m < MATCHES; m++) {
       desyncs++;
       if (desyncs <= 5) {
         console.log(
-          `match ${m} round ${round} DESYNC\n` +
+          `match ${m} round ${round} DESYNC${whole ? "" : ` (a row was cut short: ${aRow.length} and ${bRow.length} units sent)`}\n` +
             `  A: winner=${ra.roundWinner} loss=${ra.hpLoss} hp=${JSON.stringify(ra.board.hp)} ticks=${ra.ticks.length}\n` +
             `  B: winner=${rb.roundWinner} loss=${rb.hpLoss} hp=${JSON.stringify(rb.board.hp)} ticks=${rb.ticks.length}`,
         );
@@ -190,5 +200,5 @@ for (let m = 0; m < MATCHES; m++) {
   }
 }
 
-console.log(`${desyncs} desync${desyncs === 1 ? "" : "s"} across ${rounds} online rounds in ${MATCHES} matches`);
+console.log(`${desyncs} desync${desyncs === 1 ? "" : "s"} across ${rounds} online rounds in ${MATCHES} matches (${bigRows} with 6+ unit rows)`);
 if (desyncs > 0) process.exit(1);

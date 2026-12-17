@@ -347,8 +347,14 @@ export function compactLane(board: Board, side: Side, lane: number): void {
   writeLane(board, side, lane, occupants(board, side, lane));
 }
 
-/** Overwrite a lane with an ordered queue, padding the rest with empties. */
+/**
+ * Overwrite a lane with an ordered queue, padding the rest with empties. Grows
+ * the board to fit a longer queue, so no unit is ever dropped: online, the
+ * opponent's row can hold a slot they bought this round, before this device's
+ * board has been resized for it (`refreshForRound`).
+ */
 export function writeLane(board: Board, side: Side, lane: number, units: Unit[]): void {
+  ensureDepth(board, units.length);
   const laneArr = board.slots[side][lane];
   for (let spot = 0; spot < board.depth; spot++) {
     laneArr[spot] = spot < units.length ? units[spot] : null;
