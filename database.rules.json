@@ -110,6 +110,35 @@
         }
       }
     },
+    "ghosts": {
+      "duel-deck": {
+        "$proto": {
+          ".validate": "$proto.matches(/^p[0-9]{1,4}$/)",
+          "index": {
+            ".read": true,
+            "$id": {
+              ".write": "!data.exists()",
+              ".validate": "$id.matches(/^20[0-9][0-9]-[01][0-9]-[0-3][0-9]-[a-z0-9]{4,12}$/) && newData.hasChildren(['r', 'n', 'at', 'k', 'o']) && newData.parent().parent().child('data').child($id).exists()",
+              "r": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" },
+              "n": { ".validate": "newData.isString() && newData.val().length <= 20" },
+              "at": { ".validate": "newData.isNumber()" },
+              "k": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 300" },
+              "o": { ".validate": "newData.isString() && newData.val().length <= 12" },
+              "$other": { ".validate": false }
+            }
+          },
+          "data": {
+            "$id": {
+              ".read": true,
+              ".write": "!data.exists()",
+              ".validate": "$id.matches(/^20[0-9][0-9]-[01][0-9]-[0-3][0-9]-[a-z0-9]{4,12}$/) && newData.hasChildren(['c'])",
+              "c": { ".validate": "newData.isString() && newData.val().length <= 120000" },
+              "$other": { ".validate": false }
+            }
+          }
+        }
+      }
+    },
     "feedback": {
       "duel-deck": {
         "$id": {
@@ -162,6 +191,9 @@
           },
           "claimed": {
             ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 67 && (!data.exists() || newData.val() > data.val()) && newData.parent().child('xp').val() >= 150 * (newData.val() - 1) + 15 * (newData.val() - 1) * (newData.val() - 2) / 2"
+          },
+          "ghost": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 1000"
           },
           "run": {
             ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 24 && (!data.exists() || newData.val() > data.val())"

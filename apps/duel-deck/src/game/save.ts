@@ -1,4 +1,6 @@
 import { GRAPHICS, type Graphics } from "./graphics";
+import type { Ghost } from "./ghost";
+import type { Commit } from "../online/room";
 import { reserveUnitIds } from "../engine/board";
 import type { Board } from "../engine/types";
 import type { AugmentState } from "./augments";
@@ -18,8 +20,9 @@ import type { EventDeal } from "./events";
 const MATCH_KEY = "duel-deck:match";
 /** A pass-and-play match has its own save, so it never ends a CPU match in progress. */
 const HOTSEAT_KEY = "duel-deck:hotseat";
-export type MatchKind = "cpu" | "hotseat";
-const keyOf = (kind: MatchKind) => (kind === "hotseat" ? HOTSEAT_KEY : MATCH_KEY);
+export type MatchKind = "cpu" | "hotseat" | "ghost";
+const GHOST_KEY = "duel-deck:ghost";
+const keyOf = (kind: MatchKind) => (kind === "hotseat" ? HOTSEAT_KEY : kind === "ghost" ? GHOST_KEY : MATCH_KEY);
 /** Bump when the saved shape changes — older saves are then ignored. */
 export const SAVE_VERSION = 6;
 
@@ -47,6 +50,10 @@ export interface SavedMatch {
   event?: EventDeal;
   /** Pass and play: who holds the phone, and the other player's things. */
   hotseat?: Hotseat;
+  /** A ghost duel: the ghost being played (game/ghost.ts). */
+  ghost?: Ghost;
+  /** Your rows so far, to share as a ghost when the match ends. */
+  record?: Commit[];
 }
 
 export function loadMatch(kind: MatchKind = "cpu"): SavedMatch | null {
@@ -56,7 +63,7 @@ export function loadMatch(kind: MatchKind = "cpu"): SavedMatch | null {
     const s = JSON.parse(raw) as SavedMatch;
     if (s.version !== SAVE_VERSION || !s.board || !s.player || !s.enemy) return null;
     if (!Number.isInteger(s.round) || !Array.isArray(s.offer)) return null;
-    if ((kind === "hotseat") !== !!s.hotseat) return null;
+    if ((kind === "hotseat") !== !!s.hotseat || (kind === "ghost") !== !!s.ghost) return null;
     reserveUnitIds(s.board);
     if (s.hotseat?.locked) reserveUnitIds(s.hotseat.locked.board);
     return s;
@@ -67,7 +74,7 @@ export function loadMatch(kind: MatchKind = "cpu"): SavedMatch | null {
 
 export function saveMatch(s: Omit<SavedMatch, "version">) {
   try {
-    localStorage.setItem(keyOf(s.hotseat ? "hotseat" : "cpu"), JSON.stringify({ ...s, version: SAVE_VERSION }));
+    localStorage.setItem(keyOf(s.hotseat ? "hotseat" : s.ghost ? "ghost" : "cpu"), JSON.stringify({ ...s, version: SAVE_VERSION }));
   } catch {
     /* not persisting is fine — the match still plays */
   }

@@ -155,6 +155,9 @@ function followUsername(uid: string | null) {
   if (uid) stopUsername = watchAt<string>(`users/${uid}/username`, (v) => uid === usernameUid && setUsername(v ?? null));
 }
 
+/** The verified account's username right now (null: none, or not loaded). */
+export const currentUsername = (): string | null => username ?? null;
+
 /** React: the verified account's username (undefined while loading, null if none). */
 export function useUsername(): string | null | undefined {
   return useSyncExternalStore(

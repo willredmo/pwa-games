@@ -55,6 +55,8 @@ import { BANKER_PER, CAPTAIN, CHAPLAIN_BONUS, CHAPLAIN_RELAY, COMMANDERS, SCAVEN
 import { joinRows, mirrorBoard, mirrorFight } from "../src/game/hotseat";
 import { BOSSES, FIGHTS, FOES, MAX_SCORE, RUN_HP, TIERS, canKeep, choicesFor, endFight, getFoe, halved, isBoss, newRun, runScore, runXp, startFight, takeSpoils, tiersOpen } from "../src/game/gauntlet";
 import { BUCKLER_HP, PLUME, PURSE_GOLD, RELICS, WHETTED_ATK } from "../src/game/relics";
+import { MIN_ROUNDS, RATING_MIN, START_RATING, cpuGhost, ghostPower, ghostRow, rated, standardRules } from "../src/game/ghost";
+import { MAX_GHOST_CHARS } from "../src/online/ghosts";
 import { qrMatrix } from "../src/ui/qr";
 import { packCommit, unpackCommit } from "../src/online/room";
 import { MAX_LEVEL as PROGRESSION_MAX, MAX_MATCH_XP, STARTER, TRACK, levelOf, matchXp, unlockedAt, xpToNext } from "../src/game/progression";
@@ -1536,6 +1538,33 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("gauntlet", "choose-a-unit upgrades aren't carried", !canKeep("field-promotion") && canKeep("sharpened-edge"));
   const rules = readFileSync("../../database.rules.json", "utf8");
   check("gauntlet", "the database accepts the best run", new RegExp(`"run": \\{[^}]*<= ${MAX_SCORE} `).test(rules));
+}
+
+// --- Ghost duels ----------------------------------------------------------------
+
+{
+  const g = cpuGhost(START_RATING);
+  check("ghost", "a CPU ghost records every round it played", g.rounds.length >= MIN_ROUNDS && g.rounds.every((c, i) => c.round === i + 1), g.rounds.length);
+  check("ghost", "a recording fits the database's cap", JSON.stringify(g.rounds).length <= MAX_GHOST_CHARS, JSON.stringify(g.rounds).length);
+  const wire = JSON.parse(JSON.stringify({ ...g, rounds: JSON.parse(JSON.stringify(g.rounds)) })) as typeof g;
+  const ids = new Map<string, string>();
+  let same = true;
+  for (let r = 1; r <= g.rounds.length; r++) {
+    const { lanes, aug } = ghostRow(wire, r, 1, "enemy", ids);
+    const want = g.rounds[r - 1].lanes.flat();
+    same &&= lanes[0].length === want.length && lanes[0].every((u, i) => u.key === want[i].key && u.merges === want[i].merges && u.baseAtk === want[i].baseAtk) && aug.commander === g.rounds[r - 1].aug.commander;
+  }
+  check("ghost", "a ghost's rows come back as recorded", same);
+  const n = g.rounds.length;
+  const past = ghostRow(wire, n + 4, 1, "enemy", new Map());
+  const lastLevels = g.rounds[n - 1].lanes.flat().reduce((t, w) => t + w.merges + 1, 0);
+  const pastLevels = past.lanes[0].reduce((t, u) => t + u.merges + 1, 0);
+  check("ghost", "past its recording, a ghost keeps levelling", past.extra >= 2 && pastLevels === lastLevels + past.extra, [past.extra, lastLevels, pastLevels]);
+  check("ghost", "a ghost's power is its levels at round 10", ghostPower(g.rounds) === g.power && g.power > 0);
+  check("ghost", "only standard matches are recorded", standardRules(newBoard({})) && !standardRules(newBoard({ startHp: 300 })) && !standardRules(newBoard({ levelCap: 12 })) && !standardRules(newBoard({ events: false })));
+  check("ghost", "the rating moves and stays in range", rated(START_RATING, true) > START_RATING && rated(START_RATING, false) < START_RATING && rated(RATING_MIN, false) === RATING_MIN);
+  const rules = readFileSync("../../database.rules.json", "utf8");
+  check("ghost", "the database's size cap matches the game's", rules.includes(`newData.val().length <= ${MAX_GHOST_CHARS}`));
 }
 
 // --- The invite link's QR code ---------------------------------------------------

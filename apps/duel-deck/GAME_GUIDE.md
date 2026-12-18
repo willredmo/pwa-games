@@ -1,6 +1,6 @@
 # Duel Deck: how the game works
 
-**Snapshot of v1.28.1 (2026-12-17).** A plain-language guide to the game as it
+**Snapshot of v1.29.0 (2026-12-17).** A plain-language guide to the game as it
 stands: what a match is, every unit, the gold economy, upgrades, modes and
 progression. Numbers and the tables in the appendices come from the code, so
 they're correct for this version. To refresh this file after the game
@@ -180,6 +180,14 @@ tutorial and the daily challenge have no events.
 - **Daily challenge:** one round, the same for everyone that day (from the
   date). Seven free units, 30🪙 for levels, slots and the day's upgrades, and
   a fixed enemy row. Rated easy, medium or hard. Progression doesn't apply.
+- **👻 Ghost duel:** play a real player's past match. Their rows arrive round
+  by round exactly as they built them (with their commander and upgrades), so
+  the ghost can't react to you; past the end of its recording its last row
+  keeps levelling at its pace. You're matched by rating (levels on your row at
+  round 10, starting at 15, ±2 a duel); with too few players near it you get a
+  CPU's match, labelled CPU. Normal XP, its own save. Your finished matches on
+  standard settings (6+ rounds) are shared as ghosts under your username or
+  "Guest", unless you turn sharing off in ⚙️ Settings. Kept 3 weeks.
 - **🏰 Gauntlet:** eight short fights in a row on one life (see below).
 - **Tutorial:** a guided first match vs Easy, never saved.
 - **Replay:** watch the last fight again.
@@ -248,6 +256,7 @@ Chosen before a CPU or pass-and-play match (and by the host for a duel):
 - **Graphics:** High, Medium or Low. All run at up to 60 fps; lower levels cut
   idle motion, shake, gore and particles for slower phones.
 - **Sound and music** switches; battle speed 1×-3×.
+- **Share my matches as ghosts** (on by default; title ⚙️ Settings).
 - These live in ⚙️ Settings on the title screen and in the in-match ☰ menu.
 
 ## 12. Behind the scenes

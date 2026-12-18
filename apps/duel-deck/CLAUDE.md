@@ -1325,6 +1325,27 @@ ones are noisy). Judge the low ones in real play. **Also seen:** under gold
 everywhere Apotheosis (81%), Golden age (76%) and Legion (74%) read far above
 the rest (they were ~71/60/56): worth a balance pass.
 
+### Ghost duels (2026-12-17, roadmap step 8; no `PROTOCOL` change)
+`game/ghost.ts` (rules, `cpuGhost`), `online/ghosts.ts` (database, matching, rating),
+Game's `ghost` prop, save slot `duel-deck:ghost`.
+- **Recording:** `recordable` matches (standard settings, `standardRules`; not tutorial,
+  challenge, pass and play or Gauntlet) push `recordCommit` in `commit()`, one per round,
+  saved as `SavedMatch.record`; `shareGhost` at the end if sharing is on and 6+ rounds.
+- **Playing:** in `commit()` the ghost's round (`ghostRow`) is written in place of the
+  CPU's row, and its `AugmentState` replaces `enemyAug`. Every other place the CPU acts
+  (commander, upgrade choices, events) is skipped with `!ghost`. Past its recording the
+  last row gains `paceOf` levels a round. Enemy health is computed here; the
+  recording's own pool (`econ.pool`) is ignored.
+- **Database:** `ghosts/duel-deck/p<PROTOCOL>/index/<id>` (small, read whole) and
+  `.../data/<id>` (the rounds as one JSON string, max `MAX_GHOST_CHARS`, readable only
+  by id). Create-only; an index entry needs its data first. Bumping `PROTOCOL` starts a
+  new empty pool, and `pnpm telemetry` deletes the old one and anything past 3 weeks.
+  The rating also lives at `users/<uid>/duel-deck/ghost`. **Deploy the rules before
+  the release.**
+- Testing the flow off the live database: `node_modules/.cache/ghostflow.ts` bundles the
+  real `shareGhost`/`findGhost` against `firebase emulators:exec` on port 9177 (Java:
+  Homebrew's openjdk, not on the shell's PATH). Port 9000 is often another project's.
+
 ### Tax collectors take nothing (1.28.1, the user's call; `PROTOCOL` 35)
 "I don't want a unit to be able to take money away from an enemy." The best standing
 Tax collector now earns `levyOf` (2, +1 per 4 levels, +1 mastered, cap `LEVY_CAP` 4)

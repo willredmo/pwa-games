@@ -17,7 +17,7 @@ updates the patch notes, `CLAUDE.md` and (`pnpm guide`) the game guide.
 | 5 | 1.26.0 | Commanders | M | live since 2026-12-17 |
 | 6 | 1.27.0 | Round events | M | live since 2026-12-17 |
 | 7 | 1.28.0 | Gauntlet run | L | live since 2026-12-17 |
-| 8 | 1.29.0 | Ghost duels | L | 2 |
+| 8 | 1.29.0 | Ghost duels | L | live 2026-12-17 |
 | 9 | 1.30.0 | Unit art at four detail levels | L | none; before 10 |
 | 10 | 2.0.0 | Menu and UI redesign | L | 4-9 |
 
@@ -140,25 +140,21 @@ Eight fights in a row, one life. As planned, with these changes from the sims:
 - **Tiers:** Bronze, Silver, Gold. The Hard CPU finishes about 12%, 3% and 1% of
   runs. Players beat it far more often than it beats this, so judge in real play.
 
-## 8. Ghost duels (1.29.0)
+## 8. Ghost duels (1.29.0): live 2026-12-17
 
-Play a real player's past match, any time.
+Play a real player's past match, any time. As planned, with these choices:
 
-- **Recording:** each finished match saves your side round by round (row,
-  upgrades, purse), which is exactly an online `Commit` per round. Kept in the
-  database under `ghosts/duel-deck`, newest few per player.
-- **Playing:** the game fetches a ghost of similar strength and feeds its
-  commits into the online path. When the ghost's recording runs out, its last
-  row keeps levelling at its average pace.
-- **Matching:** a simple rating on your account, moved by ghost wins. It starts
-  by comparing total levels at round 10.
-- **Fairness:** a ghost can't react to you, so ghosts give normal XP but no
-  online win record. Only ghosts from the same `PROTOCOL` are served.
-- **Privacy:** shown as a username or "Guest", never a device id. A switch turns
-  sharing off.
-- **Seeding:** there are only a few real players, so CPU rows fill the pool at
-  first, labelled as CPU.
-- Needs database rules (create-only, size-capped) and pruning like telemetry.
+- **Recorded:** finished matches on standard settings only (200 health, cap 10,
+  everything on), so a ghost duel never needs other rules. CPU and online
+  matches, Gauntlet and pass and play not. At least 6 rounds.
+- **Rating:** levels on your row at round 10, starting at 15 (a Normal CPU's),
+  ±2 a duel. Ghosts within 6 of it are served; with fewer than 3 near, CPU
+  ghosts are mixed in, made on the device by playing a CPU match out.
+- **Events:** a ghost never picks, its recording holds what it took, so you
+  pick freely from all three.
+- **Privacy:** the index stores a hash of the device id, only so nobody gets
+  their own ghost back. Names are the username or "Guest".
+- Kept 3 weeks, pruned by `pnpm telemetry` with the telemetry.
 
 ## 9. Unit art at four detail levels (1.30.0)
 

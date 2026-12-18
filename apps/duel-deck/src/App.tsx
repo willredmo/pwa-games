@@ -22,6 +22,8 @@ import { AccountPanel } from "./ui/Account";
 import { ProgressPanel } from "./ui/Progress";
 import { ChallengeScreen } from "./ui/Challenge";
 import { GauntletScreen } from "./ui/Gauntlet";
+import type { Ghost } from "./game/ghost";
+import { findGhost, setSharing, sharingOn, syncRating } from "./online/ghosts";
 import { FIGHTS, endFight, fightLabel, getFoe, loadRun, runScore, runXp, saveRun, type Gauntlet } from "./game/gauntlet";
 import { dailyChallenge, dayKey, loadResults, recordTry } from "./game/challenge";
 import { awardRun, recordRun, useProgress, type XpAward } from "./online/progress";
@@ -35,6 +37,9 @@ import "./App.css";
 // one unmounts it, so no match state can leak from one run into the next.
 
 type Screen = "title" | "game";
+
+/** A ghost duel's settings: the standard ones, which every shared match was played under. */
+const STANDARD: Partial<MatchRules> = { startHp: 200, levelCap: 10, easy: false, synergies: true, upgrades: true, commanders: true, events: true };
 
 /** The title screen's match settings, as the rules a match is built with. */
 const rulesFrom = (s: Settings): MatchRules => ({
@@ -66,6 +71,8 @@ interface Run {
   challenge?: { day: string };
   /** A fight of the Gauntlet run in progress. */
   gauntlet?: boolean;
+  /** A ghost duel: the ghost to play. */
+  ghost?: Ghost;
 }
 
 /** A code from a shared invite link (?join=CODE), taken once at startup. */
@@ -92,6 +99,10 @@ export default function App() {
   /** The save as the title screen last read it, for the Continue button. */
   const [saved, setSaved] = useState<SavedMatch | null>(loadMatch);
   const [savedHotseat, setSavedHotseat] = useState<SavedMatch | null>(() => loadMatch("hotseat"));
+  const [savedGhost, setSavedGhost] = useState<SavedMatch | null>(() => loadMatch("ghost"));
+  /** Looking for a ghost to play. */
+  const [finding, setFinding] = useState(false);
+  const [share, setShare] = useState(sharingOn);
   const [run, setRun] = useState<Run | null>(null);
   const [help, setHelp] = useState(false);
   const [units, setUnits] = useState(false);
@@ -198,6 +209,23 @@ export default function App() {
     setScreen("game");
   };
 
+  /** A ghost duel: the one in progress, or a new ghost near your rating. */
+  const startGhost = async (resume: SavedMatch | null, skip?: string) => {
+    if (settings.sound) unlockSound();
+    if (resume?.ghost) {
+      setRun({ id: ++runId.n, resume, difficulty: "normal", ghost: resume.ghost });
+      setScreen("game");
+      return;
+    }
+    setFinding(true);
+    // Let "Finding" paint first: a CPU ghost is a whole match played out here.
+    await new Promise((r) => setTimeout(r, 60));
+    const ghost = await findGhost(await syncRating(), skip);
+    setFinding(false);
+    setRun({ id: ++runId.n, resume: null, difficulty: "normal", ghost, rules: { ...rulesFrom(settings), ...STANDARD } });
+    setScreen("game");
+  };
+
   /** Play a day's challenge in a Game (its picks on the normal board), then back to the calendar. */
   const startChallenge = (day: string) => {
     if (settings.sound) unlockSound();
@@ -251,6 +279,7 @@ export default function App() {
     setScreen("title");
     setSaved(loadMatch()); // may have been cleared, or advanced several rounds
     setSavedHotseat(loadMatch("hotseat"));
+    setSavedGhost(loadMatch("ghost"));
   };
 
   const rejoin = async () => {
@@ -284,6 +313,7 @@ export default function App() {
           online={run.online}
           hotseat={run.hotseat}
           tutorial={run.tutorial}
+          ghost={run.ghost}
           gauntlet={
             run.gauntlet && gauntlet
               ? {
@@ -339,7 +369,9 @@ export default function App() {
           onPlayAgain={
             run.online || run.tutorial || run.challenge || run.gauntlet
               ? undefined
-              : (difficulty, rules) => {
+              : run.ghost
+                ? () => void startGhost(null, run.ghost?.id)
+                : (difficulty, rules) => {
                   if (settings.sound) unlockSound();
                   setRun({ id: ++runId.n, resume: null, difficulty, rules, hotseat: run.hotseat });
                 }
@@ -374,6 +406,13 @@ export default function App() {
           onHelp={() => setHelp(true)}
           onCodex={() => setUnits(true)}
           onChallenge={() => setChallengeView({ day: dayKey() })}
+          onGhost={() => void startGhost(savedGhost)}
+          ghostNote={finding ? "Finding an opponent…" : savedGhost ? `Continue · round ${savedGhost.round}` : "A real player's match"}
+          share={share}
+          onShare={(on) => {
+            setSharing(on);
+            setShare(on);
+          }}
           onGauntlet={() => setGauntletOpen(true)}
           gauntletNote={gauntlet && gauntlet.stage !== "over" ? `In progress · ${gauntlet.fight} of ${FIGHTS} won` : "Eight fights, one life"}
           challengeDone={!!loadResults()[dayKey()]?.wonAt}

@@ -9,6 +9,7 @@
 // project), which bypasses the database rules — the client can only write.
 // Every run also prunes, so old data goes even if the daily Action is off.
 
+import { PROTOCOL } from "../src/online/room";
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
@@ -16,6 +17,7 @@ const PROJECT = "roguelike-games";
 const ROOT = "/telemetry/duel-deck";
 /** Keep three weeks. The same number is in .github/workflows/telemetry-prune.yml. */
 const RETAIN_DAYS = 21;
+const GHOSTS = "ghosts/duel-deck";
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
@@ -38,6 +40,29 @@ function prune(): void {
   const old = days.filter((d) => d < cutoff);
   for (const d of old) firebase(`database:remove ${ROOT}/${d} --force`);
   console.log(`prune: ${old.length ? `removed ${old.join(", ")}` : "nothing older than " + cutoff}`);
+  pruneGhosts(cutoff);
+}
+
+/** Ghost duels: drop recordings older than the cutoff, and every other protocol's whole. */
+function pruneGhosts(cutoff: string): void {
+  const raw = firebase(`database:get ${GHOSTS} --shallow`).trim();
+  const protos = raw && raw !== "null" ? Object.keys(JSON.parse(raw)) : [];
+  let n = 0;
+  for (const p of protos) {
+    if (p !== `p${PROTOCOL}`) {
+      firebase(`database:remove ${GHOSTS}/${p} --force`);
+      n++;
+      continue;
+    }
+    const ids = firebase(`database:get ${GHOSTS}/${p}/index --shallow`).trim();
+    for (const id of ids && ids !== "null" ? Object.keys(JSON.parse(ids)) : []) {
+      if (id.slice(0, 10) >= cutoff) continue;
+      firebase(`database:remove ${GHOSTS}/${p}/index/${id} --force`);
+      firebase(`database:remove ${GHOSTS}/${p}/data/${id} --force`);
+      n++;
+    }
+  }
+  console.log(`prune: ${n} old ghost${n === 1 ? "" : "s"} removed`);
 }
 
 // A --file run is offline (testing the report), so it doesn't touch the database.

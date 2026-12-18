@@ -19,6 +19,16 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.29.0",
+    date: "2026-12-17",
+    notes: [
+      "👻 Ghost duels: play a real player's past match, any time. Their rows come in round by round exactly as they built them. A ghost can't react to you, but it plays the way a person did.",
+      "You're matched with a ghost about as strong as you. Win to move your rating up, lose and it moves down. When there aren't enough players near you, you play a CPU's match instead, labelled CPU.",
+      "Your own finished matches on standard settings become ghosts for others, under your username (or \"Guest\"). Don't want that? Turn off \"Share my matches as ghosts\" in ⚙️ Settings.",
+      "A ghost duel earns XP like any match and saves itself separately, so you can leave and come back.",
+    ],
+  },
+  {
     version: "1.28.1",
     date: "Dec 17, 2026",
     notes: [

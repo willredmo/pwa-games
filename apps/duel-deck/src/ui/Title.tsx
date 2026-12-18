@@ -46,6 +46,12 @@ export interface TitleProps {
   onResumeHotseat: () => void;
   onHelp: () => void;
   onCodex: () => void;
+  /** A ghost duel (start or continue), and its line. */
+  onGhost: () => void;
+  ghostNote: string;
+  /** Share your finished matches as ghosts. */
+  share: boolean;
+  onShare: (on: boolean) => void;
   /** Open the Gauntlet, and where its run stands. */
   onGauntlet: () => void;
   gauntletNote: string;
@@ -138,12 +144,15 @@ export function Title(props: TitleProps) {
           </button>
         )}
 
-        <div className="title__row">
+        <div className="title__row title__row--three">
+          <button className="title-btn" onClick={props.onGhost} disabled={props.ghostNote.startsWith("Finding")}>
+            👻 Ghost duel <small>{props.ghostNote}</small>
+          </button>
           <button className="title-btn" onClick={props.onGauntlet}>
             🏰 Gauntlet <small>{props.gauntletNote}</small>
           </button>
           <button className="title-btn" onClick={props.onChallenge}>
-            📅 Daily challenge <small>{props.challengeDone ? "✓ Done today" : "One round a day"}</small>
+            📅 Daily <small>{props.challengeDone ? "✓ Done today" : "One round a day"}</small>
           </button>
         </div>
 
@@ -249,6 +258,14 @@ export function Title(props: TitleProps) {
                 <span>
                   {props.music ? "🎵" : "🔕"} Music
                   <small>{!props.sound ? "Needs Sound on" : props.music ? "Calm while picking, faster in battle" : "Off"}</small>
+                </span>
+              </label>
+              <label className="toggle">
+                <input type="checkbox" checked={props.share} onChange={(e) => props.onShare(e.target.checked)} />
+                <span className="toggle__switch" aria-hidden="true" />
+                <span>
+                  👻 Share my matches as ghosts
+                  <small>{props.share ? "Others can play your finished matches, under your username or \"Guest\"" : "Your matches aren't shared"}</small>
                 </span>
               </label>
               <LookSelect look={props.look} onLook={props.onLook} />
