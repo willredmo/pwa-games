@@ -262,6 +262,23 @@ button:disabled { cursor: default; }
 .tab { padding: 10px 4px; border-radius: 13px; font-weight: 800; background: rgba(150, 90, 40, 0.12); }
 .tab--on { background: var(--accent); color: #fff; }
 
+/* ---------- vibration test ---------- */
+.vibe { overflow: hidden; text-align: left; }
+.vibe h2 { text-align: center; }
+.vibe__facts { font-size: 13px; line-height: 1.35; text-align: center; }
+.vibe__list { overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 0; display: grid; gap: 8px; margin: 0 -22px; padding: 2px 22px 6px; }
+.vibe__test { display: grid; gap: 4px; padding: 11px 12px; border-radius: 14px; background: #fffdf8; font-size: 14px; line-height: 1.35; }
+.vibe__test strong { font-size: 15px; }
+.vibe__test--off { opacity: 0.55; }
+.vibe__row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.vibe__try { padding: 8px 12px; margin-right: auto; }
+.vibe__ask { font-weight: 700; font-size: 13px; }
+.vibe__felt { padding: 8px 11px; border-radius: 11px; font-weight: 800; background: rgba(150, 90, 40, 0.12); }
+.vibe__felt--on { background: var(--accent); color: #fff; }
+.vibe__sent { text-align: center; font-weight: 700; }
+.vibe .btn { flex: none; }
+.vibe .btn:disabled { opacity: 0.5; }
+
 /* ---------- feedback ---------- */
 /* At the top, clear of the keyboard. */
 .overlay--form { place-items: start center; padding-top: calc(env(safe-area-inset-top) + 20px); }
@@ -324,4 +341,16 @@ button:disabled { cursor: default; }
   .hud__level { font-size: 24px; }
   .icon-btn, .speed-btn { height: 40px; }
   .icon-btn { width: 40px; }
+}
+
+/* ---------- sideways phone: ask for portrait ---------- */
+.upright { display: none; }
+@media (orientation: landscape) and (max-height: 540px) and (pointer: coarse) {
+  .upright {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    background: var(--bg, #f7e3cc); color: inherit; text-align: center; padding: 20px;
+  }
+  .upright strong { font-size: 24px; }
+  .upright__phone { font-size: 56px; }
 }

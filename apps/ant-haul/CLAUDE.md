@@ -19,18 +19,21 @@ in localStorage; the only thing that touches a server is player feedback.
 - Ants don't march in line: each keeps its own lane beside the grid path and
   weaves (`wander` in render.ts, drawing only) at its own pace.
 - Colonies (tiles with an ant count) wait in 4 queue columns. Tapping a column's
-  front tile moves it to the first free dock slot (2–5 slots, set per puzzle).
+  front tile moves it to the first free dock slot (4–5 slots, set per puzzle;
+  always at least 4, the user's rule, 2026-12-20).
 - A docked colony sends ants one at a time (`RELEASE_GAP`) to a reachable
-  block of its colour (`chooseCell`: any block it can
-  walk right up to) in the outermost remaining layer (fewest steps from the
-  picture's edge; nearest path breaks ties), so ants go up the sides and take
-  the corners first rather than tunnelling in near the dock. Reachable =
+  block of its colour (`chooseCell`: any block it can walk right up to),
+  bottom-left first, then sweeping up and to the right (the user's rule,
+  2026-12-20); on one diagonal the lower block goes first. Reachable =
   *exposed*: on the picture's edge or next to a cleared
   cell. So pictures are eaten from the outside in. Ants move on the grid only
-  (no diagonals): BFS over the picture plus a one-cell ring around it, walking
+  (no diagonals): the shortest route with the fewest turns (Dijkstra over cell +
+  heading; plain BFS gave zigzags) over the picture plus a one-cell ring around it, walking
   the ring and then in through cleared cells, and back out the same way to the
-  hole, carrying the block as a small cube. They stop and rotate in place at
-  every corner (`TURN_RATE`, a quick ~0.1 s) and stand still at their block
+  hole, carrying the block as a small cube. Corners are short curves
+  (`rounded`) that they steer round while walking (`WALK_TURN`), the user's
+  ask 2026-12-20; only big turns, like heading back after a pickup, are made on
+  the spot (`TURN_RATE`). They stand still at their block
   for `PICKUP_TIME` (0.3 s) to pick it up. The hole gulps on each drop.
 - A picked tile flies from the queue into its dock slot (`FLY_MS`, a WAAPI
   copy over the canvas); the slot is drawn and its ants leave once it lands.
@@ -69,11 +72,21 @@ rule run `pnpm deals` (only new or changed pictures; `--all` takes about an hour
 - Win-rate targets (careful player; the user, 2026-12-16): Medium 65%, Easy
   below 100% (aimed at 85%, came out ~90%). Hard ~30% and Expert ~10% are ours.
   `pnpm deals easy medium` remakes just those difficulties.
-- What makes it hard, strongest first: dock slots, how the solution is spread
-  over the columns (fronts that aren't wanted until later are traps), colonies
-  the solution must leave half-finished, hidden tiles, links. Colours and block
-  counts alone did little. Small pictures need smaller colonies and 2–3 slots.
+- Difficulty comes from the order of the colonies, not a small dock (the user,
+  2026-12-20): how the solution is spread over the columns (fronts that aren't
+  wanted until later are traps), colonies the solution must leave half-finished,
+  colony size, hidden tiles, links. Easy/Medium use 5 or 4 slots, Hard 4–5,
+  Expert 4. The small early pictures have few colours: with 4 slots nobody got
+  stuck until colonies were small (3–10 ants) and dealt in long out-of-order
+  runs (`small` in `recipe`), so those levels have many colonies. A retry that
+  came out too easy shrinks colonies and lengthens runs.
 - A level takes ~4–7 minutes at 1x, ~1–2.5 for the small first ones.
+
+## Portrait only
+The user's rule (2026-12-20). The manifest says portrait, but iPhones ignore it
+and the web can't lock rotation there, so a sideways phone (landscape, short,
+touch) gets a full-screen "Turn your phone upright" cover (`.upright`, made in
+main.tsx) and a level in play pauses. `screen.orientation.lock` is tried too.
 
 ## Haptics
 `src/haptics.ts`: `navigator.vibrate` on Android; on iOS 18+ Safari, clicking a
@@ -83,7 +96,11 @@ iOS 26.5 is reported to ignore those scripted clicks (the user says their
 iPhone 15 Pro Max is on iOS 18). So on iPhones a real, invisible switch lies
 over each front tile (`.qcol__switch`): the player's own tap toggles it, which
 iOS buzzes for natively. The pause sheet's Vibration toggle is a native switch
-too, so toggling it shows whether the phone can buzz at all. Ant ticks still use
+too, so toggling it shows whether the phone can buzz at all. **Test vibration**
+(menu and pause sheet, `VibrationSheet.tsx`) tries each way on its own (own
+finger on a switch, scripted click during a tap, scripted click a second later
+like an ant drop, `navigator.vibrate`, the in-game tick), asks "Felt it?", and
+can send the answers as a feedback report with device facts. Ant ticks still use
 scripted clicks and never block a tap's buzz. Haptics can't be tested in the
 simulator. Guaranteed haptics for timed events need a native wrapper.
 

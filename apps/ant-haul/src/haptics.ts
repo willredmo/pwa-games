@@ -70,3 +70,30 @@ export function celebrate(): void {
   }
   [0, 110, 220].forEach((ms) => window.setTimeout(() => iosSwitch()?.click(), ms));
 }
+
+// For the vibration test screen: each way of buzzing on its own, ignoring the
+// setting and the throttle, plus what this phone supports.
+
+export const canVibrate = (): boolean => typeof navigator !== "undefined" && typeof navigator.vibrate === "function";
+export const hasSwitch = (): boolean => typeof HTMLInputElement !== "undefined" && "switch" in HTMLInputElement.prototype;
+
+/** Click the hidden switch, as ant ticks do on iPhones. */
+export function testSwitchClick(): void {
+  iosSwitch()?.click();
+}
+
+export function testVibrate(ms: number | number[]): boolean {
+  return canVibrate() && navigator.vibrate(ms);
+}
+
+export function deviceFacts(): string[] {
+  const ua = navigator.userAgent;
+  const ios = /OS (\d+)[._](\d+)/.exec(ua);
+  const standalone = matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+  return [
+    ios && /iPhone|iPad/.test(ua) ? `iOS ${ios[1]}.${ios[2]}` : /Android/.test(ua) ? "Android" : "Not a phone",
+    standalone ? "Opened from the Home Screen" : "Opened in the browser",
+    `navigator.vibrate: ${canVibrate() ? "yes" : "no"}`,
+    `Switch haptics: ${hasSwitch() ? "yes" : "no"}`,
+  ];
+}

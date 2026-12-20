@@ -62,7 +62,7 @@ export interface Ant {
   color: number;
   x: number;
   y: number;
-  /** Direction it faces; it turns in place at corners. */
+  /** Direction it faces; it curves round corners and turns in place to go back. */
   heading: number;
   path: Pt[];
   /** Cell it is fetching; -1 once it carries the block. */
@@ -221,6 +221,34 @@ function corners(pts: Pt[]): Pt[] {
   return out;
 }
 
+/**
+ * Round each corner of a path into a short curve, so ants swing round turns
+ * instead of pivoting on the spot (the user, 2026-12-20). A curve starts up to
+ * `radius` before the corner and ends as far after it, never past half of
+ * either leg. Reversals (turning right round) stay sharp.
+ */
+function rounded(pts: Pt[], radius: number): Pt[] {
+  const out: Pt[] = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+    const la = Math.hypot(b.x - a.x, b.y - a.y), lc = Math.hypot(c.x - b.x, c.y - b.y);
+    const ux = (b.x - a.x) / la, uy = (b.y - a.y) / la, vx = (c.x - b.x) / lc, vy = (c.y - b.y) / lc;
+    const r = Math.min(radius, la / 2, lc / 2);
+    if (ux * vx + uy * vy < -0.5 || r < 1) {
+      out.push(b);
+      continue;
+    }
+    const s = { x: b.x - ux * r, y: b.y - uy * r }, e = { x: b.x + vx * r, y: b.y + vy * r };
+    for (let k = 0; k <= CURVE_STEPS; k++) {
+      const t = k / CURVE_STEPS, m = 1 - t;
+      out.push({ x: m * m * s.x + 2 * m * t * b.x + t * t * e.x, y: m * m * s.y + 2 * m * t * b.y + t * t * e.y });
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+const CURVE_STEPS = 8;
+
 /** Half-width ants keep clear of the hole when they set off from below it. */
 const HOLE_CLEAR = 42;
 /** How far inside its box an ant starts, so it walks out through the doors. */
@@ -282,20 +310,18 @@ function reachable(g: Game, i: number): boolean {
 
 /**
  * The block the next ant from slot i would fetch, or -1: any block of its
- * colour it can walk up to. The outermost layer goes first, so ants walk up
- * the sides and take the corners before digging in; then the nearest.
+ * colour it can walk up to, bottom-left first, then sweeping up and to the
+ * right (the user's rule, 2026-12-20). Along one diagonal, the lower goes first.
  */
 export function chooseCell(g: Game, i: number): number {
   const { w, h } = g.pic;
-  const { cell, bx } = g.layout;
   const { cells, reserved } = g;
   const color = g.slots[i]!.tile.color;
-  const start = Math.round((exitFrom(g, i).upX - bx) / cell - 0.5);
   let best = -1, bestScore = Infinity;
   for (let k = 0; k < cells.length; k++) {
     if (cells[k] !== color || reserved[k]) continue;
-    const r = Math.floor(k / w), c = k % w;
-    const score = Math.min(r, c, h - 1 - r, w - 1 - c) * 1000 + Math.abs(c - start) + h - r;
+    const up = h - 1 - Math.floor(k / w);
+    const score = (up + (k % w)) * 1000 + up;
     if (score < bestScore && reachable(g, k)) {
       bestScore = score;
       best = k;
@@ -304,7 +330,43 @@ export function chooseCell(g: Game, i: number): number {
   return best;
 }
 
-/** The walk to slot i's next block and back, shortest way through cleared cells. */
+/** A small binary min-heap of (id, key). */
+class MinHeap {
+  private ids: number[] = [];
+  private keys: number[] = [];
+  get size() { return this.ids.length; }
+  push(id: number, key: number) {
+    const { ids, keys } = this;
+    let i = ids.length;
+    ids.push(id); keys.push(key);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (keys[p] <= key) break;
+      ids[i] = ids[p]; keys[i] = keys[p]; i = p;
+    }
+    ids[i] = id; keys[i] = key;
+  }
+  pop(): [number, number] {
+    const { ids, keys } = this;
+    const top: [number, number] = [ids[0], keys[0]];
+    const id = ids.pop()!, key = keys.pop()!;
+    if (ids.length) {
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i, mk = key;
+        if (l < ids.length && keys[l] < mk) { m = l; mk = keys[l]; }
+        if (r < ids.length && keys[r] < mk) { m = r; mk = keys[r]; }
+        if (m === i) break;
+        ids[i] = ids[m]; keys[i] = keys[m]; i = m;
+      }
+      ids[i] = id; keys[i] = key;
+    }
+    return top;
+  }
+}
+
+/** The walk to slot i's next block and back: shortest, fewest turns, through cleared cells. */
 function findRoute(g: Game, i: number): Route | null {
   const best = chooseCell(g, i);
   if (best < 0) return null;
@@ -316,37 +378,54 @@ function findRoute(g: Game, i: number): Route | null {
   const startC = Math.max(-1, Math.min(w, Math.round((upX - bx) / cell - 0.5)));
   const start = (h + 1) * W + (startC + 1);
   const goal = (Math.floor(best / w) + 1) * W + (best % w) + 1;
-  const prev = new Int32Array(W * H).fill(-2);
-  prev[start] = -1;
-  const queue = [start];
+  // Shortest walk, and of those the one with the fewest turns: a plain BFS
+  // picked zigzag staircases, so ants swung left and right (the user,
+  // 2026-12-20). Dijkstra over (cell, heading); a step costs TURN_COST more
+  // when it turns. Ants set off heading up.
+  const TURN_COST = 1 / 64;
+  const N = W * H * 4;
+  const cost = new Float64Array(N).fill(Infinity);
+  const prev = new Int32Array(N).fill(-1);
+  const heap = new MinHeap();
+  const s0 = start * 4;
+  cost[s0] = 0;
+  heap.push(s0, 0);
   let bestFrom = -1;
-  for (let q = 0; q < queue.length && bestFrom < 0; q++) {
-    const node = queue[q];
+  while (heap.size) {
+    const [state, c0] = heap.pop();
+    if (c0 > cost[state]) continue;
+    const node = state >> 2, dir = state & 3;
     const er = Math.floor(node / W);
     const ec = node % W;
+    let found = false;
     for (let k = 0; k < 4; k++) {
       const nr = er + (k === 0 ? -1 : k === 1 ? 1 : 0), nc = ec + (k === 2 ? -1 : k === 3 ? 1 : 0);
       if (nr < 0 || nc < 0 || nr >= H || nc >= W) continue;
       const n = nr * W + nc;
       if (n === goal) {
-        bestFrom = node;
+        bestFrom = state;
+        found = true;
         break;
       }
       const open = nr === 0 || nc === 0 || nr === H - 1 || nc === W - 1 || g.cells[(nr - 1) * w + nc - 1] < 0;
-      if (!open || prev[n] !== -2) continue;
-      prev[n] = node;
-      queue.push(n);
+      if (!open) continue;
+      const ns = n * 4 + k, nc2 = c0 + 1 + (k === dir ? 0 : TURN_COST);
+      if (nc2 >= cost[ns]) continue;
+      cost[ns] = nc2;
+      prev[ns] = state;
+      heap.push(ns, nc2);
     }
+    if (found) break;
   }
   if (bestFrom < 0) return null;
   const chain: Pt[] = [];
-  for (let k = bestFrom; k >= 0; k = prev[k]) chain.push(extCenter(g, Math.floor(k / W) - 1, (k % W) - 1));
+  for (let k = bestFrom; k >= 0; k = prev[k]) chain.push(extCenter(g, Math.floor((k >> 2) / W) - 1, ((k >> 2) % W) - 1));
   chain.reverse();
   const target = extCenter(g, Math.floor(best / w), best % w);
   const ringY = chain[0].y;
   const aside = upX !== fromX ? [{ x: fromX, y: dockY - 20 }, { x: upX, y: dockY - 20 }] : [];
-  const out = corners([{ x: fromX, y: dockY + INSIDE }, ...aside, { x: upX, y: ringY }, ...chain, target]).slice(1);
-  const back = corners([target, ...chain.slice().reverse(), { x: hole.x, y: ringY }, { ...hole }]).slice(1);
+  const out = rounded(corners([{ x: fromX, y: dockY + INSIDE }, ...aside, { x: upX, y: ringY }, ...chain, target]), cell * 1.1).slice(1);
+  const back = rounded(corners([target, ...chain.slice().reverse(), { x: hole.x, y: ringY }, { ...hole }]), cell * 1.1).slice(1);
   return { cell: best, out, back };
 }
 
@@ -411,10 +490,14 @@ export function pickColumn(g: Game, col: number, arriveIn = 0): number[] {
 export const PICKUP_TIME = 0.3;
 const TURN_RATE = 16; // radians per second: a 90° corner takes ~0.1 s
 
+/** Turns smaller than this are steered while walking; bigger ones are made on the spot. */
+const STEER = 0.7;
+const WALK_TURN = 9; // radians per second while walking
+
 /**
- * Walk the ant along its path for dt seconds. At every corner it stops and
- * rotates in place to face the next leg before walking on (and turns right
- * round after picking up its block).
+ * Walk the ant along its path for dt seconds. Corners are curves (`rounded`)
+ * whose small bends it steers round while walking; a big turn, like turning
+ * right round after picking up its block, it makes on the spot.
  */
 function step(ant: Ant, dt: number): boolean {
   let time = dt;
@@ -429,15 +512,18 @@ function step(ant: Ant, dt: number): boolean {
     }
     const face = Math.atan2(dy, dx);
     const diff = Math.atan2(Math.sin(face - ant.heading), Math.cos(face - ant.heading));
-    if (Math.abs(diff) > 0.01) {
+    if (Math.abs(diff) > STEER) {
       const need = Math.abs(diff) / TURN_RATE;
       if (need > time) {
         ant.heading += Math.sign(diff) * TURN_RATE * time;
         return false;
       }
       time -= need;
+      ant.heading = face;
+    } else {
+      // Small bends: the body swings round while it walks, rather than snapping.
+      ant.heading += Math.max(-WALK_TURN * time, Math.min(WALK_TURN * time, diff));
     }
-    ant.heading = face;
     const speed = ANT_SPEED * ant.pace;
     const reach = d / speed;
     if (reach <= time) {

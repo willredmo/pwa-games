@@ -3,9 +3,10 @@
 // A puzzle is built backwards from being solved: an imaginary player clears the
 // picture one colony at a time, and the colonies they used, in that order, are
 // dealt into the four columns so that order can still be played. So there is
-// always a way to win. What makes it hard is how it's dealt (front tiles that
-// aren't wanted until much later), how often the solution itself must leave a
-// half-finished colony sitting in the dock, how many slots there are, and
+// always a way to win. The dock always has 4–5 slots (the user's rule,
+// 2026-12-20): what makes it hard is the order of the colonies, how they're
+// dealt (front tiles that aren't wanted until much later), how often the
+// solution itself must leave a half-finished colony sitting in the dock, and
 // hidden and linked tiles. Simulated players rate each deal, and tiles are moved
 // between columns until it's near the difficulty's target.
 
@@ -40,17 +41,24 @@ interface Recipe {
   careful: number;
 }
 
-/** The first few pictures are small: a tighter dock and smaller colonies make them a puzzle at all. */
+/**
+ * The first pictures are small and have few colours: with 4 slots nobody ever
+ * got stuck on them, until colonies got small and came well out of order.
+ */
 const level0 = (k: number) => k < 0.15;
+const small = (k: number) => k < 0.25;
+
+/** The dock's size: always 4 or 5. */
+const DOCK = [4, 5];
 
 /** `k` is the picture's size, 0–1: each difficulty also gets harder as pictures grow. */
 function recipe(d: Difficulty, k: number): Recipe {
   const mix = (a: number, b: number) => a + (b - a) * k;
   switch (d) {
-    case "easy": return { slots: level0(k) ? [3, 2] : [4, 3, 5], size: level0(k) ? [8, 28] : [18, 40], hold: 2, holdRate: 0.4, run: mix(1.8, 2.4), hidden: 0, link: 0, casual: mix(0.6, 0.45), careful: 0.85 };
-    case "medium": return { slots: level0(k) ? [2, 3] : [3, 4], size: level0(k) ? [8, 26] : [16, 42], hold: 2, holdRate: 0.5, run: mix(2.8, 3.5), hidden: mix(0.1, 0.3), link: mix(0, 0.12), casual: mix(0.35, 0.2), careful: 0.65 };
-    case "hard": return { slots: level0(k) ? [2, 3] : [4, 3], size: level0(k) ? [6, 24] : [14, 44], hold: 3, holdRate: 0.7, run: mix(4, 5), hidden: mix(0.25, 0.45), link: mix(0.06, 0.18), casual: mix(0.15, 0.02), careful: mix(0.42, 0.25) };
-    case "expert": return { slots: level0(k) ? [2] : k < 0.4 ? [3, 2] : [3], size: level0(k) ? [5, 22] : [12, 46], hold: 3, holdRate: 0.85, run: mix(5, 7), hidden: mix(0.35, 0.5), link: mix(0.1, 0.2), casual: 0, careful: mix(0.2, 0.08) };
+    case "easy": return { slots: small(k) ? [4] : [5, 4], size: small(k) ? [4, 10] : [14, 34], hold: small(k) ? 3 : 2, holdRate: small(k) ? 1 : 0.5, run: small(k) ? 10 : mix(2.4, 3), hidden: small(k) ? 0.35 : 0.05, link: small(k) ? 0.15 : 0, casual: mix(0.6, 0.45), careful: 0.85 };
+    case "medium": return { slots: small(k) ? [4] : [5, 4], size: small(k) ? [3, 8] : [14, 38], hold: small(k) ? 3 : 2, holdRate: small(k) ? 1 : 0.6, run: small(k) ? 20 : mix(3.2, 4), hidden: small(k) ? 0.5 : mix(0.15, 0.3), link: small(k) ? 0.35 : mix(0.05, 0.12), casual: mix(0.35, 0.2), careful: 0.65 };
+    case "hard": return { slots: [4, 5], size: level0(k) ? [6, 24] : [12, 40], hold: 3, holdRate: 0.8, run: mix(4.5, 6), hidden: mix(0.25, 0.45), link: mix(0.06, 0.18), casual: mix(0.15, 0.02), careful: mix(0.42, 0.25) };
+    case "expert": return { slots: [4], size: level0(k) ? [5, 20] : [10, 40], hold: 3, holdRate: 0.95, run: mix(6, 9), hidden: mix(0.35, 0.5), link: mix(0.1, 0.2), casual: 0, careful: mix(0.2, 0.08) };
   }
 }
 
@@ -252,8 +260,8 @@ export interface Made { text: string; casual: number; careful: number; colonies:
 
 export function make(level: number): Made {
   const d = LEVELS[level].difficulty;
-  // Some starts never get near the target: try afresh, with a tighter dock if
-  // players won too often and a roomier one if they won too rarely.
+  // Some starts never get near the target: try afresh, harder if players won
+  // too often and easier if they won too rarely (a 5-slot dock, shorter runs).
   let best: (Made & { miss: number }) | null = null;
   const target = recipe(d, 0.5).careful;
   for (let k = 0, room = 0; k < 8 && (!best || best.miss > 0.17); k++) {
@@ -271,7 +279,11 @@ function attempt(level: number, d: Difficulty, again: number, room: number): (Ma
   const size = Math.max(0, Math.min(1, (blocks - 560) / 1600));
   const small = level0(size);
   const starts = small ? 24 : 10, steps = small ? 240 : 90;
-  const r = recipe(d, size);
+  // With the dock fixed at 4–5, a retry that came out too easy deals smaller
+  // colonies in longer out-of-order runs; one too hard, shorter runs.
+  const r0 = recipe(d, size);
+  const shrink = room < 0 ? Math.max(0.4, 1 + 0.2 * room) : 1;
+  const r = { ...r0, size: r0.size.map((n) => Math.max(3, Math.round(n * shrink))) as [number, number], run: Math.max(1, r0.run * (1 - 0.5 * room)), holdRate: Math.min(1, Math.max(0, r0.holdRate - 0.1 * room)) };
   const seed0 = (parseInt(print(level), 36) % 1e6) + DIFFICULTIES.findIndex((x) => x.id === d) * 104729 + again * 1299709;
   const rand = rng(seed0);
   const rate = (text: string, games: number) => {
@@ -296,7 +308,7 @@ function attempt(level: number, d: Difficulty, again: number, room: number): (Ma
   // keep moving runs of tiles between columns while that gets closer.
   const pool: Try[] = [];
   for (let k = 0; pool.length < starts && k < starts * 12; k++) {
-    const slots = Math.max(2, Math.min(5, r.slots[k % r.slots.length] + room));
+    const slots = Math.max(DOCK[0], Math.min(DOCK[1], r.slots[k % r.slots.length] + room));
     const moves = solve(level, r, slots, rand);
     if (!moves) continue;
     const t = build(moves, spread(moves.length, Math.max(1, r.run * (0.6 + rand() * 3)), rand), slots, seed0 + k * 17, 14);

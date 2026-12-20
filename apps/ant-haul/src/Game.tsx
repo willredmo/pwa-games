@@ -4,6 +4,7 @@ import { describe, snapshot, type Where } from "./feedback";
 import { FeedbackSheet } from "./FeedbackSheet";
 import { LEVELS, pictureFor } from "./levels";
 import { LookSheet } from "./LookSheet";
+import { VibrationSheet } from "./VibrationSheet";
 import { drawPicture, render } from "./render";
 import { shades } from "./color";
 import { awaiting, tileArt, type TileStyle } from "./blocks3d";
@@ -203,6 +204,15 @@ export function Game({ level, settings, onSettings, onWin, onNext, onMenu }: Pro
 
   const [feedback, setFeedback] = useState<Where | null>(null);
   const [look, setLook] = useState(false);
+  const [vibe, setVibe] = useState(false);
+  // Turned sideways: the cover hides the board, so pause (see main.tsx).
+  useEffect(() => {
+    const side = matchMedia("(orientation: landscape) and (max-height: 540px) and (pointer: coarse)");
+    const check = () => { if (side.matches) setPaused(true); };
+    check();
+    side.addEventListener("change", check);
+    return () => side.removeEventListener("change", check);
+  }, []);
   const openFeedback = () =>
     setFeedback({
       ctx: describe(gameRef.current, `Level ${level + 1} ${LEVELS[level].name}`, `${settings.ant}/${settings.tile}/${settings.block}${settings.fast ? " 2x" : ""}`),
@@ -278,12 +288,14 @@ export function Game({ level, settings, onSettings, onWin, onNext, onMenu }: Pro
           </label>
           </div>
           <button className="btn btn--soft" onClick={() => setLook(true)}>Change the look</button>
+          <button className="btn btn--ghost" onClick={() => setVibe(true)}>Test vibration</button>
           <button className="btn btn--ghost" onClick={() => { setPaused(false); restart(); }}>Restart level</button>
           <button className="btn btn--ghost" onClick={onMenu}>Menu</button>
           {feedbackButton}
         </Overlay>
       )}
       {look && <LookSheet settings={settings} onSettings={onSettings} onClose={() => setLook(false)} />}
+      {vibe && <VibrationSheet haptics={settings.haptics} onClose={() => setVibe(false)} />}
       {feedback && <FeedbackSheet where={feedback} onClose={() => setFeedback(null)} />}
     </div>
   );

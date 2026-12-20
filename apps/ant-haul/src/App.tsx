@@ -5,6 +5,7 @@ import { LEVELS } from "./levels";
 import { LookSheet } from "./LookSheet";
 import { DIFFICULTIES } from "./sim";
 import { UpdatePrompt } from "./UpdatePrompt";
+import { VibrationSheet } from "./VibrationSheet";
 import { setHaptics } from "./haptics";
 import { setSound, unlock } from "./sound";
 import { loadProgress, loadSettings, saveProgress, saveSettings, type Settings } from "./storage";
@@ -19,6 +20,7 @@ export default function App() {
 
   const [feedback, setFeedback] = useState(false);
   const [look, setLook] = useState(false);
+  const [vibe, setVibe] = useState(false);
 
   useEffect(() => {
     setHaptics(settings.haptics);
@@ -100,13 +102,15 @@ export default function App() {
             <p>Tap a colony at the front of the queue to send it to the dock. Its ants fetch blocks of their own colour, but only ones they can walk right up to, so the picture is eaten from the outside in.</p>
             <p>A colony leaves the dock once all its ants have set off. If the dock fills with colonies that can't reach any block, you're stuck.</p>
             <p>Grey colonies hide their colour until they reach the front. Colonies joined by a bar go to the dock together: both must be at the front, with two free slots. They stay joined in the dock, and leave only when both are empty.</p>
-            <p>Every picture has its own difficulty. Harder ones mean a smaller dock, more hidden and linked colonies, and fronts you won't need until later. Every puzzle can be won.</p>
+            <p>Every picture has its own difficulty. Harder ones mix up the order: smaller colonies, fronts you won't need until later, and more hidden and linked colonies. The dock always has 4 or 5 slots. Every puzzle can be won.</p>
           </details>
           <button className="btn btn--ghost" onClick={() => setFeedback(true)}>Send feedback</button>
+          <button className="btn btn--ghost" onClick={() => setVibe(true)}>Test vibration</button>
           <p className="version">v{__APP_VERSION__}</p>
         </main>
       )}
       {look && <LookSheet settings={settings} onSettings={changeSettings} onClose={() => setLook(false)} />}
+      {vibe && <VibrationSheet haptics={settings.haptics} onClose={() => setVibe(false)} />}
       {feedback && <FeedbackSheet where={{ ctx: `Menu, ${total} of ${LEVELS.length} cleared`, shot: null }} onClose={() => setFeedback(false)} />}
       <UpdatePrompt />
     </>
