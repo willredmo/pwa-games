@@ -43,10 +43,15 @@ interface Recipe {
 
 /**
  * The first pictures are small and have few colours: with 4 slots nobody ever
- * got stuck on them, until colonies got small and came well out of order.
+ * got stuck on them until colonies got tiny (3–10), which meant ~200 taps a
+ * level. So they get mid-size colonies well out of order, and may come out
+ * easier than their target.
  */
 const level0 = (k: number) => k < 0.15;
 const small = (k: number) => k < 0.25;
+
+/** Smallest colony: tiny ones mean far too many taps (the user, 2026-12-20). */
+const MIN_ANTS = 10;
 
 /** The dock's size: always 4 or 5. */
 const DOCK = [4, 5];
@@ -55,8 +60,8 @@ const DOCK = [4, 5];
 function recipe(d: Difficulty, k: number): Recipe {
   const mix = (a: number, b: number) => a + (b - a) * k;
   switch (d) {
-    case "easy": return { slots: small(k) ? [4] : [5, 4], size: small(k) ? [4, 10] : [14, 34], hold: small(k) ? 3 : 2, holdRate: small(k) ? 1 : 0.5, run: small(k) ? 10 : mix(2.4, 3), hidden: small(k) ? 0.35 : 0.05, link: small(k) ? 0.15 : 0, casual: mix(0.6, 0.45), careful: 0.85 };
-    case "medium": return { slots: small(k) ? [4] : [5, 4], size: small(k) ? [3, 8] : [14, 38], hold: small(k) ? 3 : 2, holdRate: small(k) ? 1 : 0.6, run: small(k) ? 20 : mix(3.2, 4), hidden: small(k) ? 0.5 : mix(0.15, 0.3), link: small(k) ? 0.35 : mix(0.05, 0.12), casual: mix(0.35, 0.2), careful: 0.65 };
+    case "easy": return { slots: small(k) ? [4] : [5, 4], size: small(k) ? [12, 28] : [14, 34], hold: small(k) ? 3 : 2, holdRate: small(k) ? 1 : 0.5, run: small(k) ? 6 : mix(2.4, 3), hidden: small(k) ? 0.3 : 0.05, link: small(k) ? 0.12 : 0, casual: mix(0.6, 0.45), careful: 0.85 };
+    case "medium": return { slots: small(k) ? [4] : [5, 4], size: small(k) ? [10, 24] : [14, 38], hold: small(k) ? 3 : 2, holdRate: small(k) ? 1 : 0.6, run: small(k) ? 10 : mix(3.2, 4), hidden: small(k) ? 0.45 : mix(0.15, 0.3), link: small(k) ? 0.3 : mix(0.05, 0.12), casual: mix(0.35, 0.2), careful: 0.65 };
     case "hard": return { slots: [4, 5], size: level0(k) ? [6, 24] : [12, 40], hold: 3, holdRate: 0.8, run: mix(4.5, 6), hidden: mix(0.25, 0.45), link: mix(0.06, 0.18), casual: mix(0.15, 0.02), careful: mix(0.42, 0.25) };
     case "expert": return { slots: [4], size: level0(k) ? [5, 20] : [10, 40], hold: 3, holdRate: 0.95, run: mix(6, 9), hidden: mix(0.35, 0.5), link: mix(0.1, 0.2), casual: 0, careful: mix(0.2, 0.08) };
   }
@@ -234,7 +239,7 @@ export function replay(level: number, text: string, taps: number[]): boolean {
  * "careful" works out which colony can finish now, and otherwise which comes
  * closest. Neither plans ahead, and both slip up now and then.
  */
-function tryOut(level: number, text: string, who: "casual" | "careful", rand: Rng): boolean {
+export function tryOut(level: number, text: string, who: "casual" | "careful", rand: Rng): boolean {
   const g = newGame(level, text);
   for (;;) {
     settle(g);
@@ -282,8 +287,8 @@ function attempt(level: number, d: Difficulty, again: number, room: number): (Ma
   // With the dock fixed at 4–5, a retry that came out too easy deals smaller
   // colonies in longer out-of-order runs; one too hard, shorter runs.
   const r0 = recipe(d, size);
-  const shrink = room < 0 ? Math.max(0.4, 1 + 0.2 * room) : 1;
-  const r = { ...r0, size: r0.size.map((n) => Math.max(3, Math.round(n * shrink))) as [number, number], run: Math.max(1, r0.run * (1 - 0.5 * room)), holdRate: Math.min(1, Math.max(0, r0.holdRate - 0.1 * room)) };
+  const shrink = room < 0 ? Math.max(0.7, 1 + 0.1 * room) : 1;
+  const r = { ...r0, size: r0.size.map((n) => Math.max(MIN_ANTS, Math.round(n * shrink))) as [number, number], run: Math.max(1, r0.run * (1 - 0.5 * room)), holdRate: Math.min(1, Math.max(0, r0.holdRate - 0.1 * room)) };
   const seed0 = (parseInt(print(level), 36) % 1e6) + DIFFICULTIES.findIndex((x) => x.id === d) * 104729 + again * 1299709;
   const rand = rng(seed0);
   const rate = (text: string, games: number) => {

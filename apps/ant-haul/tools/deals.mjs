@@ -2,6 +2,7 @@
 // `pnpm deals --all`    make every puzzle again (an hour or more: keep the Mac awake)
 // `pnpm deals easy hard` the same, and make every puzzle of those difficulties again
 // `pnpm deals --check`  only check that puzzles match their pictures
+// `pnpm deals --levels=1-10` make just those levels again (numbers as in the menu)
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
@@ -13,6 +14,8 @@ const self = fileURLToPath(import.meta.url);
 const file = `${root}/src/deals.ts`;
 const arg = process.argv[2] ?? "";
 const again = process.argv.slice(2);
+const range = /^--levels=(\d+)-(\d+)$/.exec(arg);
+const inRange = (i) => !!range && i + 1 >= Number(range[1]) && i + 1 <= Number(range[2]);
 
 const server = await createServer({ root, configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
 const { make, print } = await server.ssrLoadModule("/tools/puzzles.ts");
@@ -29,7 +32,7 @@ const { LEVELS, pictureFor } = await server.ssrLoadModule("/src/levels.ts");
 const { readDeal } = await server.ssrLoadModule("/src/sim.ts");
 // The puzzles already in deals.ts: a "#print difficulty rates" comment, then "name": "deal".
 const old = new Map([...readFileSync(file, "utf8").matchAll(/\/\/ #(\w+) (\w+) (.*)\n  "(.+)": "(.*)",/g)].map((m) => [m[4], { print: m[1], difficulty: m[2], rates: m[3], text: m[5] }]));
-const rows = LEVELS.map((l, i) => { const o = old.get(l.name); return o && o.print === print(i) && o.difficulty === l.difficulty && arg !== "--all" && !again.includes(l.difficulty) ? o : null; });
+const rows = LEVELS.map((l, i) => { const o = old.get(l.name); return o && o.print === print(i) && o.difficulty === l.difficulty && arg !== "--all" && !again.includes(l.difficulty) && !inRange(i) ? o : null; });
 const todo = rows.flatMap((r, i) => (r ? [] : [i]));
 
 if (arg === "--check") {

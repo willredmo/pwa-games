@@ -12,6 +12,12 @@ import { loadProgress, loadSettings, saveProgress, saveSettings, type Settings }
 
 /** Pictures open from the start. */
 const START_OPEN = 4;
+/**
+ * Only the first pictures are playable for now (the user, 2026-12-20): the
+ * rest wait for their puzzles to be rebuilt for the bottom-row-first pick
+ * order, under which many of the old ones can't be won. Raise as they're done.
+ */
+const PLAYABLE = 10;
 
 export default function App() {
   const [progress, setProgress] = useState(loadProgress);
@@ -48,7 +54,7 @@ export default function App() {
   const cleared = (i: number) => progress.done.includes(LEVELS[i].name);
   const total = LEVELS.filter((_, i) => cleared(i)).length;
   // Clearing a picture opens one more.
-  const opened = Math.max(START_OPEN, progress.reached + 1) + total;
+  const opened = Math.min(PLAYABLE, Math.max(START_OPEN, progress.reached + 1) + total);
   /** The next open picture not yet cleared, looking onwards from one. */
   const nextUp = (after: number): number | undefined =>
     LEVELS.map((_, k) => (after + 1 + k) % LEVELS.length).find((i) => i < opened && !cleared(i));
@@ -84,15 +90,16 @@ export default function App() {
             Change the look <span className="muted">blocks, ants, colonies</span>
           </button>
           <h2 className="menu__h2">Pictures <small className="muted">{total} of {LEVELS.length} cleared</small></h2>
-          <p className="muted menu__note">Each picture you clear opens another.</p>
+          <p className="muted menu__note">Each picture you clear opens another. More pictures are coming soon.</p>
           <div className="levels">
             {LEVELS.map((l, i) => {
               const open = i < opened;
+              const soon = i >= PLAYABLE;
               return (
                 <button key={l.name} className={`level ${cleared(i) ? "level--done" : ""}`} disabled={!open} onClick={() => play(i)}>
                   {open ? <PictureThumb level={i} size={64} /> : <span className="level__lock">🔒</span>}
                   <span className="level__name">{i + 1}. {open ? l.name : "???"}</span>
-                  <span className={`level__mode mode mode--${l.difficulty}`}>{DIFFICULTIES.find((d) => d.id === l.difficulty)!.name}</span>
+                  {soon ? <span className="level__mode muted">Coming soon</span> : <span className={`level__mode mode mode--${l.difficulty}`}>{DIFFICULTIES.find((d) => d.id === l.difficulty)!.name}</span>}
                 </button>
               );
             })}

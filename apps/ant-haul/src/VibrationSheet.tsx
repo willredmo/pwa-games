@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { sendFeedback } from "./feedback";
-import { canVibrate, deviceFacts, hasSwitch, tick, testSwitchClick, testVibrate } from "./haptics";
+import { canVibrate, deviceFacts, hasSwitch, testChain, tick, testSwitchClick, testVibrate } from "./haptics";
 
 type Felt = "yes" | "no";
 
@@ -27,18 +27,24 @@ export function VibrationSheet({ haptics, onClose }: { haptics: boolean; onClose
   const tests: Test[] = [
     { id: "finger", name: "1. Flip this switch", about: "Your own finger on an iPhone switch. If this one doesn't buzz, the phone's own setting is off: Settings › Sounds & Haptics › System Haptics.", off: !hasSwitch() },
     { id: "now", name: "2. Game taps a switch, during your tap", about: "How a tile tap buzzes on iPhones.", run: testSwitchClick, off: !hasSwitch() },
-    ...[100, 300, 1000].map((ms, k) => ({
+    ...[300, 700, 1500].map((ms, k) => ({
       id: `later${ms}`,
-      name: `${3 + k}. Game taps a switch, ${ms / 1000} s after your tap`,
-      about: k === 2 ? "How ants buzz when they drop a block: not during a tap. Hold still and wait for it." : "Finds how long after a tap an iPhone still lets the game buzz.",
+      name: `${3 + k}. One buzz, ${ms / 1000} s after your tap`,
+      about: "Finds how long after a tap an iPhone still lets the game buzz. Hold still and wait for it.",
       run: () => {
         setWaiting(ms);
         window.setTimeout(() => { testSwitchClick(); setWaiting(0); }, ms);
       },
       off: !hasSwitch(),
     })),
-    { id: "vibrate", name: "6. Phone vibration", about: "Android phones. iPhones don't have this.", run: () => testVibrate([200, 100, 200]), off: !canVibrate() },
-    { id: "tick", name: "7. In-game buzz", about: haptics ? "Exactly what the game does when you tap a tile." : "Vibration is turned off in the pause menu, so this does nothing.", run: () => tick("strong") },
+    {
+      id: "chain", name: "6. Five quick buzzes, within 0.9 s of your tap",
+      about: "How ants landing just after a tap now buzz on iPhones. Say yes if you felt several.",
+      run: () => { setWaiting(-1); testChain(180, 5, () => setWaiting(0)); },
+      off: !hasSwitch(),
+    },
+    { id: "vibrate", name: "7. Phone vibration", about: "Android phones. iPhones don't have this.", run: () => testVibrate([200, 100, 200]), off: !canVibrate() },
+    { id: "tick", name: "8. In-game buzz", about: haptics ? "Exactly what the game does when you tap a tile." : "Vibration is turned off in the pause menu, so this does nothing.", run: () => tick("strong") },
   ];
 
   const report = () =>
@@ -72,7 +78,7 @@ export function VibrationSheet({ haptics, onClose }: { haptics: boolean; onClose
               {!t.off && (
                 <div className="vibe__row">
                   {t.run ? (
-                    <button className="btn btn--soft vibe__try" onClick={t.run} disabled={waiting > 0 && t.id === `later${waiting}`}>{waiting > 0 && t.id === `later${waiting}` ? "Wait…" : "Try it"}</button>
+                    <button className="btn btn--soft vibe__try" onClick={t.run} disabled={(waiting > 0 && t.id === `later${waiting}`) || (waiting < 0 && t.id === "chain")}>{(waiting > 0 && t.id === `later${waiting}`) || (waiting < 0 && t.id === "chain") ? "Wait…" : "Try it"}</button>
                   ) : (
                     <label className="toggle vibe__try">
                       <input type="checkbox" {...{ switch: "" }} checked={own} onChange={(e) => setOwn(e.target.checked)} />

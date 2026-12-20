@@ -310,8 +310,9 @@ function reachable(g: Game, i: number): boolean {
 
 /**
  * The block the next ant from slot i would fetch, or -1: any block of its
- * colour it can walk up to, bottom-left first, then sweeping up and to the
- * right (the user's rule, 2026-12-20). Along one diagonal, the lower goes first.
+ * colour it can walk up to: the lowest row first, left to right within a row
+ * (the user's rule, 2026-12-20; a diagonal sweep took high blocks on the left
+ * before the bottom row's right end).
  */
 export function chooseCell(g: Game, i: number): number {
   const { w, h } = g.pic;
@@ -321,7 +322,7 @@ export function chooseCell(g: Game, i: number): number {
   for (let k = 0; k < cells.length; k++) {
     if (cells[k] !== color || reserved[k]) continue;
     const up = h - 1 - Math.floor(k / w);
-    const score = (up + (k % w)) * 1000 + up;
+    const score = up * 1000 + (k % w);
     if (score < bestScore && reachable(g, k)) {
       bestScore = score;
       best = k;
@@ -538,6 +539,26 @@ function step(ant: Ant, dt: number): boolean {
     }
   }
   return ant.path.length === 0;
+}
+
+const pathLength = (from: Pt, pts: Pt[]) => {
+  let d = 0, p = from;
+  for (const q of pts) { d += Math.hypot(q.x - p.x, q.y - p.y); p = q; }
+  return d;
+};
+
+/**
+ * Roughly when each ant will drop its block in the hole, in game seconds from
+ * now, for ants already carrying or picking up (the U-turn after a pickup adds
+ * ~0.2 s). Used to time iPhone buzzes from a tap (haptics.ts).
+ */
+export function arrivals(g: Game): number[] {
+  return g.ants.flatMap((a) => {
+    const speed = ANT_SPEED * a.pace;
+    if (a.carrying) return [pathLength(a, a.path) / speed];
+    if (a.wait > 0) return [a.wait + 0.2 + pathLength(a, a.back) / speed];
+    return [];
+  });
 }
 
 /** Advance the simulation. Returns true if something the UI shows changed. */

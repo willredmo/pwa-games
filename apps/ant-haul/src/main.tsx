@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { armOnEveryTap } from "./haptics";
 import "./index.css";
 
 // No pinch zoom: iOS Safari ignores `user-scalable=no`, so block its gesture
@@ -31,6 +32,8 @@ upright.className = "upright";
 upright.setAttribute("role", "alert");
 upright.innerHTML = '<span class="upright__phone" aria-hidden="true">📱</span><strong>Turn your phone upright</strong><span>Ant Haul plays in portrait.</span>';
 document.body.appendChild(upright);
+
+armOnEveryTap();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

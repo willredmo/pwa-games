@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { DIFFICULTIES, newGame, pickColumn, pickPlan, update, WORLD_H, WORLD_W, type Game as GameState, type Tile } from "./sim";
+import { arrivals, DIFFICULTIES, newGame, pickColumn, pickPlan, update, WORLD_H, WORLD_W, type Game as GameState, type Tile } from "./sim";
 import { describe, snapshot, type Where } from "./feedback";
 import { FeedbackSheet } from "./FeedbackSheet";
 import { LEVELS, pictureFor } from "./levels";
@@ -8,7 +8,7 @@ import { VibrationSheet } from "./VibrationSheet";
 import { drawPicture, render } from "./render";
 import { shades } from "./color";
 import { awaiting, tileArt, type TileStyle } from "./blocks3d";
-import { celebrate, tapped, tick, usesSwitches } from "./haptics";
+import { celebrate, setArrivals, tapped, tick, usesSwitches } from "./haptics";
 import * as sound from "./sound";
 import type { Settings } from "./storage";
 
@@ -75,6 +75,8 @@ export function Game({ level, settings, onSettings, onWin, onNext, onMenu }: Pro
         canvas.height = ch;
         canvas.style.width = `${w}px`;
         canvas.style.height = `${h}px`;
+        // Resizing blanked it: draw now, not next frame, or the board flashes.
+        render(ctx, gameRef.current, w, h, dpr, reduced, settingsRef.current);
       }
       // Queue tiles match the dock's blocks: same size and spacing on screen.
       // The queue's height feeds back into the stage's, so ignore sub-pixel
@@ -132,7 +134,10 @@ export function Game({ level, settings, onSettings, onWin, onNext, onMenu }: Pro
       render(ctx, game, w, h, dpr, reduced, settingsRef.current);
     };
     raf = requestAnimationFrame(frame);
+    // iPhones: each tap times buzzes for ants about to land (haptics.ts).
+    setArrivals(() => (pausedRef.current ? [] : arrivals(gameRef.current).map((s) => (s * 1000) / (settingsRef.current.fast ? 2 : 1))));
     return () => {
+      setArrivals(null);
       cancelAnimationFrame(raf);
       ro.disconnect();
     };

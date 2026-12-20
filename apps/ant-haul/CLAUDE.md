@@ -23,8 +23,9 @@ in localStorage; the only thing that touches a server is player feedback.
   always at least 4, the user's rule, 2026-12-20).
 - A docked colony sends ants one at a time (`RELEASE_GAP`) to a reachable
   block of its colour (`chooseCell`: any block it can walk right up to),
-  bottom-left first, then sweeping up and to the right (the user's rule,
-  2026-12-20); on one diagonal the lower block goes first. Reachable =
+  the lowest row first, left to right within a row (the user's rule,
+  2026-12-20; a diagonal sweep from bottom-left took high left blocks before
+  the bottom row's right end). Reachable =
   *exposed*: on the picture's edge or next to a cleared
   cell. So pictures are eaten from the outside in. Ants move on the grid only
   (no diagonals): the shortest route with the fewest turns (Dijkstra over cell +
@@ -82,6 +83,13 @@ rule run `pnpm deals` (only new or changed pictures; `--all` takes about an hour
   came out too easy shrinks colonies and lengthens runs.
 - A level takes ~4–7 minutes at 1x, ~1–2.5 for the small first ones.
 
+## Only levels 1–10 playable (for now)
+`PLAYABLE` in App.tsx (the user, 2026-12-20). Under the bottom-row-first pick
+order many old puzzles for levels 11–54 can't be won (careful player 0 of 40
+on 14 of them), so they show locked, "Coming soon", until the user is happy
+with 1–10 and the rest are rebuilt (`pnpm deals --levels=11-54`, then raise
+`PLAYABLE`).
+
 ## Portrait only
 The user's rule (2026-12-20). The manifest says portrait, but iPhones ignore it
 and the web can't lock rotation there, so a sideways phone (landscape, short,
@@ -100,8 +108,13 @@ too, so toggling it shows whether the phone can buzz at all. **Test vibration**
 (menu and pause sheet, `VibrationSheet.tsx`) tries each way on its own (own
 finger on a switch, scripted click during a tap, scripted click a second later
 like an ant drop, `navigator.vibrate`, the in-game tick), asks "Felt it?", and
-can send the answers as a feedback report with device facts. Ant ticks still use
-scripted clicks and never block a tap's buzz. Haptics can't be tested in the
+can send the answers as a feedback report with device facts. The user's tests (iOS 18.7, 2026-12-20): a
+scripted click buzzes during a tap and from a timer set during it up to ~1 s
+later (0.3 s and 0.7 s felt, 1.5 s not), but not from timers those timers
+start. So every tap or click anywhere (`armOnEveryTap`) asks the game when its
+ants will land (`arrivals` in sim.ts, via `setArrivals`) and sets one timer per
+ant due within 0.95 s. Ants landing with no recent tap can't buzz on iPhones;
+only a native app could. Haptics can't be tested in the
 simulator. Guaranteed haptics for timed events need a native wrapper.
 
 ## Code

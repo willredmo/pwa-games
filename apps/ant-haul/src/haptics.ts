@@ -53,7 +53,50 @@ export function tick(strength: "light" | "strong" = "light"): void {
     navigator.vibrate(strength === "strong" ? 30 : 12);
     return;
   }
-  iosSwitch()?.click();
+  // On iPhones only a tap's own buzz works here; ants are timed from taps (`armFromTap`).
+  if (strength === "strong") iosSwitch()?.click();
+}
+
+// iPhones only buzz inside a tap, but WebKit lets a timer started during a
+// tap buzz for about a second after it (the user's tests on iOS 18.7,
+// 2026-12-20: 0.3 s and 0.7 s felt, 1.5 s not; timers started by those timers
+// get nothing). So each tap asks the game when its ants will land
+// (`setArrivals`) and sets one timer per ant due within WINDOW_MS. Ants that
+// land with no tap in the last ~second can't buzz on an iPhone.
+
+const WINDOW_MS = 950;
+let predict: (() => number[]) | null = null;
+let timers: number[] = [];
+
+/** The game says when its ants will land, in milliseconds from now. */
+export function setArrivals(fn: (() => number[]) | null): void {
+  predict = fn;
+}
+
+/** Call inside a tap or click handler: a buzz timer for each ant landing soon. */
+export function armFromTap(): void {
+  if (!enabled || !usesSwitches()) return;
+  iosSwitch();
+  timers.forEach((t) => window.clearTimeout(t));
+  timers = [];
+  let lastAt = -Infinity;
+  for (const ms of (predict?.() ?? []).sort((a, b) => a - b)) {
+    if (ms > WINDOW_MS) break;
+    if (ms - lastAt < MIN_GAP_MS) continue;
+    lastAt = ms;
+    timers.push(window.setTimeout(() => iosSwitch()?.click(), Math.max(0, ms)));
+  }
+}
+
+/** Every tap anywhere arms the timers. */
+export function armOnEveryTap(): void {
+  if (typeof document === "undefined") return;
+  for (const type of ["touchend", "click"]) document.addEventListener(type, armFromTap, { capture: true, passive: true });
+}
+
+/** For the test screen: `count` buzzes, `every` ms apart, each timer set during the tap. */
+export function testChain(every: number, count: number, done: () => void): void {
+  for (let n = 1; n <= count; n++) window.setTimeout(() => { iosSwitch()?.click(); if (n === count) done(); }, n * every);
 }
 
 /** The player just toggled a real switch, which buzzed by itself: keep ants quiet. */
