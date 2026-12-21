@@ -243,9 +243,15 @@ interface Rect {
   h: number;
   /** One of the two halves of the battle's middle row: the unit is drawn stacked. */
   mid: boolean;
+  /**
+   * The unit's opacity while its box changes shape: a front unit fades out as
+   * its row narrows and back in, stacked, as the half grows, since neither
+   * layout fits the box in between.
+   */
+  fade: number;
 }
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const lerpRect = (a: Omit<Rect, "mid">, b: Omit<Rect, "mid">, t: number) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), w: lerp(a.w, b.w, t), h: lerp(a.h, b.h, t) });
+const lerpRect = (a: Omit<Rect, "mid" | "fade">, b: Omit<Rect, "mid" | "fade">, t: number) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), w: lerp(a.w, b.w, t), h: lerp(a.h, b.h, t) });
 
 /**
  * A slot's box. `spot` may be fractional while a unit slides forward. The
@@ -262,10 +268,15 @@ function slotRect(l: Layout, side: Side, lane: number, spot: number): Rect {
   const half = l.bandH / 2;
   const picking = { x: lx, y: l.oy + l.bandTop + (side === "enemy" ? 0 : half), w: l.laneW, h: half };
   const fighting = { x: lx + (side === "enemy" ? l.laneW / 2 : 0), y: l.oy + l.bandTop, w: l.laneW / 2, h: l.bandH };
-  const front = lerpRect(picking, fighting, l.b);
-  if (spot >= 1) return { ...row(spot), mid: false };
-  if (spot <= 0) return { ...front, mid: l.b > 0.5 };
-  return { ...lerpRect(front, row(1), spot), mid: l.b > 0.5 && spot < 0.5 };
+  // In two stages so the two front boxes never overlap: first each narrows to
+  // its half (still in its own row), then both grow to the band's full height.
+  const narrow = { x: fighting.x, y: picking.y, w: fighting.w, h: picking.h };
+  const front = l.b < 0.5 ? lerpRect(picking, narrow, l.b * 2) : lerpRect(narrow, fighting, l.b * 2 - 1);
+  const stacked = l.b > 0.5;
+  const fade = stacked ? clamp01((l.b - 0.6) / 0.4) : 1 - clamp01(l.b / 0.3);
+  if (spot >= 1) return { ...row(spot), mid: false, fade: 1 };
+  if (spot <= 0) return { ...front, mid: stacked, fade };
+  return { ...lerpRect(front, row(1), spot), mid: stacked && spot < 0.5, fade: lerp(fade, 1, spot) };
 }
 
 /** Canvas row (0 = enemy back … 2*depth-1 = player back) → side + spot. */
@@ -308,7 +319,9 @@ export function cellCenter(
   const r = slotRect(l, cell.side, cell.lane, cell.spot);
   return {
     x: r.x + r.w / 2,
-    y: r.y + r.h / 2,
+    // In a middle-row half, a little below centre: effects rise from here and
+    // labels sit above it, so both land on the character, not on the name.
+    y: r.y + r.h * (r.mid ? 0.62 : 0.5),
     // Effects (damage numbers, labels, bursts) scale with this, so it's capped
     // like the unit itself (UNIT_MAX_H) rather than growing with the row.
     size: l.rowH * contentScale(l.rowH),
@@ -1167,6 +1180,8 @@ function drawUnit(
     drawUnitStacked(ctx, state, unit, side, sr, v, pad, time, animated, reduce);
     return;
   }
+  const FADE_IN = sr.fade;
+  if (FADE_IN <= 0.01) return;
   const slotW = sr.w - pad * 2;
   const h = sr.h - pad * 2;
   const sc = contentScale(h);
@@ -1184,7 +1199,7 @@ function drawUnit(
   let bdx = 0;
   let bdy = 0;
   let scale = 1;
-  let alpha = 1;
+  let alpha = FADE_IN;
   switch (v.pose) {
     case "attack": {
       if (reduce) break;
@@ -1209,13 +1224,13 @@ function drawUnit(
     }
     case "dying": {
       if (!reduce) dy = -toward * 0.25 * l.rowH * easeOutCubic(t);
-      alpha = 1 - t * t;
+      alpha *= 1 - t * t;
       scale = 1 - 0.15 * t;
       break;
     }
     case "spawn": {
       if (!reduce) dy = -(1 - easeOutCubic(t)) * l.rowH * 0.8;
-      alpha = clamp01(t * 3);
+      alpha *= clamp01(t * 3);
       scale = 0.6 + 0.4 * easeOutBack(t);
       break;
     }
@@ -1493,6 +1508,8 @@ function drawUnitStacked(
   animated: boolean,
   reduce: boolean,
 ): void {
+  const FADE_IN = r.fade;
+  if (FADE_IN <= 0.01) return;
   const m = stackedBox(r, pad);
   const { x, y, w, h } = m;
   // The opponent is beside it now: right for yours, left for the enemy's.
@@ -1503,7 +1520,7 @@ function drawUnitStacked(
   let bdx = 0;
   let bdy = 0;
   let scale = 1;
-  let alpha = 1;
+  let alpha = FADE_IN;
   switch (v.pose) {
     case "attack": {
       if (reduce) break;
@@ -1529,12 +1546,12 @@ function drawUnitStacked(
       break;
     case "dying":
       if (!reduce) dx = -facing * 0.08 * w * easeOutCubic(t);
-      alpha = 1 - t * t;
+      alpha *= 1 - t * t;
       scale = 1 - 0.15 * t;
       break;
     case "spawn":
       if (!reduce) dy = -(1 - easeOutCubic(t)) * h * 0.4;
-      alpha = clamp01(t * 3);
+      alpha *= clamp01(t * 3);
       scale = 0.6 + 0.4 * easeOutBack(t);
       break;
     case "merge":

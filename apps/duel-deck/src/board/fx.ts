@@ -643,6 +643,9 @@ export class FxLayer {
       e.dur = 900;
       e.dir = 1;
       e.x = fx.x;
+      // A heal or block landing on a fresh damage number starts under it, not
+      // over it: the damage number is already rising into the space above.
+      if (stack > 0) e.y = fx.y + Math.min(stack, 2) * fx.size * 0.42;
       if (style === 1) { e.color = "#d6ffe4"; e.color2 = "#1c5a33"; }
       else if (style === 2) { e.color = COL.grey; e.color2 = INK; }
       else { e.color = COL.goldLight; e.color2 = "#6b4a00"; }

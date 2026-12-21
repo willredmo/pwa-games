@@ -1433,7 +1433,9 @@ is the fallback while the art loads (and still draws Kawaii and Bloody details, 
   stats and bars under it), and they lunge sideways (`sideways` in `CharacterOpts`).
   All geometry goes through `slotRect(l, side, lane, spot)` (drawing, taps, `cellCenter`,
   `unitCenter`), which eases the front slot between its own row and its half with the
-  battle view, so effects land where units are; `UnitVis.spot` (a float) slides a unit
+  battle view in two stages (narrow to the half, then grow tall, so the two boxes never
+  overlap; the unit fades out and back in stacked, `Rect.fade`), so effects land where
+  units are (a half's `cellCenter` is 62% down, keeping labels and numbers off its name); `UnitVis.spot` (a float) slides a unit
   stepping up from its queue row into its half. The clash glow and the energy line stand
   upright between the halves in battle.
 - **Poses** map onto the design's tracks: attack, dying (each unit's own death; Kawaii
