@@ -392,6 +392,39 @@ function frontExchange(ctx: TickCtx, lanes: number[]): void {
   });
 }
 
+/**
+ * Volley (Archer): every living Archer second in line (any spot behind the
+ * front, mastered) shoots its lane's enemy front. Shooters and targets are
+ * fixed before any arrow flies, so the two sides can be worked out in either
+ * order (online, each device is "player"): an Archer killed by an arrow this
+ * tick still looses its own, as a front unit dying still strikes. A side hit:
+ * it can't be dodged and doesn't spend a dodge, but Thorns and Retaliate
+ * answer it, which is how a Sentinel punishes Archers.
+ */
+function volleys(ctx: TickCtx, lanes: number[]): void {
+  const { board } = ctx;
+  const shots: { lane: number; from: Unit; to: Unit; dmg: number }[] = [];
+  // Rain of arrows: the unit behind the target, chosen with everything else.
+  for (const lane of lanes) {
+    for (const side of SIDES) {
+      const target = livingFront(board, otherSide(side), lane);
+      if (!target) continue;
+      const queue = occupants(board, side, lane).filter((u) => u.hp > 0);
+      queue.forEach((u, i) => {
+        const share = u.traits?.volley ?? 0;
+        if (share <= 0 || i === 0) return;
+        const dmg = Math.max(1, Math.floor((Math.max(0, u.atk) * share) / 100));
+        if (i !== 1 && !u.traits?.volleyAny) return;
+        shots.push({ lane, from: u, to: target, dmg });
+        const splash = u.traits?.volleySplash ?? 0;
+        const behind = splash > 0 ? occupants(board, otherSide(side), lane).filter((e) => e.hp > 0)[1] : undefined;
+        if (behind) shots.push({ lane, from: u, to: behind, dmg: Math.max(1, Math.floor((dmg * splash) / 100)) });
+      });
+    }
+  }
+  for (const s of shots) strike(ctx, s.lane, s.from, s.to, s.dmg, "volley");
+}
+
 /** Last Breath: a side's first death, if it has the keyword, hits the enemy front once. */
 function lastBreaths(ctx: TickCtx): void {
   const { board, round } = ctx;
@@ -540,6 +573,8 @@ function mendHeals(ctx: TickCtx): void {
 
   frontExchange(ctx, lanes);
   flushAfter(ctx); // cleave overflow, thorns
+  volleys(ctx, lanes);
+  flushAfter(ctx); // thorns and Retaliate off arrows
   lastBreaths(ctx);
   flushAfter(ctx); // thorns off last-breath blows
   lifestealHeals(ctx);

@@ -38,6 +38,7 @@ const KAWAII_NAMES: Record<string, string> = {
   knight: "Sir Fwuffs",
   herald: "Hewawd-chan",
   lancer: "Wancey",
+  archer: "Awwow-chan",
   medic: "Nuwse Medi",
   warden: "Wawdie",
   acolyte: "Acowyte-chan",

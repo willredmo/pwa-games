@@ -3,6 +3,10 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { Soundboard } from "./ui/Soundboard";
 import "./index.css";
+import { preloadChibi } from "./board/chibi";
+
+// The chibi unit art loads beside the app, so it's ready by the first board.
+void preloadChibi();
 
 // No pinch zoom. iOS Safari ignores `user-scalable=no` in the viewport meta,
 // so block its gesture events and any multi-finger touch move here as well.

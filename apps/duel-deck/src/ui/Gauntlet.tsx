@@ -1,21 +1,20 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { UNITS, levelOf } from "../engine/units";
 import { getAugment, rarityOf } from "../game/augments";
 import { getCommander } from "../game/commanders";
-import { ENEMY, PLAYER, UNLOCK_OPTIONS, type MatchRules, type Unlocks } from "../game/match";
+import { ENEMY, UNLOCK_OPTIONS, type MatchRules, type Unlocks } from "../game/match";
 import {
   FIGHTS, REWARD_GOLD, REWARD_HEAL, REWARD_LEVELS, RUN_HP, START_ROWS, SWARM_HP, TIERS, TIER_NAME,
-  choicesFor, fightLabel, getFoe, healAfter, isBoss, newRun, runCommanders, startFight, takeSpoils, tiersOpen,
-  type Foe, type Gauntlet, type KeptUnit, type Reward, type Tier,
+  choicesFor, fightLabel, getFoe, healAfter, isBoss, newRun, runCommanders, spoilsFor, startFight, takeSpoils, tiersOpen,
+  type Foe, type Gauntlet, type Reward, type Tier,
 } from "../game/gauntlet";
 import { getRelic } from "../game/relics";
-import type { XpAward } from "../online/progress";
+import { unlockedUpgrades, type XpAward } from "../online/progress";
 import { Coin } from "./Coin";
 import { XpResult } from "./Progress";
 import { UnitPortrait } from "./UnitPortrait";
 
 // The Gauntlet between fights (game/gauntlet.ts has the rules): start a run,
-// pick a commander, choose an opponent, choose what to keep, and how it ended.
+// pick a commander, choose an opponent, choose an upgrade after a win, and how it ended.
 // The fights themselves are played in Game. Every choice is two steps, tap and
 // then the button, like an upgrade's.
 
@@ -50,7 +49,7 @@ function rewardInfo(r: Reward): { icon: ReactNode; name: string; text: ReactNode
     return { icon: relic.icon, name: relic.name, text: relic.description };
   }
   if (r.kind === "gold") return { icon: <Coin />, name: "Gold", text: `${REWARD_GOLD} more gold to start the next fight.` };
-  if (r.kind === "level") return { icon: "⬆", name: "Training", text: `${REWARD_LEVELS} levels for the unit you keep.` };
+  if (r.kind === "level") return { icon: "⬆", name: "Training", text: `The first card you buy next fight brings ${REWARD_LEVELS} extra levels.` };
   return { icon: "♥", name: "Rest", text: `Heal ${REWARD_HEAL} more.` };
 }
 
@@ -70,10 +69,9 @@ function RunMap({ run }: { run: Gauntlet }) {
   );
 }
 
-/** Health, and everything carried: commander, unit, upgrade, relics. */
+/** Health, and everything carried: commander, upgrades, relics. */
 function RunState({ run }: { run: Gauntlet }) {
   const commander = getCommander(run.commander);
-  const upgrade = getAugment(run.upgrade ?? "");
   const hp = run.match?.board.hp.player ?? run.hp;
   return (
     <div className="run-state">
@@ -83,8 +81,10 @@ function RunState({ run }: { run: Gauntlet }) {
       </div>
       <div className="run-kept">
         {commander && <span className="run-chip">{commander.icon} {commander.name}</span>}
-        {run.unit && <span className="run-chip">{UNITS[run.unit.key].name} Lv {levelOf(run.unit.merges)}</span>}
-        {upgrade && <span className="run-chip">{upgrade.icon} {upgrade.name}</span>}
+        {run.upgrades.map((id, i) => {
+          const a = getAugment(id);
+          return a && <span key={`${id}-${i}`} className="run-chip" title={a.description}>{a.icon} {a.name}</span>;
+        })}
         {run.relics.map((id) => {
           const r = getRelic(id);
           return r && <span key={id} className="run-chip run-chip--relic" title={r.description}>{r.icon} {r.name}</span>;
@@ -142,7 +142,7 @@ function Start({ best, rules, onUnlocks, onStart }: { best: number; rules: Match
   return (
     <>
       <p className="panel__hint">
-        Eight short fights on one life. Health carries over. Choose each opponent, and after a win keep one unit and one upgrade.
+        Eight short fights on one life. Health carries over. Choose each opponent. Upgrades come only from wins: choose one after each, and keep them all to the end.
       </p>
       <div className="segmented" role="radiogroup" aria-label="Tier">
         {TIERS.map((t) => (
@@ -211,7 +211,7 @@ function ChooseFoe({ run, onFight }: { run: Gauntlet; onFight: (run: Gauntlet) =
               <strong className="run-foe__name">{foe.icon} {foe.name}</strong>
               <span className="run-foe__units" aria-hidden="true">
                 {foe.id === "mirror"
-                  ? run.unit && <UnitPortrait unitKey={run.unit.key} side={ENEMY} size={34} merges={run.unit.merges} />
+                  ? run.upgrades.slice(0, 6).map((id, k) => <span key={k} className="run-foe__aug">{getAugment(id)?.icon}</span>)
                   : foe.units.slice(0, 4).map((k) => <UnitPortrait key={k} unitKey={k} side={ENEMY} size={26} />)}
               </span>
               <small>{foe.blurb}</small>
@@ -245,50 +245,36 @@ function Resume({ run, onFight }: { run: Gauntlet; onFight: (run: Gauntlet) => v
   );
 }
 
-const keptPower = (u: KeptUnit) => Math.max(1, u.atk) * u.hp;
-
 function Spoils({ run, onRun }: { run: Gauntlet; onRun: (run: Gauntlet) => void }) {
-  const { units, upgrades } = run.spoils!;
-  const [unit, setUnit] = useState<number | null>(units.length === 1 ? 0 : null);
-  const [upgrade, setUpgrade] = useState<string | null>(upgrades.length === 1 ? upgrades[0] : null);
-  const order = useMemo(() => units.map((_, i) => i).sort((a, b) => keptPower(units[b]) - keptPower(units[a])), [units]);
+  const offers = useMemo(() => spoilsFor(run, run.unlocks === "all" ? undefined : unlockedUpgrades()), [run]);
+  const [upgrade, setUpgrade] = useState<string | null>(offers.length === 1 ? offers[0].id : null);
   const foe = getFoe(run.foe);
   const reward = run.reward && rewardInfo(run.reward);
-  const ready = unit !== null && (upgrade !== null || upgrades.length === 0);
+  const ready = upgrade !== null || offers.length === 0;
   return (
     <>
       <h3 className="run-title">{foe?.icon} {foe?.name} beaten</h3>
       <p className="run-note">
         You heal {healAfter(run)}.{reward && <> Reward: {reward.icon} <b>{reward.name}</b>. {reward.text}</>}
       </p>
-      <span className="match-settings__label">Keep one unit (it drops to half its levels, as shown)</span>
-      <div className="run-options run-options--units" role="radiogroup" aria-label="Unit to keep">
-        {order.map((i) => (
-          <Option key={i} on={i === unit} onPick={() => setUnit(i)}>
-            <UnitPortrait unitKey={units[i].key} side={PLAYER} size={34} merges={units[i].merges} />
-            <strong>{UNITS[units[i].key].name}</strong>
-            <small>Lv {levelOf(units[i].merges)} · ⚔{units[i].atk} ♥{units[i].hp}</small>
-          </Option>
-        ))}
-      </div>
-      {upgrades.length > 0 && (
+      {offers.length > 0 && (
         <>
-          <span className="match-settings__label">Keep one upgrade</span>
-          <div className="run-options" role="radiogroup" aria-label="Upgrade to keep">
-            {upgrades.map((id) => {
-              const a = getAugment(id)!;
-              return (
-                <Option key={id} wide on={id === upgrade} onPick={() => setUpgrade(id)}>
-                  <span className="run-option__icon" aria-hidden="true">{a.icon}</span>
-                  <span><strong className={`run-rarity--${rarityOf(a)}`}>{a.name}</strong><small>{a.description}</small></span>
-                </Option>
-              );
-            })}
+          <span className="match-settings__label">Choose an upgrade: you keep it for the rest of the run</span>
+          <div className="run-options" role="radiogroup" aria-label="Upgrade">
+            {offers.map((a) => (
+              <Option key={a.id} wide on={a.id === upgrade} onPick={() => setUpgrade(a.id)}>
+                <span className="run-option__icon" aria-hidden="true">{a.icon}</span>
+                <span>
+                  <strong className={`run-rarity--${rarityOf(a)}`}>{a.name}{a.repeatable && run.upgrades.includes(a.id) ? " (again)" : ""}</strong>
+                  <small>{a.description}</small>
+                </span>
+              </Option>
+            ))}
           </div>
         </>
       )}
-      <button className="primary-btn primary-btn--wide run-go" disabled={!ready} onClick={() => ready && onRun(takeSpoils(run, unit!, upgrade ?? undefined))}>
-        {ready ? "Carry on" : unit === null ? "Choose a unit to keep" : "Choose an upgrade to keep"}
+      <button className="primary-btn primary-btn--wide run-go" disabled={!ready} onClick={() => ready && onRun(takeSpoils(run, upgrade ?? undefined))}>
+        {ready ? (upgrade ? `Take ${getAugment(upgrade)?.icon} ${getAugment(upgrade)?.name}` : "Carry on") : "Tap an upgrade"}
       </button>
     </>
   );

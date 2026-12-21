@@ -16,7 +16,7 @@ import type { AugmentState } from "../../game/augments";
 import { getAugment } from "../../game/augments";
 import { sfx } from "../../game/sound";
 import { POSE_MS, prefersReducedMotion, type Pose } from "../../board/anim";
-import { RELAY_HOP_MS, type FxKind, type FxLayer } from "../../board/fx";
+import { ARROW_MS, RELAY_HOP_MS, type FxKind, type FxLayer } from "../../board/fx";
 import { cellCenter, type Cell } from "../../board/render";
 import {
   ABILITY_HOLD_MS,
@@ -172,7 +172,7 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
     for (const ev of f.events) {
       if (ev.type !== "attack") continue;
       // Cleave / thorns / last breath are side effects, not lunges.
-      if (ev.tag === "cleave" || ev.tag === "thorns" || ev.tag === "last-breath" || ev.tag === "pierce") continue;
+      if (ev.tag === "cleave" || ev.tag === "thorns" || ev.tag === "last-breath" || ev.tag === "pierce" || ev.tag === "volley") continue;
       stage.setPose(ev.attacker, "attack", POSE_MS.attack);
     }
   };
@@ -257,7 +257,7 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
   const clash = (f: Frame): number => {
     const all = f.events.filter((e): e is AttackEvent => e.type === "attack");
     const isExtra = (e: AttackEvent) =>
-      e.tag === "cleave" || e.tag === "thorns" || e.tag === "last-breath" || e.tag === "pierce";
+      e.tag === "cleave" || e.tag === "thorns" || e.tag === "last-breath" || e.tag === "pierce" || e.tag === "volley";
     const attacks = all.filter((e) => !isExtra(e));
     /** An in-swing ability fired, so hold the beat long enough to read it. */
     let abilityFired = false;
@@ -385,9 +385,10 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
       const overflow = ev.tag === "cleave" && src.unit.key === "berserker";
       const riposte = ev.tag === "thorns" && src.unit.key === "skirmisher" && (src.unit.traits?.riposte ?? 0) > 0;
       const retaliate = ev.tag === "thorns" && (src.unit.traits?.reflect ?? 0) > 0;
-      if (overflow || riposte || retaliate) abilityFired = true;
+      const volley = ev.tag === "volley";
+      if (overflow || riposte || retaliate || volley) abilityFired = true;
       const start = t;
-      const lands = overflow ? start + OVERFLOW_TRAVEL_MS : start;
+      const lands = overflow ? start + OVERFLOW_TRAVEL_MS : volley ? start + ARROW_MS : start;
       later(start, () => {
         if (overflow) {
           // The shockwave carries on from the unit it just killed.
@@ -398,16 +399,23 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
         } else if (riposte) stage.abilityLabel(f.board, src.cell, `Riposte ${ev.damage} dmg`);
         else if (retaliate) stage.abilityLabel(f.board, src.cell, `Retaliate ${ev.damage} dmg`);
         else if (ev.tag === "pierce") stage.abilityLabel(f.board, src.cell, `Impale ${ev.damage}`);
+        else if (volley) {
+          // The Archer draws and looses over its own front unit.
+          stage.setPose(ev.attacker, "attack", POSE_MS.attack);
+          stage.fxBetween(f.board, src.cell, cell, "arrow");
+          stage.abilityLabel(f.board, src.cell, `Volley ${ev.damage}`);
+        }
       });
       later(lands, () => {
         apply(ev);
         const target = f.board.slots[cell.side][cell.lane][cell.spot];
         if (target) {
-          const how = ev.tag === "cleave" ? " carries on into " : ev.tag === "thorns" ? " strikes back at " : ev.tag === "pierce" ? " impales " : " lands a parting blow on ";
+          const how = ev.tag === "cleave" ? " carries on into " : ev.tag === "thorns" ? " strikes back at " : ev.tag === "pierce" ? " impales " : ev.tag === "volley" ? " shoots " : " lands a parting blow on ";
           stage.pushFeed("hit", [stage.nameOf(src.unit), how, stage.nameOf(target), ` for ${ev.damage}`]);
           if (lethal && !mainKills.has(ev.target)) stage.pushFeed("death", fallText(stage.nameOf(target)));
         }
-        if (ev.tag === "pierce") stage.fxAt(f.board, cell, "slash");
+        if (volley) sfx("hit");
+        if (ev.tag === "pierce" || volley) stage.fxAt(f.board, cell, volley ? "impact" : "slash");
         else {
           const kind = ev.tag as "cleave" | "thorns" | "last-breath";
           stage.fxAt(f.board, kind === "last-breath" ? src.cell : cell, kind);

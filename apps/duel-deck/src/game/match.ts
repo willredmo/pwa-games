@@ -284,6 +284,9 @@ export function offerWeight(key: string, state?: AugmentState): number {
  * into a matching unit (front-most first); failing that, swap out the weakest
  * unit — but only when the newcomer's raw stats beat it.
  */
+/** Replace-score per point of `augmentFit`, so a unit the side's upgrades need isn't swapped out. */
+const KEEP_FIT = 6;
+
 export function deployToBack(
   board: Board,
   side: Side,
@@ -307,11 +310,14 @@ export function deployToBack(
   const incoming = UNITS[key];
   if (!incoming) return false;
   let worst: { lane: number; spot: number; score: number } | null = null;
+  // A unit its own upgrades are built around is worth keeping: by raw stats a
+  // 3/3 Archer was always the first thrown out, Fletching or not (2026-12-21).
+  const fit = augmentFit(state);
   for (let lane = 0; lane < board.lanes; lane++) {
     for (let s = 0; s < board.depth; s++) {
       const u = board.slots[side][lane][s];
       if (!u) continue;
-      const score = u.baseAtk + u.baseMaxHp;
+      const score = u.baseAtk + u.baseMaxHp + KEEP_FIT * (fit.get(u.key) ?? 0);
       if (!worst || score < worst.score) worst = { lane, spot: s, score };
     }
   }
@@ -329,20 +335,28 @@ const byAttack = (a: Unit, b: Unit) => b.baseAtk - a.baseAtk || b.baseMaxHp - a.
  * of it, so sorted by attack they all sat at the back buffing each other. Now:
  * the strongest fighter, then every Beacon, then a support (so its buff is
  * relayed to the front, amplified); then each further fighter followed by one
- * more support. Supports left over go at the back.
+ * more support. Supports left over go at the back. An Archer shoots only from
+ * second in line (until mastered), so with no Beacons to put there the
+ * first one goes second.
  */
 export function supportOrder(row: Unit[]): Unit[] {
   const arch = (u: Unit) => UNITS[u.key]?.archetype;
   const fighters = row.filter((u) => arch(u) !== "support").sort(byAttack);
+  // Never the only fighter: then it leads and fights like anyone else.
+  const archerAt = fighters.findIndex((u) => u.key === "archer");
+  const archer = archerAt > 0 || (archerAt === 0 && fighters.length > 1) ? fighters.splice(archerAt, 1)[0] : undefined;
   const beacons = row.filter((u) => (u.traits?.relay ?? innateTraits(u.key, u.merges).relay ?? 0) > 0);
   const supports = row.filter((u) => arch(u) === "support" && !beacons.includes(u)).sort(byAttack);
   if (!fighters.length) return [...supports, ...beacons];
   const out: Unit[] = [];
   fighters.forEach((f, i) => {
     out.push(f);
+    if (i === 0 && archer && !beacons.length) out.push(archer);
     if (i === 0) out.push(...beacons);
     const s = supports.shift();
     if (s) out.push(s);
+    // Behind a Beacon chain's support, so the chain still reaches the front.
+    if (i === 0 && archer && beacons.length) out.push(archer);
   });
   return [...out, ...supports];
 }
@@ -1157,6 +1171,9 @@ const AUGMENT_SCORE: Record<string, number> = {
   // Third wave (sim 2026-10-14, 12k, --aug=random): 45-49%. The AI rarely fields
   // supports, so these under-read like the other unit upgrades.
   "long-reach": 49,
+  fletching: 49,
+  "broadhead-arrows": 48,
+  "rain-of-arrows": 52,
   skewer: 48,
   "war-horn": 46,
   "banner-of-hope": 47,
@@ -1331,6 +1348,8 @@ export function chargeNewUpgrades(board: Board, side: Side, before: string[], no
 const AI_UNIT_VALUE: Record<string, number> = {
   herald: 5.4,
   lancer: 5.6,
+  // New (2026-12-21); placed second in line by supportOrder.
+  archer: 5.5,
   medic: 5.3,
   // New, not yet measured with the "always take X" sim; on a par with Medic.
   warden: 5.3,

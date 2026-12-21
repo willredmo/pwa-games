@@ -43,7 +43,8 @@ enemy's (red). Matches run about 23 rounds.
   slots** and can buy up to **8**.
 - **Only the front unit of each row fights.** Both front units strike at the
   same time (a unit that dies still lands its blow). When one falls, the next
-  unit steps up.
+  unit steps up. The one exception is the **Archer**: from second in line she
+  shoots the enemy front every exchange, over your own front unit's head.
 - Order matters: tanks in front, damage behind them, supports behind the unit
   they help. Most abilities affect the unit **directly in front** or
   **directly behind**.
@@ -52,7 +53,7 @@ enemy's (red). Matches run about 23 rounds.
 
 ## 4. Units, merging and levels
 
-- **19 units in 4 classes:** Attack, Defense, Support and Trade (Appendix A).
+- **20 units in 4 classes:** Attack, Defense, Support and Trade (Appendix A).
   The Knight isn't dealt: a Squire becomes a Knight at level 7.
 - **Merging:** drop a card on a unit of the same type and it gains a level
   and stats. That's the cheap way to grow.
@@ -110,7 +111,7 @@ every price as it stands. Easy mode lets you undo purchases (and rerolls).
 
 ## 7. Upgrades
 
-- **118 upgrades** in three rarities: 35 silver, 44 gold, 39 prismatic
+- **121 upgrades** in three rarities: 36 silver, 45 gold, 40 prismatic
   (Appendix B). They last the whole match.
 - Every 3rd round each player picks **1 of 3**. The round's rarity is rolled
   from a seed both players share (50% silver, 35% gold, 15% prismatic), so
@@ -203,16 +204,18 @@ from fight to fight. The 4th fight is a mini-boss and the 8th the final boss.
   in a match). Then pick 1 of 3 commanders for the whole run.
 - **Before each fight:** choose between two opponents. Each shows its units,
   its health (25 at first, up to 100) and its reward. One of the two always
-  gives a relic; the other gold (8 for the next fight), training (2 levels
-  for the unit you keep) or rest (30 more health).
+  gives a relic; the other gold (8 for the next fight), training (2 extra
+  levels on your first card next fight) or rest (30 more health).
 - **Opponents:** six themed ones (Raiders, Shield wall, Young order, Temple,
   Caravan, Pike line), each mostly dealt its own few units. Bosses break a
-  rule: 🪞 the Mirror starts with your kept unit, commander and upgrade; 🏛️ the
+  rule: 🪞 the Mirror starts with your commander and every upgrade you carry; 🏛️ the
   Tax Office takes 1 gold from your income every round; 🏯 the Wall has Iron
   Line from round 1; 🐝 the Swarm has all 8 slots open, with less health.
-- **After a win:** heal 15 (35 after a boss), then keep one unit, at half its
-  levels, and one upgrade that isn't a choose-a-unit one. Everything else on
-  the row goes.
+- **Upgrades come only from wins.** Fights deal no upgrade choices, the shop
+  sells none and events give none. After a win you heal 15 (35 after a
+  boss) and choose 1 of 3 upgrades (silver early, prismatic after the
+  mini-boss, gold after that), and you keep every upgrade you've won to the
+  end of the run. Every fight starts with an empty row.
 - **Relics** last the run: 🗡️ +1 attack to your units, 🛡️ +3 health,
   🪶 +2 attack and +3 health to your front unit, 👛 4 more gold each fight,
   📿 1 more gold a round, 🏕️ one more slot, 🎲 one more free reroll,
@@ -241,7 +244,7 @@ Chosen before a CPU or pass-and-play match (and by the host for a duel):
   upgrades only.
 - **XP per finished match** (not pass and play)**:** 100 for a loss, 250 for a win, scaled by starting
   health ÷ 200 (at least 20, at most 1250).
-- **The track** runs to **level 67**. Every unit and **54 upgrades** are open
+- **The track** runs to **level 67**. Every unit and **57 upgrades** are open
   from level 1; each level after that unlocks one more upgrade or a battle
   style (Kawaii at 27, Bloody at 43). The five Trade prismatics are levels
   55-59. Level n → n+1 costs 150 + 15(n−1) XP, so level 67 takes 42,075 XP
@@ -287,6 +290,7 @@ Stats are level 1 (attack/health).
 | **Skirmisher** | 3/2 | **Evasion:** Dodges the first attack aimed at it each round, and the first Retaliate too. Side hits like Impale and Overflow still land, and don't use it up. | Dodges the first two attacks aimed at it each round (and the first Retaliate). |
 | **Berserker** | 5/3 | **Overflow:** Half the damage beyond a kill (up to 3) carries into the next enemy. | Overflow chains: an enemy its Overflow kills passes the rest on to the next. |
 | **Lancer** | 3/5 | **Impale:** Each blow it lands also hits the enemy unit behind the front for 1. | Impale hits the two units behind the front. |
+| **Archer** | 3/3 | **Volley:** From second in line, it shoots the enemy front every exchange for 75% of its attack (rounded down), over the head of your own front unit. Anywhere else it fights like anyone else. | Volley fires from any spot behind the front, not just second. |
 
 #### 🛡 Defense
 
@@ -327,7 +331,7 @@ Stats are level 1 (attack/health).
 
 <!-- guide:upgrades -->
 
-#### Silver (35)
+#### Silver (36)
 
 | Upgrade | What it does | Unlock |
 |---|---|---|
@@ -350,6 +354,7 @@ Stats are level 1 (attack/health).
 | 🩹 **Field medic** | After every round, won or lost, recover 5% of your starting HP (10 of 200). | Start |
 | 🪨 **Holdout** | While it's your last unit standing, it takes 2 less damage per hit. | Lv 6 |
 | 🎣 **Long reach** | Lancers' Impale deals +3 damage. | Lv 11 |
+| 🪶 **Fletching** | Archers +1 attack, and their Volley shoots for 25% more of their attack. | Start |
 | 🎺 **War horn** | Heralds' Rally gives +4 more attack. | Lv 24 |
 | 🩺 **Triage** | Medics' Mend heals 2 more, and once more each round. | Lv 15 |
 | 🧊 **Thick barrier** | Wardens' Barrier shields 6 more. | Lv 21 |
@@ -367,7 +372,7 @@ Stats are level 1 (attack/health).
 | 🚔 **Armed escort** ↻ | +1 attack and +3 health to all Tax collectors, so they're still standing when the round ends. | Start |
 | 🥇 **Gilded core** ↻ | +2 attack and +3 health to all Golden golems. | Start |
 
-#### Gold (44)
+#### Gold (45)
 
 | Upgrade | What it does | Unlock |
 |---|---|---|
@@ -388,6 +393,7 @@ Stats are level 1 (attack/health).
 | 🌩 **Blitz** | Strikers charge every new enemy they meet, not just the first, and Charge deals +7. | Start |
 | 👻 **Phantom** | Skirmishers gain +2 health and dodge one more blow each round, and their Riposte deals +2. | Start |
 | 🍢 **Skewer** | Lancers' Impale reaches one unit deeper and deals 2 more. | Lv 30 |
+| 🏹 **Broadhead arrows** | Archers' blows and arrows ignore 2 points of armour and do double damage to shields, and their Volley shoots for 50% more of their attack. | Start |
 | 🏳️ **Banner of hope** | Heralds' Rally also gives the unit it lands on that much health. | Lv 28 |
 | 💉 **Stimulant** | Each time a Medic mends, the unit it heals also gains +2 attack for the round. | Lv 29 |
 | 🔮 **Aegis** | Wardens shield themselves with their Barrier too, so a Warden that steps up to the front is protected, and Barrier shields 4 more. | Lv 33 |
@@ -416,7 +422,7 @@ Stats are level 1 (attack/health).
 | 🆘 **Last reserves** | Once, when a round leaves you below half of your starting health, you get 16 gold. | Lv 67 |
 | 🎭 **Feint** | Skirmishers have +1 attack and +3 health, and gain +6 attack for the round each time they dodge a blow. | Lv 64 |
 
-#### Prismatic (39)
+#### Prismatic (40)
 
 | Upgrade | What it does | Unlock |
 |---|---|---|
@@ -432,6 +438,7 @@ Stats are level 1 (attack/health).
 | 🐂 **Rampage** | Berserkers gain +5 attack and +4 health, and their Overflow carries on in full and chains from enemy to enemy. | Start |
 | 🥁 **War hymn** | Heralds' Rally gives +5 more attack, and as much health too. | Start |
 | 🦂 **Piercing line** | Lancers' Impale deals +3 and reaches every unit behind the one they hit. | Start |
+| 🌧️ **Rain of arrows** | Archers' Volley shoots for 75% more of their attack, and every arrow also hits the unit behind the enemy front for half. | Start |
 | 💊 **Miracle** | Medics' Mend heals 5 more, and three more times each round. | Start |
 | 🧿 **Lightwall** | Wardens' Barrier shields 6 more and covers two more units ahead of the one it lands on. | Start |
 | 🫶 **Martyr** | Acolytes' Lifebond gives twice as much, and Acolytes gain +8 health. | Start |

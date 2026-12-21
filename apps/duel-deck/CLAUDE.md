@@ -768,7 +768,7 @@ Drill, 📯🔰💞 supports): Battle fury, Iron will, Precision strikes and
 Ascendant were moved off clashing icons. `PROTOCOL` 4.
 ### Classes and full-row synergies
 Every unit has a class (`UnitStats.archetype`, separate from `classes`, the tags
-upgrades target): **Attack** Striker, Berserker, Lancer, Skirmisher;
+upgrades target): **Attack** Striker, Berserker, Lancer, Skirmisher, Archer;
 **Defense** Guard, Bulwark, Squire, Knight; **Support** Herald, Medic, Warden, Acolyte. Shown on
 offer cards (top corner), info cards and the Codex. When every slot of
 a row has at least `SYNERGY_MIN` (5) units, all of one class (not "every
@@ -1325,6 +1325,24 @@ ones are noisy). Judge the low ones in real play. **Also seen:** under gold
 everywhere Apotheosis (81%), Golden age (76%) and Legion (74%) read far above
 the rest (they were ~71/60/56): worth a balance pass.
 
+### Unit art at four detail levels (2026-12-17, roadmap step 9; no `PROTOCOL` change)
+`board/detail.ts`: `detailFor(px)` picks Token (≤24), Board (≤56), Card (≤110) or
+Portrait from a drawing's size on screen; `CharacterOpts.detail` overrides it.
+- **The board passes `boardDetail()`** (game/graphics.ts): Card on High graphics (the
+  user's call, 2026-12-18: "make the units on the board high resolution"), Board on Medium
+  and Low, so those cost the same as before. TitleDuel stays at Board. `UnitPortrait` passes `detailFor(size)`, capped at Card on Low graphics, and
+  `mastered` (merges ≥ `MAX_MERGES`).
+- **Token:** no legs, aura, pips or crown; a thicker outline, bigger eyes
+  (`TOKEN_EYE_SHIFT` moves them off the item), and one item: each unit's weapon case
+  `break`s before its second item at Token.
+- **Card and Portrait** add layers: `onBody` (clipped to the body via a callback),
+  `behind` (shadow, plume), `greaves`, and `item(key, part)` called from inside each
+  weapon's own transform (`layer()` in characters.ts). Eyes get a catchlight at
+  Card; Portrait adds resting brows and a smile. Colours come from `paintOf` (flashed
+  like the rest). Layers mustn't cover the mouth (`EYE_Y` + 0.34R): belts sit lower.
+- `topAt` lifts the crown and Kawaii bow over a helmet.
+- `design/sheet.html` (dev only, not built) draws units at every level, pose and style.
+
 ### Ghost duels (2026-12-17, roadmap step 8; no `PROTOCOL` change)
 `game/ghost.ts` (rules, `cpuGhost`), `online/ghosts.ts` (database, matching, rating),
 Game's `ghost` prop, save slot `duel-deck:ghost`.
@@ -1345,6 +1363,80 @@ Game's `ghost` prop, save slot `duel-deck:ghost`.
 - Testing the flow off the live database: `node_modules/.cache/ghostflow.ts` bundles the
   real `shareGhost`/`findGhost` against `firebase emulators:exec` on port 9177 (Java:
   Homebrew's openjdk, not on the shell's PATH). Port 9000 is often another project's.
+
+### The Archer (2026-12-21, the user's call; `PROTOCOL` 36)
+The fifth attack unit and the game's one ranged unit: 3⚔ 3♥, class tag `archer`.
+**Volley** (`traits.volley`, a percent of attack, `VOLLEY_SHARE` 75; `volleyAny`
+mastered): every exchange, each living Archer second in its lane's living queue
+(any spot behind the front, mastered) shoots that lane's enemy front for
+`floor(atk × 75%)`, at least 1. `volleys` in combat.ts runs after the front
+exchange and its queued side hits, before Last breath.
+- **Order-proof:** shooters and targets are all chosen before any arrow lands,
+  so working the two sides in either order gives the same result (online, each
+  device is "player"). An Archer killed by an arrow this tick still shoots.
+- A side hit (tag `"volley"`, not `isMain`): no dodge, doesn't spend one, no
+  Charge, Overflow or Impale. Thorns and Retaliate answer it (on the Archer).
+- **Tuning** (one round, a random row with the unit second against random
+  rows, levels 2/5/8/10): a flat 2 (+1 every 2 levels) faded 53 → 35% as other
+  units' attack grew; 100% of attack at 3/4 read 58-65%; 75% at 3/3 reads
+  55/56/58/52, beside the Lancer (53-58). `pnpm quick` with it: inside 40-62%.
+- CPU: `supportOrder` puts the first Archer second (after a Beacon chain's
+  support when there is one); Hard's swap-climb finds the rest.
+- Playback: an `"arrow"` fx (fx.ts, `ARROW_MS` 420) lobbed from the Archer to
+  its target, the hit landing on arrival, "Volley N". Board art: an arrowhead
+  body and a short bow (characters.ts). `pnpm upgrades` checks the rules, the
+  mirror symmetry, Evasion and Retaliate ("archer").
+- Chibi design (the user's pick from five looks and six hair styles): the
+  Huntress with a top bun, drawn by `huntress('Top bun')` in
+  `design/guard/archer_looks.py` (blonde, wolf-pelt mantle, narrow skirt,
+  longbow, the string and arrow in front of her bow arm); `attack.py` uses it.
+  Mastered "Sharpshooter", animations in anim.py (shoot, Volley arc, faints
+  backwards). The daily challenge's content changes with a new unit.
+
+**Archer upgrades** (same day, `PROTOCOL` 37), all `STARTER`s: 🪶 Fletching
+(silver, +1⚔, `volley` +25), 🏹 Broadhead arrows (gold, `breaker` 2 and
+`volley` +50), 🌧️ Rain of arrows (prismatic, `volley` +75 and `volleySplash`
+50: each arrow also hits the living unit behind the enemy front for that share
+of the arrow, chosen with the other shots, so order-proof). `volley` adds up,
+so the shares stack. `pnpm lab` (3000, against none): 61.1 / 61.6 / 68.2%,
+beside the Lancer's 55 / 61 / 69-75.
+- **The lab first read them all ~50%, even at 5× attack:** the CPU replaced its
+  Archer in over half the rounds, since `deployToBack` swapped out the lowest
+  attack + health and a 3/3 is the lowest. It now adds `KEEP_FIT` 6 per point
+  of `augmentFit`, so a unit the side's upgrades are built around stays.
+  Sim (5000): Knight 74 → 66%, Squire 33% → in band, Hoarder 39% → in band.
+
+### Chibi unit art in the game (2026-12-21, the user's call: "start with two units", then all)
+Every unit now draws with its chibi design (design/guard, Chibi + B6 shading); the shape art
+is the fallback while the art loads (and still draws Kawaii and Bloody details, below).
+- **Export:** `python3 design/guard/game_export.py` writes `src/board/chibi-art.json`
+  (`{ units, attack }`) from anim.py: each unit's parts (back, legs, body, off, weapon,
+  front) as SVG with the shading baked in, the arms and hands as limbs (drawn live from
+  the shoulder), its rig (shoulder pivots, attack style, part order), its mastered set
+  and its death track (`die`); `attack` holds the attack styles' tracks. The tracks are
+  read out of anim.py's JavaScript with node, so the game moves exactly like anim.html:
+  **change a move in anim.py, re-export.** A new unit: add it to `GAME` there and to
+  `CHIBI_KEYS` in chibi.ts (and a `ATTACK_SPAN` for a new attack style).
+- **Drawing** (`board/chibi.ts`, called first thing in `drawCharacter`): the JSON loads
+  as its own chunk (~1.2 MB, ~48 KB gzipped; `preloadChibi()` in main.tsx). A unit's
+  parts are rasterised the **first time it is drawn** on that side and look (300 px plus
+  halvings, picked by drawn size), not at load: all twenty units on both sides would be
+  hundreds of MB of canvases on a phone. Until a set is ready the shape draws. Enemies
+  are mirrored to face left and recoloured (`ENEMY_RECOLOUR`, blue to red); the Hoarder
+  (pink) and Golden golem (gold) have little blue, so on them only details change.
+  The board shows the mastered look at the cap (`masteredArt`).
+- **Facing:** the designs swing sideways, but the opponent is above or below. The user
+  asked (2026-12-21) whether every animation should be redone for that; the answer
+  taken: no redraw, the whole unit lunges `LUNGE` (12 art units) toward the opponent as
+  the blow lands, and the game's own effects (numbers, arrows, hits) travel vertically.
+- **Poses** map onto the design's tracks: attack, dying (each unit's own death; Kawaii
+  hops away), merge (the level-up hop), hit (squash, flinch and a "lighter" flash pass),
+  plus selected, dodge, dance and sad.
+- Not yet: blood wounds and the Kawaii pink/bow on chibi units; the ability animations
+  (anim.html's Ability column) and the design page's CSS effects (slash trails, coins).
+  `onChibiReady` redraws still portraits and the dev sheet once art arrives.
+- **Safari:** the parts are SVG images (with SVG filters) drawn onto a canvas. Checked
+  in Chromium only (no WebKit installed): check on a phone before the live site.
 
 ### Tax collectors take nothing (1.28.1, the user's call; `PROTOCOL` 35)
 "I don't want a unit to be able to take money away from an enemy." The best standing
@@ -1368,16 +1460,26 @@ describe the old rule.
   Easy CPU (all its gold on cards) is *stronger* than Normal here: never use it.
 - Boss rules: `AugmentState.forced` (the Wall's class bonus), `Econ.office` (a levy with
   no collector), slots (Swarm), `revive` (Mirror). Choose-a-unit upgrades do nothing through
-  `takeAugment` alone: an opponent can't hold one, and a player can't carry one (`canKeep`).
+  `takeAugment` alone: an opponent can't hold one, and a player can't carry one (`canKeep`,
+  which also leaves out health-costing ones and Tactician).
 - Relics: `AugmentState.relics`; stats in `applyAugments` (`rel-*` auras), the rest set on
   the purse in `startFight`. Two choices come from the seed, so a reload shows the same.
 - Best run: `runScore` (8 a tier), on the device and at `users/<uid>/duel-deck/run`.
   **Deploy the database rules before the release**, or accounts don't keep it.
-- Kept units carry half their levels and growth (`halved`): whole, one unit won the
-  next fight in two rounds.
+- **Upgrades only between fights** (2026-12-18, the user's call): fights are built with
+  `upgrades: false` (no upgrade rounds, no shop upgrade, no event upgrades, for either side),
+  every fight starts with an empty row, and after a win `spoilsFor` deals 3 upgrades from
+  the seed (`SPOILS_RARITY` by fights won: silver, prismatic after the mini-boss, gold
+  after) that you keep all run (`Gauntlet.upgrades`, all taken again in `startFight`). The
+  Mirror holds them all. Training gives the next fight's first card extra levels
+  (`Gauntlet.recruit`). Version-1 saved runs keep their upgrade and lose the unit
+  (`migrate`). Until then you kept one unit at half its levels and one upgrade, and fights
+  dealt upgrades as usual.
 - **`pnpm gauntlet [runs] --tier=1|2|3 [--bot=normal|hard]`** plays whole runs. Hard bot
-  finishes Bronze ~12%, Silver ~3%, Gold ~1%; fights are 4-9 rounds. Bosses win most
-  (Wall, Tax Office), the Young order least.
+  finishes Bronze ~15%, Silver ~4%, Gold ~0.5% (200 runs each); fights are 4-11 rounds.
+  Bosses win most (Wall, Tax Office), the Young order least. With no kept unit the first
+  version of the new rules finished 4.5 / 0.5 / 0% (the mini-boss won 77%), so
+  `START_ROWS` leads from the mini-boss on dropped 3,3,4,4,5 → 1,2,2,3,3 (levels 2 → 1).
 - **Testing tip:** editing `match.board.hp.enemy` down makes the CPU spend its gold healing
   and field nothing. Lower `foeHp` with it.
 

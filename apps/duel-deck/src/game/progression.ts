@@ -34,6 +34,8 @@ export const STARTER: readonly string[] = [
   // A prismatic for every unit (2026-12-03): open from the start.
   "unyielding", "blitz", "phantom", "rampage", "war-hymn", "piercing-line", "miracle", "lightwall", "martyr",
   "reckoning", "lighthouse", "order-of-the-realm",
+  // The Archer's three (2026-12-21), open from the start like the other unit sets.
+  "fletching", "broadhead-arrows", "rain-of-arrows",
 ];
 
 /** A level's reward. */

@@ -50,7 +50,9 @@ efreshForRound compute (unit
 // 33 (2026-12-17): commanders, picked before round 1 and sent on the upgrade state.
 // 34 (2026-12-17): round events, picked in turn (`events/<p>`).
 // 35 (2026-12-17): Tax collectors collect for you and take nothing from the enemy.
-export const PROTOCOL = 35;
+// 36 (2026-12-21): the Archer, whose Volley shoots from second in line.
+// 37 (2026-12-21): the Archer's upgrades (Fletching, Broadhead arrows, Rain of arrows).
+export const PROTOCOL = 37;
 
 export type Player = "p1" | "p2";
 export const otherPlayer = (p: Player): Player => (p === "p1" ? "p2" : "p1");

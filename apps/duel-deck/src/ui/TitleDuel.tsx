@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { drawCharacter } from "../board/characters";
+import { Detail, drawCharacter } from "../board/characters";
 import { POSE_MS, prefersReducedMotion, type Pose } from "../board/anim";
 import { canvasDpr, decorScale, maxFps } from "../game/graphics";
 import { FxLayer } from "../board/fx";
@@ -159,6 +159,7 @@ export function TitleDuel() {
           t: poseT,
           seed: a.seed,
           merges: 0,
+          detail: Detail.Board,
         });
       }
       fx.draw(ctx, now);

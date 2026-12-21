@@ -832,6 +832,17 @@ export const AUGMENTS: AugmentDef[] = [
     traits: (u) => (has(u, "lancer") ? { pierce: 3, pierceDeeper: 8 } : {}),
   },
   {
+    id: "rain-of-arrows",
+    icon: "🌧️",
+    name: "Rain of arrows",
+    description: "Archers' Volley shoots for 75% more of their attack, and every arrow also hits the unit behind the enemy front for half.",
+    category: "class",
+    rarity: "prismatic",
+    units: ["archer"],
+    // Lab: Volley +50 with half splash read 65.9%, +75 68.2% (Piercing line 69-75).
+    traits: (u) => (has(u, "archer") ? { volley: 75, volleySplash: 50 } : {}),
+  },
+  {
     id: "miracle",
     icon: "💊",
     name: "Miracle",
@@ -971,6 +982,27 @@ export const AUGMENTS: AugmentDef[] = [
     category: "combat",
     rarity: "gold",
     traits: (u) => (has(u, "lancer") ? { pierceDeeper: 1, pierce: 2 } : {}),
+  },
+  // The Archer's three (2026-12-21): Volley's share, armour, and a second target.
+  {
+    id: "fletching",
+    icon: "🪶",
+    name: "Fletching",
+    description: "Archers +1 attack, and their Volley shoots for 25% more of their attack.",
+    category: "class",
+    // Lab: 61.1%. +2/+2 with Volley +50 read 73%.
+    traits: (u) => (has(u, "archer") ? { volley: 25 } : {}),
+    effect: (u) => (has(u, "archer") ? { atk: 1 } : {}),
+  },
+  {
+    id: "broadhead-arrows",
+    icon: "🏹",
+    name: "Broadhead arrows",
+    description: "Archers' blows and arrows ignore 2 points of armour and do double damage to shields, and their Volley shoots for 50% more of their attack.",
+    category: "combat",
+    rarity: "gold",
+    // Lab (3000, against none): breaker 2 with Volley +25 read 60.3%, +50 61.6%.
+    traits: (u) => (has(u, "archer") ? { breaker: 2, volley: 50 } : {}),
   },
   {
     id: "war-horn",

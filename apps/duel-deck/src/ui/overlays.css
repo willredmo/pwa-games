@@ -1510,6 +1510,7 @@ button.econ-bar__gold:hover { border-color: #e2b24a; }
 .run-option:focus-visible { outline: 2px solid #f0b429; outline-offset: 2px; }
 .run-option:active { transform: translateY(1px); }
 .run-foe__units { display: flex; justify-content: center; align-items: center; min-height: 2.2rem; }
+.run-foe__aug { font-size: 1.3rem; line-height: 1; margin: 0 0.1rem; }
 .run-reward { margin-top: auto; width: 100%; padding-top: 0.45rem; border-top: 1px solid #3a3454; font-size: 0.84rem; }
 .run-reward b { color: #ffd666; }
 .run-rarity--gold { color: #ffd666; }

@@ -19,6 +19,23 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "1.30.0",
+    date: "",
+    draft: true,
+    notes: [
+      "🏹 New attack unit, the Archer (3⚔ 3♥). Volley: from second in line she shoots over your front unit at the enemy front every exchange, for 75% of her attack. Anywhere else she fights like anyone else. Mastered, she shoots from any spot behind the front.",
+      "Arrows can't be dodged and don't use up a Skirmisher's dodge, but a Sentinel's Retaliate answers each one.",
+      "Three Archer upgrades, open from the start: 🪶 Fletching (silver: +1 attack, Volley +25% of her attack), 🏹 Broadhead arrows (gold: her blows and arrows ignore 2 armour and do double to shields, Volley +50%) and 🌧️ Rain of arrows (prismatic: Volley +75%, and every arrow also hits the unit behind the enemy front for half).",
+      "The CPU no longer throws away a unit its own upgrades are built around to make room for a bigger one.",
+      "New unit art for every unit: each one is a little character now, with swinging arms, its own attack and its own death, and a gold look once mastered. The Hoarder wears a pig onesie, the Golden golem is a happy gold bar.",
+      "🎨 Units are drawn in more detail the bigger they are on screen. Tiny ones (the enemy strip, Codex tags) are simpler and bolder, so you can still tell them apart. Bigger ones (offer cards, the Codex, the result screen) get armour, belts and crests.",
+      "So far: the Guard, Bulwark, Squire, Knight and Sentinel. The other classes follow.",
+      "On High graphics the units on the board are drawn in that extra detail too.",
+      "A unit at the level cap gets a gold trim on its card.",
+      "🏰 Gauntlet: upgrades now come only from winning. After each win choose 1 of 3, and keep every upgrade you win to the end of the run. Fights deal no upgrades, and you no longer keep a unit: every fight starts from an empty row. Training now gives your first card in the next fight 2 extra levels, and the Mirror brings every upgrade you carry.",
+    ],
+  },
+  {
     version: "1.29.0",
     date: "2026-12-17",
     notes: [

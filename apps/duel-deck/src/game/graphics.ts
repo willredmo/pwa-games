@@ -62,3 +62,8 @@ export const blastOn = (): boolean => level !== "low";
 
 /** How much decoration to draw (confetti, embers, the title duel): 1, ½ or none. */
 export const decorScale = (): number => (level === "high" ? 1 : 0);
+
+/** How much detail the board's rows draw (board/detail.ts levels). High draws them at Card
+ *  level (armour, belts, crests), the user's call 2026-12-18; the others keep the plain
+ *  Board drawing, so a battle costs the same as before. */
+export const boardDetail = (): number => (level === "high" ? 2 : 1);

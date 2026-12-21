@@ -53,7 +53,7 @@ import { ECON, affordable, cardPrice, payCard, earnRound, earnings, econOf, inco
 import { EVENTS, EVENT_BOOST, EVENT_GOLD, EVENT_PROMOTE, dealEvent, eventTaken, isEventRound, nextEventRound, takeEvent, type EventDeal } from "../src/game/events";
 import { BANKER_PER, CAPTAIN, CHAPLAIN_BONUS, CHAPLAIN_RELAY, COMMANDERS, SCAVENGER_KILLS, STRATEGIST_GOLD, dealCommanders, getCommander, takeCommander } from "../src/game/commanders";
 import { joinRows, mirrorBoard, mirrorFight } from "../src/game/hotseat";
-import { BOSSES, FIGHTS, FOES, MAX_SCORE, RUN_HP, TIERS, canKeep, choicesFor, endFight, getFoe, halved, isBoss, newRun, runScore, runXp, startFight, takeSpoils, tiersOpen } from "../src/game/gauntlet";
+import { BOSSES, FIGHTS, FOES, MAX_SCORE, REWARD_LEVELS, RUN_HP, SPOILS_CARDS, TIERS, canKeep, choicesFor, endFight, getFoe, isBoss, newRun, runScore, runXp, spoilsFor, startFight, takeSpoils, tiersOpen } from "../src/game/gauntlet";
 import { BUCKLER_HP, PLUME, PURSE_GOLD, RELICS, WHETTED_ATK } from "../src/game/relics";
 import { MIN_ROUNDS, RATING_MIN, START_RATING, cpuGhost, ghostPower, ghostRow, rated, standardRules } from "../src/game/ghost";
 import { MAX_GHOST_CHARS } from "../src/online/ghosts";
@@ -140,6 +140,61 @@ const buffs = (r: RoundResult) => events(r).filter((e): e is BuffEvent => e.type
 const heals = (r: RoundResult) => events(r).filter((e): e is HealEvent => e.type === "heal");
 
 const base = (key: string) => UNITS[key];
+
+// --- Archer's Volley (2026-12-21) --------------------------------------------
+{
+  const wall: U = { key: "guard", atk: 0, hp: 99 };
+  const vol = (mine: U[], theirs: U[] = [wall]) => attacks(resolveRound(setup(mine, theirs).board)).filter((a) => a.tag === "volley");
+  const second = vol([wall, "archer"]);
+  check("archer", "second in line, it shoots the enemy front for 75% of its attack (3 → 2) each exchange", second.length > 3 && second.every((a) => a.damage === 2), second.slice(0, 3));
+  check("archer", "leading the row, it doesn't shoot", vol(["archer", wall]).length === 0);
+  check("archer", "third in line it doesn't shoot (not mastered)", vol([wall, wall, "archer"]).length === 0);
+  check("archer", "mastered, it shoots from third", vol([wall, wall, { key: "archer", merges: 9 }]).length > 0);
+  check("archer", "it shoots for its attack as it stands (8 → 6)", vol([wall, { key: "archer", atk: 8 }])[0]?.damage === 6);
+  // Arrows don't spend or get stopped by a dodge.
+  const dodge = attacks(resolveRound(setup([wall, "archer"], [{ key: "skirmisher", atk: 0, hp: 99 }]).board));
+  check("archer", "Evasion doesn't stop an arrow", dodge.some((a) => a.tag === "volley" && a.damage > 0), dodge.slice(0, 4));
+  // A Sentinel answers each arrow with Retaliate on the Archer.
+  const sen = setup([wall, { key: "archer", atk: 8, hp: 99 }], [{ key: "sentinel", atk: 0, hp: 99, merges: 9 }]);
+  const archerId = sen.p[1].id;
+  const back = attacks(resolveRound(sen.board)).filter((a) => a.tag === "thorns" && a.target === archerId);
+  check("archer", "Retaliate answers an arrow, on the Archer (6 → 3)", back.length > 0 && back[0].damage === 3, back.slice(0, 2));
+  // Side-symmetric: a mirrored fight gives the same result from either side.
+  const a = resolveRound(setup(["guard", "archer", "archer"], ["berserker", "archer", "medic"]).board);
+  const b = resolveRound(setup(["berserker", "archer", "medic"], ["guard", "archer", "archer"]).board);
+  check("archer", "mirrored rows give the mirrored result", (a.roundWinner === PLAYER) === (b.roundWinner === ENEMY) && a.board.hp.player === b.board.hp.enemy, [a.roundWinner, b.roundWinner]);
+}
+
+// --- The Archer's upgrades (2026-12-21) --------------------------------------
+{
+  const wall: U = { key: "guard", atk: 0, hp: 99 };
+  const arrows = (mine: U[], theirs: U[], ups: string[]) => {
+    const st = setup(mine, theirs, ups);
+    return { st, a: attacks(resolveRound(st.board)).filter((x) => x.tag === "volley") };
+  };
+  // Fletching: 3 attack +1 = 4, at 100% → 4 an arrow.
+  const f = arrows([wall, "archer"], [wall], ["fletching"]);
+  check("fletching", "Archers +1 attack, Volley at 100% (3+1 → 4)", f.st.p[1].atk === 4 && f.a[0]?.damage === 4, f.a[0]);
+  check("fletching", "other units untouched", f.st.p[0].atk === 0);
+  // Broadhead: an armoured Knight-like target (armour 2) takes the arrow in full.
+  const armoured: U = { key: "knight", atk: 0, hp: 99, merges: 9 };
+  const plain = arrows([wall, { key: "archer", atk: 8 }], [armoured], []);
+  const broad = arrows([wall, { key: "archer", atk: 8 }], [armoured], ["broadhead-arrows"]);
+  check("broadhead-arrows", "arrows ignore 2 armour and Volley +50% (8: 6−2 → 10)", plain.a[0]?.damage === 4 && broad.a[0]?.damage === 10, [plain.a[0]?.damage, broad.a[0]?.damage]);
+  const sh = setup([wall, { key: "archer", atk: 4 }], [wall], ["broadhead-arrows"]);
+  sh.e[0].traits = { ...(sh.e[0].traits ?? {}), shield: 10 };
+  const shot = attacks(resolveRound(sh.board)).find((x) => x.tag === "volley");
+  check("broadhead-arrows", "an arrow takes two shield a point (5 → 10 shield)", shot?.shieldLeft === 0 && shot.damage === 0, shot);
+  // Rain of arrows: 150% of 4 = 6 at the front, half of that (3) on the unit behind.
+  const r = arrows([wall, { key: "archer", atk: 4 }], [wall, wall], ["rain-of-arrows"]);
+  const first = r.a.slice(0, 2);
+  check("rain-of-arrows", "Volley 150% (4 → 6) and the unit behind takes half (3)", first.length === 2 && first[0].damage === 6 && first[1].damage === 3 && first[1].target === r.st.e[1].id, first);
+  const lone = arrows([wall, { key: "archer", atk: 4 }], [wall], ["rain-of-arrows"]);
+  check("rain-of-arrows", "nobody behind the front: one arrow", lone.a.filter((x) => x.target !== lone.st.e[0].id).length === 0);
+  const m1 = resolveRound(setup(["guard", "archer", "archer"], ["berserker", "archer", "medic"], ["rain-of-arrows"]).board);
+  const m2 = resolveRound(setup(["berserker", "archer", "medic"], ["guard", "archer", "archer"], [], { enemyUps: ["rain-of-arrows"] }).board);
+  check("rain-of-arrows", "mirrored rows give the mirrored result", m1.board.hp.player === m2.board.hp.enemy && m1.board.hp.enemy === m2.board.hp.player, [m1.roundWinner, m2.roundWinner]);
+}
 
 // --- Gold economy prices (2026-12-03) ---------------------------------------
 {
@@ -1474,7 +1529,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
 {
   const known = [...FOES, ...BOSSES].every((f) => f.units.every((k) => OFFER_KEYS.includes(k)) && (f.id === "mirror" || getCommander(f.commander)) && f.upgrades.every(canKeep));
   check("gauntlet", "every opponent's units, commander and upgrades exist", known);
-  const unit = { key: "guard", atk: 9, hp: 40, merges: 3 };
+  const carried = ["sharpened-edge", "reinforced-plating"];
   let pairs = true;
   let bosses = true;
   let same = true;
@@ -1482,7 +1537,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   let dealt = true;
   let saves = true;
   for (let i = 0; i < 40; i++) {
-    let run = { ...newRun(1), commander: "captain", stage: "choose" as const, unit, upgrade: "sharpened-edge" };
+    let run = { ...newRun(1), commander: "captain", stage: "choose" as const, upgrades: carried };
     const met = new Set<string>();
     for (let fight = 0; fight < FIGHTS; fight++) {
       run = { ...run, fight, hp: 63 };
@@ -1509,33 +1564,54 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("gauntlet", "a boss is only dealt its own units", dealt);
   check("gauntlet", "a saved fight comes back the same", saves);
 
-  const at = (id: string, relics: string[] = []) => startFight({ ...newRun(1), fight: 3, commander: "captain", unit, relics }, getFoe(id)!, { kind: "gold" }).match!;
+  const at = (id: string, relics: string[] = []) => startFight({ ...newRun(1), fight: 3, commander: "captain", upgrades: carried, relics }, getFoe(id)!, { kind: "gold" }).match!;
   check("gauntlet", "the Wall starts with Iron Line", sideUnits(at("wall").board, "enemy").every((u) => !!u.traits?.shield));
   check("gauntlet", "the Swarm has 8 slots", capacityOf(at("swarm").board, "enemy") === 8);
-  check("gauntlet", "the Mirror leads with your unit", sideUnits(at("mirror").board, "enemy")[0].key === "guard" && sideUnits(at("mirror").board, "enemy")[0].baseAtk === unit.atk);
+  check("gauntlet", "the Mirror holds every upgrade you carry", carried.every((id) => at("mirror").enemy.active.includes(id)));
+  const wall = at("wall");
+  check("gauntlet", "a fight starts with an empty row and deals no upgrades", sideUnits(wall.board, "player").length === 0 && wall.board.rules?.upgrades === false);
+  check("gauntlet", "every upgrade carried is held in the fight", carried.every((id) => wall.player.active.includes(id)));
   const office = at("office");
   office.board.slots.enemy[0] = office.board.slots.enemy[0].map(() => null);
   settleTrade(resolveRound(office.board), office.board, office.player, office.enemy);
   check("gauntlet", "the Tax Office levies with no collector standing", office.player.econ?.taxed === 1, office.player.econ?.taxed);
 
-  const bare = sideUnits(at("wall").board, "player")[0];
+  const withGuard = (m: ReturnType<typeof at>) => {
+    insertUnit(m.board, "player", 0, 0, makeUnit("guard", "player"));
+    refreshForRound(m.board, m.player, m.enemy);
+    return sideUnits(m.board, "player")[0];
+  };
+  const bare = withGuard(at("wall"));
   const decked = at("wall", ["blade", "buckler", "plume", "purse", "tent", "dice"]);
-  const front = sideUnits(decked.board, "player")[0];
+  const front = withGuard(decked);
   check("gauntlet", "the stat relics add up", front.atk - bare.atk === WHETTED_ATK + PLUME.atk && front.maxHp - bare.maxHp === BUCKLER_HP + PLUME.hp, [front.atk - bare.atk, front.maxHp - bare.maxHp]);
   check("gauntlet", "Deep purse, Camp tent and Bone dice", econOf(decked.player).gold - econOf(at("wall").player).gold === PURSE_GOLD && capacityOf(decked.board, "player") === ECON.startSlots + 1 && unitRerollsFor(decked.player) === UNIT_REROLLS + 1);
   check("gauntlet", "every relic has an icon of its own", new Set(RELICS.map((r) => r.icon)).size === RELICS.length);
 
-  const half = halved({ key: "guard", atk: 3 + 8, hp: 10 + 40, merges: 7 });
-  check("gauntlet", "a kept unit keeps half its levels and growth", half.merges === 3 && half.atk < 11 && half.atk > 3 && half.hp < 50 && half.hp > 10, half);
   const m = at("wall");
-  const started = startFight({ ...newRun(2), fight: 3, commander: "captain", unit }, getFoe("wall")!, { kind: "relic", relic: "blade" });
+  const started = startFight({ ...newRun(2), fight: 3, commander: "captain", upgrades: carried }, getFoe("wall")!, { kind: "relic", relic: "blade" });
   const beaten = endFight(started, { won: true, hp: 20, rounds: 5, board: m.board, player: m.player });
-  const next = takeSpoils(beaten, 0);
-  check("gauntlet", "a win moves on, heals and gives the relic", beaten.stage === "spoils" && next.stage === "choose" && next.fight === 4 && next.hp > 20 && next.relics.includes("blade") && !next.match);
+  const offers = spoilsFor(beaten);
+  const next = takeSpoils(beaten, offers[0].id);
+  check("gauntlet", "a win moves on, heals, gives the relic and adds the upgrade chosen", beaten.stage === "spoils" && next.stage === "choose" && next.fight === 4 && next.hp > 20 && next.relics.includes("blade") && !next.match && next.upgrades.length === carried.length + 1 && next.upgrades.includes(offers[0].id));
+  let spoilsOk = true;
+  for (let i = 0; i < 30; i++) {
+    const r = { ...newRun(1), upgrades: carried, fight: 1 + (i % 7), stage: "spoils" as const };
+    const o = spoilsFor(r);
+    spoilsOk &&= o.length === SPOILS_CARDS && new Set(o.map((a) => a.id)).size === o.length && o.every((a) => canKeep(a.id) && (a.repeatable || !carried.includes(a.id)));
+    spoilsOk &&= JSON.stringify(o.map((a) => a.id)) === JSON.stringify(spoilsFor(JSON.parse(JSON.stringify(r))).map((a) => a.id));
+  }
+  check("gauntlet", "after a win: three upgrades that can be carried, not already held, the same on a reload", spoilsOk);
+  check("gauntlet", "the mini-boss's spoils are prismatic", spoilsFor({ ...newRun(1), fight: 4 }).every((a) => rarityOf(a) === "prismatic"));
+  const starters = new Set(["sharpened-edge", "reinforced-plating", "bargain", "legion"]);
+  check("gauntlet", "spoils keep to your unlocks", spoilsFor({ ...newRun(1), fight: 1 }, starters).every((a) => starters.has(a.id)));
+  const trained = takeSpoils({ ...beaten, reward: { kind: "level" } });
+  const trainedFight = startFight(trained, getFoe("raiders")!, { kind: "gold" }).match!;
+  check("gauntlet", "Training: the next fight's first card brings extra levels", trained.recruit === REWARD_LEVELS && (econOf(trainedFight.player).recruit ?? 0) >= REWARD_LEVELS && !startFight({ ...trained, recruit: undefined }, getFoe("raiders")!, { kind: "gold" }).match!.player.econ?.recruit);
   check("gauntlet", "a loss ends the run", endFight(started, { won: false, hp: 0, rounds: 5, board: m.board, player: m.player }).stage === "over");
   check("gauntlet", "a run's XP fits one award", TIERS.every((tier) => runXp({ fight: FIGHTS, tier }) <= MAX_MATCH_XP) && runXp({ fight: 0, tier: 3 }) === 0);
   check("gauntlet", "winning a tier opens the next", tiersOpen(0) === 1 && tiersOpen(7) === 1 && tiersOpen(runScore({ fight: FIGHTS, tier: 1 })) === 2 && tiersOpen(MAX_SCORE) === 3);
-  check("gauntlet", "choose-a-unit upgrades aren't carried", !canKeep("field-promotion") && canKeep("sharpened-edge"));
+  check("gauntlet", "choose-a-unit, health-costing and upgrade-choice upgrades aren't carried", !canKeep("field-promotion") && !canKeep("bloodpact") && !canKeep("tactician") && canKeep("sharpened-edge"));
   const rules = readFileSync("../../database.rules.json", "utf8");
   check("gauntlet", "the database accepts the best run", new RegExp(`"run": \\{[^}]*<= ${MAX_SCORE} `).test(rules));
 }

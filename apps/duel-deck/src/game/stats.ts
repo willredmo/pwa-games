@@ -198,7 +198,7 @@ export function recordRound(
       if (ev.tag === "cleave" && mine.get(ev.attacker)?.key === "berserker") stats.abilities++;
       // Impale, and Riposte / Retaliate (thorns from an upgrade aren't an ability).
       const src = mine.get(ev.attacker);
-      if (ev.tag === "pierce" || (ev.tag === "thorns" && (src?.traits?.riposte || src?.traits?.reflect))) stats.abilities++;
+      if (ev.tag === "pierce" || ev.tag === "volley" || (ev.tag === "thorns" && (src?.traits?.riposte || src?.traits?.reflect))) stats.abilities++;
     }
   }
   // Fortify: surviving Bulwarks.

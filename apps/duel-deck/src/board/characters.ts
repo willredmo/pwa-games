@@ -9,6 +9,10 @@ import {
   pulse,
   type Pose,
 } from "./anim";
+import { drawChibi } from "./chibi";
+import { Detail, behind, detailFor, greaves, item, onBody, topAt, type Paint, type Part } from "./detail";
+
+export { Detail, detailFor };
 
 // Procedural unit characters: flat vector shapes with eyes, a weapon and a
 // pose-driven animation. Pure function of its options — no internal state.
@@ -38,6 +42,12 @@ export interface CharacterOpts {
   merges: number;
   /** Blood setting: share of health lost (0..1), drawn as wounds. Absent = none. */
   wounds?: number;
+  /** How much to draw (board/detail.ts). Absent: from the size, `detailFor(size / 0.43)`. */
+  detail?: Detail;
+  /** At the level cap: a gold trim from Card level up. */
+  mastered?: boolean;
+  /** At the level cap, for chibi art only: its mastered look (the board's shapes stay plain). */
+  masteredArt?: boolean;
 }
 
 type RGB = readonly [number, number, number];
@@ -79,19 +89,39 @@ const WHITE: RGB = [0xff, 0xff, 0xff];
 let FLASH = 0;
 /** Tear progress (0..1) for the sad face, or -1 for none. Set per draw like FLASH. */
 let TEAR = -1;
+/** The detail level of the draw in progress. Set per draw like FLASH. */
+let DETAIL: Detail = Detail.Board;
+/** The detail layers' colours, from Card level up (null below it). */
+let PAINT: Paint | null = null;
+/** An item's detail layers, in its current transform (Card level up). */
+function layer(key: string, part: Part, R: number, ctx: CanvasRenderingContext2D = CTX!): void {
+  if (PAINT) item(ctx, key, part, R, DETAIL, PAINT);
+}
+let CTX: CanvasRenderingContext2D | null = null;
+const GOLD_D: RGB = [0x9a, 0x6f, 0x1c];
+const WOOD_D: RGB = [0x4d, 0x2f, 0x17];
+const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+/** Colours for the detail layers, flashed like everything else. */
+function paintOf(P: Palette, side: Side): Paint {
+  return {
+    fill: m(P.fill), edge: m(P.edge), dark: m(P.dark), mid: m(mix(P.fill, P.dark, 0.45)), light: m(mix(P.fill, P.edge, 0.35)),
+    steel: m(STEEL), steelD: m(STEEL_D), wood: m(WOOD), woodD: m(WOOD_D), gold: m(GOLD), goldD: m(GOLD_D), ink: m(INK), white: m(WHITE),
+    plume: m(side === "player" ? [0xd8, 0x40, 0x4a] : [0x4a, 0x34, 0x7a]), plumeL: m(side === "player" ? [0xff, 0x8a, 0x8a] : [0x8f, 0x78, 0xc8]), gem: m([0xd8, 0x40, 0x4a]),
+  };
+}
 function m(c: RGB): string {
   const f = FLASH;
-  if (f <= 0.004) return `rgb(${c[0]},${c[1]},${c[2]})`;
+  if (f <= 0.004) return `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
   return `rgb(${(c[0] + (255 - c[0]) * f) | 0},${(c[1] + (255 - c[1]) * f) | 0},${(c[2] + (255 - c[2]) * f) | 0})`;
 }
 
 /** Top (most forward) extent of each body, in units of R — used for crowns. */
-const TOP: Record<string, number> = { guard: 0.82, striker: 1, skirmisher: 1, bulwark: 0.87, berserker: 1, squire: 0.66, knight: 0.86, herald: 0.98, lancer: 1, medic: 0.88, warden: 0.88, acolyte: 1, beacon: 1, sentinel: 0.95, merchant: 0.95, hoarder: 0.92, bounty: 0.75, taxman: 0.95, golem: 0.87 };
+const TOP: Record<string, number> = { archer: 0.95, guard: 0.82, striker: 1, skirmisher: 1, bulwark: 0.87, berserker: 1, squire: 0.66, knight: 0.86, herald: 0.98, lancer: 1, medic: 0.88, warden: 0.88, acolyte: 1, beacon: 1, sentinel: 0.95, merchant: 0.95, hoarder: 0.92, bounty: 0.75, taxman: 0.95, golem: 0.87 };
 /** Lowest (rearmost) extent of each body in local space, in R — where legs go. */
-const BOTTOM: Record<string, number> = { guard: 0.82, striker: 0.8, skirmisher: 1, bulwark: 0.87, berserker: 0.9, squire: 0.78, knight: 0.92, herald: 0.79, lancer: 0.85, medic: 0.88, warden: 0.88, acolyte: 0.86, beacon: 0.78, sentinel: 0.9, merchant: 0.86, hoarder: 0.8, bounty: 0.92, taxman: 0.9, golem: 0.85 };
+const BOTTOM: Record<string, number> = { archer: 0.85, guard: 0.82, striker: 0.8, skirmisher: 1, bulwark: 0.87, berserker: 0.9, squire: 0.78, knight: 0.92, herald: 0.79, lancer: 0.85, medic: 0.88, warden: 0.88, acolyte: 0.86, beacon: 0.78, sentinel: 0.9, merchant: 0.86, hoarder: 0.8, bounty: 0.92, taxman: 0.9, golem: 0.85 };
 /** Eye line (local y, in R) and half-spacing. */
-const EYE_Y: Record<string, number> = { guard: -0.1, striker: 0.16, skirmisher: 0.02, bulwark: -0.04, berserker: -0.06, squire: -0.06, knight: -0.12, herald: 0.02, lancer: 0.02, medic: -0.04, warden: -0.06, acolyte: 0.18, beacon: 0.12, sentinel: -0.12, merchant: 0.12, hoarder: 0.2, bounty: -0.1, taxman: -0.2, golem: -0.05 };
-const EYE_X: Record<string, number> = { guard: 0.3, striker: 0.24, skirmisher: 0.27, bulwark: 0.25, berserker: 0.32, squire: 0.24, knight: 0.26, herald: 0.17, lancer: 0.24, medic: 0.19, warden: 0.28, acolyte: 0.24, beacon: 0.22, sentinel: 0.26, merchant: 0.26, hoarder: 0.3, bounty: 0.26, taxman: 0.22, golem: 0.3 };
+const EYE_Y: Record<string, number> = { archer: 0.12, guard: -0.1, striker: 0.16, skirmisher: 0.02, bulwark: -0.04, berserker: -0.06, squire: -0.06, knight: -0.12, herald: 0.02, lancer: 0.02, medic: -0.04, warden: -0.06, acolyte: 0.18, beacon: 0.12, sentinel: -0.12, merchant: 0.12, hoarder: 0.2, bounty: -0.1, taxman: -0.2, golem: -0.05 };
+const EYE_X: Record<string, number> = { archer: 0.24, guard: 0.3, striker: 0.24, skirmisher: 0.27, bulwark: 0.25, berserker: 0.32, squire: 0.24, knight: 0.26, herald: 0.17, lancer: 0.24, medic: 0.19, warden: 0.28, acolyte: 0.24, beacon: 0.22, sentinel: 0.26, merchant: 0.26, hoarder: 0.3, bounty: 0.26, taxman: 0.22, golem: 0.3 };
 
 const enum Eye {
   Open,
@@ -148,6 +178,14 @@ function bodyPath(ctx: CanvasRenderingContext2D, key: string, R: number): void {
       ctx.lineTo(R * 0.5, R * 0.85);
       ctx.lineTo(-R * 0.5, R * 0.85);
       ctx.lineTo(-R * 0.74, -R * 0.18);
+      break;
+    case "archer":
+      // An arrowhead, point forward, its barbs swept back.
+      ctx.moveTo(0, -R);
+      ctx.lineTo(R * 0.84, R * 0.32);
+      ctx.quadraticCurveTo(R * 0.86, R * 0.85, R * 0.5, R * 0.85);
+      ctx.lineTo(-R * 0.5, R * 0.85);
+      ctx.quadraticCurveTo(-R * 0.86, R * 0.85, -R * 0.84, R * 0.32);
       break;
     case "medic": {
       // A plump, rounded plus.
@@ -417,6 +455,64 @@ function weapon(
       ctx.stroke();
       break;
     }
+    case "archer": {
+      // A short bow held out on the right, arching forward, with an arrow
+      // nocked; on an "attack" the string comes back and the arrow with it.
+      const draw = Math.max(0, w) + str * 0.4;
+      ctx.save();
+      ctx.translate(R * 1.06, R * 0.12 + sway * R * 0.15);
+      ctx.rotate(sway * 0.25);
+      const span = R * 0.44;
+      const rise = R * 0.34;
+      // Limbs.
+      ctx.strokeStyle = m(WOOD_D);
+      ctx.lineWidth = lw * 1.9;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-span, rise * 0.15);
+      ctx.quadraticCurveTo(0, -rise * 1.6, span, rise * 0.15);
+      ctx.stroke();
+      ctx.strokeStyle = m(WOOD);
+      ctx.lineWidth = lw * 1.1;
+      ctx.stroke();
+      // String, pulled back to the nock.
+      const nockY = rise * 0.15 + draw * R * 0.42;
+      ctx.strokeStyle = m(WHITE);
+      ctx.lineWidth = lw * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(-span, rise * 0.15);
+      ctx.lineTo(0, nockY);
+      ctx.lineTo(span, rise * 0.15);
+      ctx.stroke();
+      // Arrow.
+      const tip = nockY - R * 0.9;
+      ctx.strokeStyle = m(WOOD_D);
+      ctx.lineWidth = lw * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(0, nockY);
+      ctx.lineTo(0, tip + R * 0.12);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, tip);
+      ctx.lineTo(R * 0.1, tip + R * 0.18);
+      ctx.lineTo(-R * 0.1, tip + R * 0.18);
+      ctx.closePath();
+      ctx.fillStyle = m(STEEL);
+      ctx.strokeStyle = m(STEEL_D);
+      ctx.lineWidth = lw * 0.6;
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = m(P.edge);
+      ctx.beginPath();
+      ctx.moveTo(0, nockY - R * 0.04);
+      ctx.lineTo(-R * 0.1, nockY + R * 0.06);
+      ctx.lineTo(0, nockY - R * 0.16);
+      ctx.lineTo(R * 0.1, nockY + R * 0.06);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
     case "lancer": {
       // A long lance couched on the right: it thrusts well past the body on an
       // attack (it reaches the unit behind, after all), with a small pennon.
@@ -529,6 +625,7 @@ function weapon(
       ctx.arc(0, 0, R * 0.12, 0, Math.PI * 2);
       ctx.fillStyle = m(GOLD);
       ctx.fill();
+      layer("sentinel", "shield", R);
       ctx.restore();
       break;
     }
@@ -680,10 +777,12 @@ function weapon(
       break;
     }
     case "guard": {
-      // Kite shield, left.
+      // Kite shield, left. A token holds only the shield, bigger and further in.
+      const token = DETAIL === Detail.Token;
       ctx.save();
-      ctx.translate(-R * 0.82, R * 0.05 - w * R * 0.06);
+      ctx.translate(-R * (token ? 0.67 : 0.82), R * (token ? 0.1 : 0.05) - w * R * 0.06);
       ctx.rotate(sway * 0.4 + w * 0.12);
+      if (token) ctx.scale(1.25, 1.25);
       ctx.beginPath();
       ctx.moveTo(-R * 0.3, -R * 0.45);
       ctx.lineTo(R * 0.3, -R * 0.45);
@@ -700,7 +799,9 @@ function weapon(
       ctx.arc(0, -R * 0.02, R * 0.12, 0, Math.PI * 2);
       ctx.fillStyle = m(P.dark);
       ctx.fill();
+      layer("guard", "shield", R);
       ctx.restore();
+      if (token) break;
       // Short sword, right.
       const ang = -w * 1.0 + sway;
       const px = R * 0.8;
@@ -714,6 +815,7 @@ function weapon(
       blade(ctx, R * 0.95, R * 0.1, lw * 0.8);
       ctx.fillStyle = m(GOLD);
       ctx.fillRect(-R * 0.2, -R * 0.07, R * 0.4, R * 0.1);
+      layer("guard", "sword", R);
       ctx.restore();
       break;
     }
@@ -775,8 +877,10 @@ function weapon(
       break;
     }
     case "bulwark": {
-      // Club stub, right.
+      // Club stub, right; a token keeps only the tower shield.
+      const token = DETAIL === Detail.Token;
       const ang = -w * 0.9 + sway * 0.5;
+      if (!token) {
       trail(ctx, R * 0.88, R * 0.2, R * 0.7, ang, 1, str, lw);
       ctx.save();
       ctx.translate(R * 0.88, R * 0.2);
@@ -794,7 +898,9 @@ function weapon(
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      layer("bulwark", "club", R);
       ctx.restore();
+      }
       // Huge tower shield, left; bashes forward on attack.
       ctx.save();
       ctx.translate(-R * 0.82 + w * R * 0.3, -R * 0.02 - w * R * 0.5);
@@ -820,6 +926,7 @@ function weapon(
       ctx.arc(0, -sh * 0.02, sw * 0.34, 0, Math.PI * 2);
       ctx.fillStyle = m(GOLD);
       ctx.fill();
+      layer("bulwark", "shield", R);
       ctx.restore();
       break;
     }
@@ -842,7 +949,10 @@ function weapon(
       ctx.arc(R * 0.18, -R * 0.14, R * 0.07, 0, Math.PI * 2); // the dent
       ctx.fillStyle = m(INK);
       ctx.fill();
+      layer("squire", "helm", R);
       ctx.restore();
+      // A token keeps only the pot helmet.
+      if (DETAIL === Detail.Token) break;
       // Wooden practice sword, right.
       const ang = -w * 1.1 + sway;
       const px = R * 0.66;
@@ -859,6 +969,7 @@ function weapon(
       ctx.fill();
       ctx.stroke();
       ctx.fillRect(-R * 0.17, -R * 0.06, R * 0.34, R * 0.09);
+      layer("squire", "sword", R);
       ctx.restore();
       break;
     }
@@ -884,8 +995,10 @@ function weapon(
       ctx.fillStyle = m(GOLD);
       ctx.fillRect(-sw * 0.14, -sh * 0.8, sw * 0.28, sh * 1.45);
       ctx.fillRect(-sw * 0.7, -sh * 0.32, sw * 1.4, sh * 0.2);
+      layer("knight", "shield", R);
       ctx.restore();
-      // Longsword, right.
+      // Longsword, right (a token keeps the shield and helm).
+      if (DETAIL !== Detail.Token) {
       const ang = -w * 1.15 + sway;
       const px = R * 0.84;
       const py = R * 0.14;
@@ -898,7 +1011,9 @@ function weapon(
       blade(ctx, R * 1.25, R * 0.11, lw * 0.85);
       ctx.fillStyle = m(GOLD);
       ctx.fillRect(-R * 0.26, -R * 0.08, R * 0.52, R * 0.11);
+      layer("knight", "sword", R);
       ctx.restore();
+      }
       // Great helm with a plume.
       ctx.save();
       ctx.translate(0, -R * 0.8);
@@ -915,6 +1030,7 @@ function weapon(
       ctx.stroke();
       ctx.fillStyle = m(INK);
       ctx.fillRect(-R * 0.36, -R * 0.02, R * 0.72, R * 0.07); // visor slit
+      layer("knight", "helm", R);
       const plume = Math.sin(sway * 3 + w * 2) * R * 0.08;
       ctx.beginPath();
       ctx.moveTo(0, -R * 0.3);
@@ -954,7 +1070,7 @@ function weapon(
 
 /** Kawaii mode: a pink bow on the top-left of the head, clear of the crown. */
 function drawBow(ctx: CanvasRenderingContext2D, key: string, R: number, lw: number, sway: number): void {
-  const top = (TOP[key] ?? 0.9) * R;
+  const top = topAt(key, DETAIL, TOP[key] ?? 0.9) * R;
   ctx.save();
   ctx.translate(-R * 0.5, -top * 0.78);
   ctx.rotate(-0.35 + sway * 0.5);
@@ -992,7 +1108,11 @@ function drawEyes(
 ): void {
   const ey = (EYE_Y[key] ?? 0) * R;
   const ex = (EYE_X[key] ?? 0.28) * R;
-  const r = R * (key === "bulwark" ? 0.15 : key === "berserker" ? 0.17 : 0.18);
+  // A token's eyes are bigger (they're most of what reads at 18 px), and clear of its item.
+  const token = DETAIL === Detail.Token;
+  const r = R * (key === "bulwark" ? 0.15 : key === "berserker" ? 0.17 : 0.18) * (token ? 1.25 : 1);
+  ctx.save();
+  if (token) ctx.translate((TOKEN_EYE_SHIFT[key] ?? 0) * R, 0);
   const Y = (y: number) => y * s;
   ctx.lineCap = "round";
   for (let i = -1; i <= 1; i += 2) {
@@ -1007,6 +1127,13 @@ function drawEyes(
         ctx.arc(x, Y(ey - r * 0.25), r * (cute ? 0.68 : 0.5 + angry * 0.1), 0, Math.PI * 2);
         ctx.fillStyle = m(INK);
         ctx.fill();
+        if (DETAIL >= Detail.Card && !cute) {
+          // A catchlight.
+          ctx.beginPath();
+          ctx.arc(x + r * 0.24, Y(ey - r * 0.6), r * 0.22, 0, Math.PI * 2);
+          ctx.fillStyle = m(WHITE);
+          ctx.fill();
+        }
         if (cute) {
           // Two sparkles in each eye.
           ctx.fillStyle = m(WHITE);
@@ -1093,15 +1220,19 @@ function drawEyes(
       }
     }
     // Brows: always for berserker/bulwark, angled in when angry.
-    const brow = key === "berserker" ? 1 : key === "bulwark" ? 0.5 : 0;
+    // A portrait has a face: brows set firm, whatever the unit.
+    const brow = key === "berserker" ? 1 : key === "bulwark" ? 0.5 : DETAIL >= Detail.Portrait && !cute ? 0.4 : 0;
     const a = Math.max(brow, angry);
     if (a > 0.05 && mode !== Eye.Cross && mode !== Eye.Happy && mode !== Eye.Sad) {
       const flat = key === "bulwark";
+      // A portrait's resting brow sits clear above the eye, thinner, so it reads as a face, not a scowl.
+      const rest = brow > 0 && brow < 0.5 && angry < 0.05 && !flat;
+      const up = rest ? r * 0.55 : 0;
       ctx.beginPath();
-      ctx.moveTo(x + i * r * 1.35, Y(ey - r * (flat ? 1.05 : 1.7 * a)));
-      ctx.lineTo(x - i * r * 1.1, Y(ey - r * (flat ? 1.05 : 0.65 - 0.15 * a)));
+      ctx.moveTo(x + i * r * 1.35, Y(ey - up - r * (flat ? 1.05 : 1.7 * a)));
+      ctx.lineTo(x - i * r * 1.1, Y(ey - up - r * (flat ? 1.05 : 0.65 - 0.15 * a)));
       ctx.strokeStyle = m(INK);
-      ctx.lineWidth = lw * (flat ? 2.2 : 1.6);
+      ctx.lineWidth = lw * (flat ? 2.2 : rest ? 1.05 : 1.6);
       ctx.stroke();
     }
   }
@@ -1153,8 +1284,20 @@ function drawEyes(
     ctx.strokeStyle = m(INK);
     ctx.lineWidth = lw;
     ctx.stroke();
+  } else if (DETAIL >= Detail.Portrait && (mode === Eye.Open || mode === Eye.Closed)) {
+    // A set little smile.
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.12, Y(ey + R * 0.34));
+    ctx.quadraticCurveTo(0, Y(ey + R * 0.42), R * 0.12, Y(ey + R * 0.34));
+    ctx.strokeStyle = m(INK);
+    ctx.lineWidth = lw * 0.8;
+    ctx.stroke();
   }
+  ctx.restore();
 }
+
+/** A token's eyes move off its item (in R): the Guard's shield covers its left side. */
+const TOKEN_EYE_SHIFT: Record<string, number> = { guard: 0.12, bulwark: 0.1, knight: 0.08, sentinel: -0.08 };
 
 /**
  * Two stubby legs with round shoes, under the body. Drawn in upright space
@@ -1176,6 +1319,7 @@ function drawLegs(
   tuck: number,
   buckle: number,
   splay: number,
+  armour = false,
 ): void {
   const bottom = (bottomOf[key] ?? 0.9) * R;
   const hipY = bottom - R * 0.3;
@@ -1197,6 +1341,23 @@ function drawLegs(
     ctx.strokeStyle = m(P.dark);
     ctx.lineWidth = legW;
     ctx.stroke();
+    if (armour) {
+      // A greave, two fifths down the shin, square to it.
+      const x0 = x * 0.75, x1 = x + i * splay * R * 0.12;
+      const gx = x0 + (x1 - x0) * 0.55, gy = hipY + (fy - hipY) * 0.55;
+      const ang = Math.atan2(x1 - x0, fy - hipY);
+      ctx.save();
+      ctx.translate(gx, gy);
+      ctx.rotate(-ang);
+      ctx.fillStyle = m(STEEL);
+      ctx.strokeStyle = m(STEEL_D);
+      ctx.lineWidth = lw * 0.4;
+      ctx.fillRect(-legW * 0.75, -R * 0.07, legW * 1.5, R * 0.14);
+      ctx.strokeRect(-legW * 0.75, -R * 0.07, legW * 1.5, R * 0.14);
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      ctx.fillRect(-legW * 0.4, -R * 0.02, legW * 0.8, R * 0.025);
+      ctx.restore();
+    }
     // Shoe: a rounded oval, toes pointing slightly out.
     ctx.beginPath();
     ctx.ellipse(x + i * (R * 0.06 + splay * R * 0.12), fy + R * 0.04, R * 0.18, R * 0.11, i * 0.15, 0, Math.PI * 2);
@@ -1280,6 +1441,8 @@ function drawWounds(ctx: CanvasRenderingContext2D, R: number, w: number, seed: n
 }
 
 export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): void {
+  // Units with chibi art (board/chibi.ts) draw that once it has loaded.
+  if (drawChibi(ctx, { ...o, mastered: o.mastered || o.masteredArt, kawaii: KAWAII })) return;
   const { key, pose, t, time, seed } = o;
   const cute = KAWAII && o.side === "player";
   const P = o.side === "player" ? (cute ? KAWAII_PLAYER : PLAYER) : ENEMY;
@@ -1289,7 +1452,9 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): 
   const s = o.side === "player" ? 1 : -1;
   // Body radius as a share of the box. The rest is headroom for weapons; kept
   // small so the body itself reads large on short rows.
-  const R = o.size * 0.72;
+  const detail = o.detail ?? detailFor(o.size / 0.43);
+  // A token has no legs to make room for, so its body fills more of the box.
+  const R = o.size * (detail === Detail.Token ? 0.92 : 0.72);
   const lw = Math.max(1.4, R * 0.075);
   const phase = seed * 2.399;
 
@@ -1471,17 +1636,22 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): 
 
   FLASH = flash;
   TEAR = tear;
+  DETAIL = detail;
+  CTX = ctx;
+  PAINT = detail >= Detail.Card ? paintOf(P, o.side) : null;
+  const token = detail === Detail.Token;
   ctx.save();
   ctx.globalAlpha *= alpha;
-  // Nudged up a touch so the feet stay inside the row.
-  ctx.translate(o.cx + hopX, o.cy - R * 0.12 + bob);
+  // Nudged up a touch so the feet stay inside the row (a token has none).
+  ctx.translate(o.cx + hopX, o.cy - (token ? 0 : R * 0.12) + bob);
   ctx.rotate(tilt);
   ctx.scale(scale * sx, scale * sy);
   // Forward motion (wind-up, follow-through) heads toward the opponent.
   ctx.translate(0, fwd * s);
 
   // Tier aura (behind everything).
-  const tier = Math.min(Math.max(o.merges, 0), 5);
+  // A token keeps only what reads at its size: no aura, pips or crown.
+  const tier = token ? 0 : Math.min(Math.max(o.merges, 0), 5);
   if (tier > 0 || glow > 0) {
     const pls = 0.5 + 0.5 * Math.sin(time / 380 + phase);
     ctx.save();
@@ -1499,8 +1669,9 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): 
     ctx.restore();
   }
 
-  // Legs, behind the body.
-  drawLegs(ctx, key, R, P, BOTTOM, lw, stride, tuck, buckle, splay);
+  // Shadow and plume, then legs, behind the body.
+  if (PAINT) behind(ctx, key, R, detail, PAINT);
+  if (!token) drawLegs(ctx, key, R, P, BOTTOM, lw, stride, tuck, buckle, splay, greaves(key, detail));
 
   // Body.
   bodyPath(ctx, key, R);
@@ -1522,9 +1693,22 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): 
   }
   bodyPath(ctx, key, R);
   ctx.strokeStyle = m(P.edge);
-  ctx.lineWidth = lw * 1.4;
+  ctx.lineWidth = lw * (token ? 2.8 : 1.4);
   ctx.lineJoin = "round";
   ctx.stroke();
+  if (PAINT) {
+    // Mastered: a gold trim just inside the outline.
+    if (o.mastered) {
+      ctx.save();
+      ctx.scale(0.86, 0.86);
+      bodyPath(ctx, key, R);
+      ctx.strokeStyle = m(GOLD);
+      ctx.lineWidth = lw * 0.8;
+      ctx.stroke();
+      ctx.restore();
+    }
+    onBody(ctx, key, R, detail, PAINT, !!o.mastered, () => bodyPath(ctx, key, R));
+  }
 
   // Tier pips on the back rim.
   for (let i = 0; i < tier; i++) {
@@ -1536,9 +1720,9 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): 
   }
   // Crown for tier >= 2. Not on the Squire line: its pips already count toward
   // knighthood, and the Knight wears a plumed helm instead.
-  const crowned = key !== "squire" && key !== "knight";
+  const crowned = !token && key !== "squire" && key !== "knight";
   if (crowned && o.merges >= 2) {
-    const ty = -(TOP[key] ?? 0.9) * R;
+    const ty = -topAt(key, detail, TOP[key] ?? 0.9) * R;
     const cw = R * 0.34;
     ctx.beginPath();
     ctx.moveTo(-cw, ty + R * 0.02);
@@ -1556,10 +1740,10 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): 
     ctx.stroke();
   } else if (crowned && o.merges === 1) {
     ctx.beginPath();
-    ctx.moveTo(0, -(TOP[key] ?? 0.9) * R - R * 0.02);
-    ctx.lineTo(R * 0.09, -(TOP[key] ?? 0.9) * R - R * 0.12);
-    ctx.lineTo(0, -(TOP[key] ?? 0.9) * R - R * 0.22);
-    ctx.lineTo(-R * 0.09, -(TOP[key] ?? 0.9) * R - R * 0.12);
+    ctx.moveTo(0, -topAt(key, detail, TOP[key] ?? 0.9) * R - R * 0.02);
+    ctx.lineTo(R * 0.09, -topAt(key, detail, TOP[key] ?? 0.9) * R - R * 0.12);
+    ctx.lineTo(0, -topAt(key, detail, TOP[key] ?? 0.9) * R - R * 0.22);
+    ctx.lineTo(-R * 0.09, -topAt(key, detail, TOP[key] ?? 0.9) * R - R * 0.12);
     ctx.closePath();
     ctx.fillStyle = m(GOLD);
     ctx.fill();

@@ -1,0 +1,463 @@
+import type { Side } from "../engine/types";
+import { clamp01, easeInCubic, easeOutBack, easeOutCubic, prefersReducedMotion, pulse, type Pose } from "./anim";
+
+// Chibi unit art (design/guard, the user's chosen look). The design scripts
+// export each unit as parts (back, legs, body, off hand, weapon, front) with
+// the shading baked in; `game_export.py` writes them to chibi-art.json, which
+// loads lazily. Each part is rasterised once (plus halved copies, so small
+// draws don't shimmer) and moved on the canvas every frame the way the design
+// page's animations do: arms are drawn live from shoulder to hand so they never
+// come off, the weapon arm and off arm swing from the shoulder, legs step.
+// Units without exported art keep the shape characters (characters.ts).
+//
+// Art space: the design's units, x right, y down, origin at the chest, feet on
+// the ground at y 57. A unit faces right; enemies are mirrored to face left
+// and their side's blue is recoloured red.
+
+type Limb = { arm?: [number, number, number, number, string, string, number, number]; hand?: [number, number, number, string, number] };
+type PartSet = Record<string, string> & { _limbs?: Record<string, Limb> };
+interface ArtUnit {
+  wp: [number, number];
+  op: [number, number];
+  style: string;
+  order: string[] | null;
+  base: PartSet;
+  mastered?: PartSet;
+  /** Its death, keyframes from the design page. */
+  die: Moves;
+}
+/** The units, and the attack keyframes by style (both exported from the design page). */
+interface Art {
+  units: Record<string, ArtUnit>;
+  attack: Record<string, Moves>;
+}
+
+const ORDER = ["back", "legL", "legR", "body", "off", "weapon", "front"];
+
+/** The side's blues and what the enemy wears instead (the shape art's red). */
+const ENEMY_RECOLOUR: [string, string][] = [
+  ["#4b9cec", "#ec6b5c"],
+  ["#3a86d6", "#d1483a"],
+  ["#215a9e", "#8c2720"],
+  ["#56a6f0", "#f07c6c"],
+  ["#1f5596", "#962b22"],
+  ["#1c4a84", "#7a1f1a"],
+  ["#8cc4f8", "#f8aa9e"],
+  ["#7fc0ff", "#ffa898"],
+  ["#2a6fc2", "#c2382a"],
+];
+const recolour = (s: string, side: Side) =>
+  side === "player" ? s : ENEMY_RECOLOUR.reduce((t, [a, b]) => t.split(a).join(b), s);
+
+/** One rasterised part: full size (300 px for the 200-unit viewBox) and halvings. */
+type Mips = HTMLCanvasElement[];
+interface Ready {
+  parts: Record<string, Mips>;
+  limbs: Record<string, Limb>;
+}
+
+let ART: Art | null = null;
+let loading: Promise<void> | null = null;
+const READY = new Map<string, Ready | "pending">();
+const listeners = new Set<() => void>();
+
+/**
+ * Start loading the art (once). Call early, so it's there by the first draw.
+ * Each unit's parts are only rasterised the first time that unit (side, look)
+ * is drawn: all twenty units on both sides would hold hundreds of MB of
+ * canvases on a phone.
+ */
+export function preloadChibi(): Promise<void> {
+  loading ??= import("./chibi-art.json").then((m) => {
+    ART = (m.default ?? m) as unknown as Art;
+    listeners.forEach((fn) => fn());
+  });
+  return loading;
+}
+
+/** Called once each set of parts is ready to draw (portraits that drew shapes redraw). */
+export function onChibiReady(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** Whether a unit type has chibi art (whether or not it has loaded yet). */
+export function hasChibi(key: string): boolean {
+  return CHIBI_KEYS.has(key);
+}
+/** Kept in step with game_export.py's GAME table, so callers know before the file loads. */
+const CHIBI_KEYS = new Set([
+  "guard", "bulwark", "squire", "knight", "sentinel",
+  "striker", "berserker", "lancer", "skirmisher", "archer",
+  "herald", "medic", "warden", "acolyte", "beacon",
+  "merchant", "hoarder", "bounty", "taxman", "golem",
+]);
+
+function rasterise(svg: string): Promise<Mips> {
+  return new Promise((ok, fail) => {
+    const im = new Image();
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    im.onload = () => {
+      URL.revokeObjectURL(url);
+      const mips: Mips = [];
+      let src: CanvasImageSource = im;
+      for (let px = 300; px >= 38; px /= 2) {
+        const c = document.createElement("canvas");
+        c.width = c.height = px;
+        const g = c.getContext("2d")!;
+        g.imageSmoothingQuality = "high";
+        g.drawImage(src, 0, 0, px, px);
+        mips.push(c);
+        src = c;
+      }
+      ok(mips);
+    };
+    im.onerror = () => fail(new Error("chibi part failed to load"));
+    im.src = url;
+  });
+}
+
+const setId = (key: string, side: Side, mastered: boolean) => `${key}:${side}:${mastered ? "m" : "b"}`;
+
+function prepare(key: string, side: Side, mastered: boolean): void {
+  const id = setId(key, side, mastered);
+  const unit = ART?.units[key];
+  const set = unit && (mastered ? unit.mastered : unit.base);
+  if (!set || READY.has(id)) return;
+  READY.set(id, "pending");
+  const names = Object.keys(set).filter((k) => k !== "_limbs");
+  Promise.all(names.map((k) => rasterise(recolour(set[k], side))))
+    .then((mips) => {
+      const limbs = JSON.parse(recolour(JSON.stringify(set._limbs ?? {}), side)) as Record<string, Limb>;
+      READY.set(id, { parts: Object.fromEntries(names.map((k, i) => [k, mips[i]])), limbs });
+      listeners.forEach((fn) => fn());
+    })
+    .catch(() => READY.delete(id));
+}
+
+// --- Motion: the design page's keyframe tracks ---------------------------------
+type Track = [number, number][];
+type Moves = Partial<Record<"W" | "O" | "WX" | "WY" | "X" | "Y" | "R" | "S" | "SX" | "SY" | "A" | "LR" | "LL" | "LY" | "J" | "GX" | "GY" | "GR" | "OGX" | "OGY" | "OGR", Track>> & {
+  /** The pivot the body turns and scales about (feet by default). */
+  C?: number;
+  /** The weapon arm's shoulder for this move, when it isn't the usual one. */
+  P?: [number, number];
+};
+
+const ease = (x: number) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
+/** A track's value at loop time `t` (0..1), eased between keys, back to `rest` after the last. */
+function at(track: Track | undefined, t: number, rest = 0): number {
+  if (!track) return rest;
+  let prev: [number, number] = [0, track[0][0] === 0 ? track[0][1] : rest];
+  for (const k of track) {
+    if (t <= k[0]) {
+      const span = k[0] - prev[0];
+      return span <= 0 ? k[1] : prev[1] + (k[1] - prev[1]) * ease((t - prev[0]) / span);
+    }
+    prev = k;
+  }
+  return prev[1] + (rest - prev[1]) * ease(Math.min(1, (t - prev[0]) / Math.max(0.001, 1 - prev[0])));
+}
+
+/** Where each attack style's blow lands, so the game's beat (t ≈ 0.45) lines up with it. */
+const ATTACK_SPAN: Record<string, [number, number]> = {
+  sweep: [0.26, 0.74], swing: [0.28, 0.74], slam: [0.26, 0.78], thrust: [0.24, 0.76],
+  bash: [0.28, 0.74], shoot: [0.24, 0.72], dual: [0.24, 0.68],
+};
+const LEVEL: Moves = { Y: [[0.2, 0], [0.28, 3], [0.4, -18], [0.52, 0]], SX: [[0.2, 1], [0.28, 1.08], [0.4, 0.95], [0.52, 1.06], [0.6, 1]], SY: [[0.2, 1], [0.28, 0.9], [0.4, 1.06], [0.52, 0.94], [0.6, 1]], W: [[0.28, 0], [0.4, -10], [0.58, -10], [0.68, 0]], WY: [[0.28, 0], [0.4, -16], [0.58, -16], [0.68, 0]], O: [[0.28, 0], [0.4, 30], [0.58, 30], [0.68, 0]], LY: [[0.3, 0], [0.4, -4], [0.5, 0]] };
+/** The share of each death track the game's 680 ms dying pose covers. */
+const DIE_SPAN: Record<string, [number, number]> = { guard: [0.12, 0.88], archer: [0.12, 0.92] };
+/** How far an attack lunges toward the opponent (up for the player, down for the enemy), in art units. */
+const LUNGE = 12;
+
+interface Rig {
+  W: number; O: number; WX: number; WY: number; LR: number; LL: number; LY: number;
+  wpiv: [number, number]; op: [number, number];
+  gear: [number, number, number]; ogear: [number, number, number];
+}
+const rad = (d: number) => (d * Math.PI) / 180;
+
+function limbAt(k: string, P: Rig, x: number, y: number): [number, number] {
+  const piv = k === "weapon" ? P.wpiv : P.op;
+  const a = rad(k === "weapon" ? P.W : P.O);
+  const dx = x - piv[0], dy = y - piv[1], c = Math.cos(a), s = Math.sin(a);
+  return [piv[0] + dx * c - dy * s + (k === "weapon" ? P.WX : 0), piv[1] + dx * s + dy * c + (k === "weapon" ? P.WY : 0)];
+}
+function drawArm(ctx: CanvasRenderingContext2D, L: Limb | undefined, k: string, P: Rig): void {
+  if (!L?.arm) return;
+  const [sx, sy, hx, hy, col, ink, w1, w2] = L.arm;
+  const h = limbAt(k, P, hx, hy);
+  ctx.lineCap = "round";
+  for (const [c, w] of [[ink, w1], [col, w2]] as [string, number][]) {
+    ctx.strokeStyle = c;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(h[0], h[1]);
+    ctx.stroke();
+  }
+}
+function drawHand(ctx: CanvasRenderingContext2D, L: Limb | undefined, k: string, P: Rig): void {
+  if (!L?.hand) return;
+  const [x, y, r, fill] = L.hand;
+  const h = limbAt(k, P, x, y);
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = "#1b1630";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(h[0], h[1], r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,.4)";
+  ctx.beginPath();
+  ctx.arc(h[0] - 1.6, h[1] - 1.8, 1.6, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** The parts in order, each moved by the rig; `limbsToo` false for a flash pass. */
+function drawParts(ctx: CanvasRenderingContext2D, R: Ready, order: string[], P: Rig, mip: number, limbsToo: boolean): void {
+  for (const k of order) {
+    const mips = R.parts[k];
+    const L = R.limbs[k];
+    const arm = k === "weapon" || k === "off";
+    if (arm && limbsToo) {
+      drawArm(ctx, L, k, P);
+      if (L?.hand && !L.hand[4]) drawHand(ctx, L, k, P);
+    }
+    if (mips) {
+      ctx.save();
+      if (arm) {
+        const piv = k === "weapon" ? P.wpiv : P.op;
+        if (k === "weapon") ctx.translate(P.WX, P.WY);
+        ctx.translate(piv[0], piv[1]);
+        ctx.rotate(rad(k === "weapon" ? P.W : P.O));
+        ctx.translate(-piv[0], -piv[1]);
+        // Dropped gear falls away from the hand, which stays on the arm.
+        const g = k === "weapon" ? P.gear : P.ogear;
+        const hp = L?.hand ?? [0, 0];
+        if (g[0] || g[1] || g[2]) {
+          ctx.translate(hp[0] + g[0], hp[1] + g[1]);
+          ctx.rotate(rad(g[2]));
+          ctx.translate(-hp[0], -hp[1]);
+        }
+      }
+      if (k === "legL") ctx.translate(P.LL, P.LY);
+      if (k === "legR") ctx.translate(P.LR, P.LY);
+      ctx.drawImage(mips[Math.min(mip, mips.length - 1)], -100, -110, 200, 200);
+      ctx.restore();
+    }
+    if (arm && limbsToo && L?.hand && L.hand[4]) drawHand(ctx, L, k, P);
+  }
+}
+
+export interface ChibiOpts {
+  key: string;
+  side: Side;
+  cx: number;
+  cy: number;
+  size: number;
+  time: number;
+  pose: Pose;
+  t: number;
+  seed: number;
+  mastered?: boolean;
+  /** Kawaii: nobody dies, they hop away. */
+  kawaii?: boolean;
+}
+
+/**
+ * Draws the unit's chibi art if it has some and it has loaded. Returns false
+ * (drawing nothing) otherwise, so the caller draws the shape character.
+ */
+export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean {
+  if (!CHIBI_KEYS.has(o.key)) return false;
+  if (!loading) void preloadChibi();
+  const unit = ART?.units[o.key];
+  if (!unit) return false;
+  const masteredLook = !!o.mastered && !!unit.mastered;
+  prepare(o.key, o.side, false);
+  if (masteredLook) prepare(o.key, o.side, true);
+  const want = READY.get(setId(o.key, o.side, masteredLook));
+  const R = want && want !== "pending" ? want : READY.get(setId(o.key, o.side, false));
+  if (!R || R === "pending") return false;
+
+  const { pose, t, time, seed } = o;
+  const phase = seed * 2.399;
+  const amp = prefersReducedMotion() ? 0.5 : 1;
+  // Which way the opponent is on screen: up for the player, down for the enemy.
+  const s = o.side === "player" ? 1 : -1;
+  let m: Moves = {};
+  let u = 0; // loop time into the track
+  let X = 0, Y = 0, Rot = 0, S = 1, SX = 1, SY = 1, A = 1;
+  let lunge = 0; // toward the opponent, in art units
+  let hopX = 0;
+  let flash = 0;
+  let glow = 0;
+  const P: Rig = { W: 0, O: 0, WX: 0, WY: 0, LR: 0, LL: 0, LY: 0, wpiv: unit.wp, op: unit.op, gear: [0, 0, 0], ogear: [0, 0, 0] };
+  // Idle: a gentle bob, the arms swaying with it.
+  const idle = (time / 2400 + phase) % 1;
+  const breathe = () => {
+    Y = -2 * (0.5 - 0.5 * Math.cos(2 * Math.PI * idle));
+    P.W = 3 * Math.sin(2 * Math.PI * idle);
+    P.O = -2 * Math.sin(2 * Math.PI * idle);
+  };
+
+  switch (pose) {
+    case "attack": {
+      m = ART!.attack[unit.style] ?? ART!.attack.sweep ?? {};
+      const [a, b] = ATTACK_SPAN[unit.style] ?? [0.26, 0.74];
+      u = a + (b - a) * clamp01(t);
+      // The design swings sideways; the opponent is above or below, so the whole
+      // unit lunges that way as the blow lands.
+      lunge = LUNGE * Math.sin(Math.PI * clamp01((t - 0.2) / 0.6));
+      break;
+    }
+    case "hit": {
+      const p = pulse(Math.min(1, t * 1.6));
+      flash = (1 - easeOutCubic(t)) * 0.8;
+      SY = 1 - 0.14 * p;
+      SX = 1 + 0.1 * p;
+      X = -6 * p;
+      Rot = -6 * Math.sin(Math.PI * Math.min(1, t * 1.4));
+      P.W = -10 * p;
+      P.O = 10 * p;
+      break;
+    }
+    case "dying": {
+      if (o.kawaii) {
+        const dir = seed % 2 ? 1 : -1;
+        const hop = Math.abs(Math.sin(t * Math.PI * 3));
+        hopX = dir * o.size * 2.8 * easeInCubic(t) * amp;
+        Y = -hop * (30 + 36 * t) * amp;
+        SY = 1 + 0.1 * hop;
+        S = 1 - 0.25 * easeInCubic(t);
+        A = t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45;
+        P.W = -40 * hop;
+        P.O = 40 * hop;
+        break;
+      }
+      m = unit.die ?? {};
+      const [a, b] = DIE_SPAN[o.key] ?? [0.1, 0.9];
+      u = a + (b - a) * clamp01(t);
+      flash = t < 0.2 ? 0.6 * (1 - t / 0.2) : 0;
+      break;
+    }
+    case "spawn": {
+      S = Math.max(0.001, easeOutBack(clamp01(t)));
+      A = clamp01(t * 3);
+      break;
+    }
+    case "merge": {
+      m = LEVEL;
+      u = 0.18 + 0.52 * clamp01(t);
+      glow = pulse(t);
+      flash = 0.3 * pulse(t);
+      break;
+    }
+    case "selected": {
+      const ph = (time / 330 + phase) % 1;
+      const hop = Math.sin(Math.PI * ph);
+      const land = 1 - hop;
+      Y = -hop * 12;
+      SY = 1 + 0.06 * hop - 0.08 * land ** 3;
+      SX = 1 - 0.04 * hop + 0.06 * land ** 3;
+      P.W = -14 * hop;
+      P.O = 14 * hop;
+      P.LY = -3 * hop;
+      glow = 0.25;
+      break;
+    }
+    case "dodge": {
+      const p = Math.sin(Math.PI * clamp01(t));
+      X = -14 * p;
+      Rot = -8 * p;
+      P.LL = -3 * p;
+      break;
+    }
+    case "dance": {
+      const beat = time / 380 + phase;
+      const ph = beat - Math.floor(beat);
+      const side = Math.floor(beat) % 2 === 0 ? 1 : -1;
+      const hop = Math.sin(Math.PI * ph) * amp;
+      const land = 1 - hop;
+      Y = -hop * 16;
+      SY = 1 + 0.08 * hop - 0.1 * land ** 3;
+      SX = 1 - 0.05 * hop + 0.08 * land ** 3;
+      Rot = side * 8 * hop;
+      P.W = -30 + 40 * Math.sin(beat * Math.PI * 2) * amp;
+      P.O = 30 - 40 * Math.sin(beat * Math.PI * 2) * amp;
+      if (side > 0) P.LR = -4 * hop;
+      else P.LL = -4 * hop;
+      break;
+    }
+    case "sad": {
+      const sway = Math.sin((time / 1500 + phase) * Math.PI * 2);
+      Y = 3;
+      SY = 0.93 + 0.02 * Math.sin(time / 650 + phase) * amp;
+      SX = 1.03;
+      Rot = sway * 3 * amp;
+      P.W = 18;
+      P.O = -14;
+      break;
+    }
+    default:
+      breathe();
+  }
+
+  if (m.P) P.wpiv = m.P;
+  if (u > 0) {
+    X += at(m.X, u); Y += at(m.Y, u); Rot += at(m.R, u);
+    S *= at(m.S, u, 1); SX *= at(m.SX, u, 1); SY *= at(m.SY, u, 1); A *= at(m.A, u, 1);
+    P.W += at(m.W, u); P.O += at(m.O, u); P.WX += at(m.WX, u); P.WY += at(m.WY, u);
+    P.LR += at(m.LR, u); P.LL += at(m.LL, u); P.LY += at(m.LY, u);
+    P.gear = [at(m.GX, u), at(m.GY, u), at(m.GR, u)];
+    P.ogear = [at(m.OGX, u), at(m.OGY, u), at(m.OGR, u)];
+    X += at(m.J, u) * Math.sin((u * 2400) / 18);
+  }
+  if (A <= 0) return true;
+
+  // Fit the art (about 132 × 128 units, chest to feet 57) in the unit's box:
+  // its height ≈ 1.75 × `size`, the same room the shape characters use.
+  const k = (o.size * 1.75) / 128;
+  const dpr = ctx.getTransform().a || 1;
+  // The rasterised copy closest to (but not below) the size drawn.
+  const px = 200 * k * dpr;
+  const mip = px > 150 ? 0 : px > 75 ? 1 : px > 38 ? 2 : 3;
+  const order = unit.order ?? ORDER;
+
+  ctx.save();
+  ctx.globalAlpha *= A;
+  ctx.translate(o.cx + hopX, o.cy - lunge * k * s);
+  if (o.side === "enemy") ctx.scale(-1, 1);
+  ctx.scale(k, k);
+  // The art's middle (chest to feet) sits on the box's centre.
+  ctx.translate(0, -5);
+  if (glow > 0) {
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, glow) * 0.55;
+    const g = ctx.createRadialGradient(0, 0, 10, 0, 0, 78);
+    g.addColorStop(0, "rgba(255, 216, 102, 0.9)");
+    g.addColorStop(1, "rgba(255, 216, 102, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 78, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  const C = m.C ?? 55;
+  ctx.translate(X, Y);
+  ctx.translate(0, C);
+  ctx.rotate(rad(Rot));
+  ctx.scale(S * SX, S * SY);
+  ctx.translate(0, -C);
+  drawParts(ctx, R, order, P, mip, true);
+  if (flash > 0.02) {
+    // A hit flash: the parts again, added on top.
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha *= flash;
+    drawParts(ctx, R, order, P, mip, false);
+  }
+  ctx.restore();
+  return true;
+}
+

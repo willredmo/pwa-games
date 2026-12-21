@@ -1,7 +1,7 @@
 import type { Archetype, UnitStats, UnitTraits } from "./types";
 
 // Unit pool — v1 first pass, straight from the tracker doc.
-// Melee/front-line only: no ranged units in v1.
+// Melee/front-line only in v1; the Archer (2026-12-21) is the one ranged unit.
 //
 // `shape` drives the abstract/geometric theming (flat shapes, color encodes
 // ownership). `classes` are the tags augments target ("+2 attack to all
@@ -89,6 +89,24 @@ export const UNITS: Record<string, UnitStats> = {
     role: "Reach: hits the front and the unit behind it",
     ability: { name: "Impale", trigger: "On hit", text: "Each blow it lands also hits the enemy unit behind the front for 1.", scaling: "+1 pierce damage every 2 levels" },
     mastery: "Impale hits the two units behind the front.",
+  },
+  // The one ranged unit (2026-12-21, the user's call): it fights from second
+  // in line, shooting over the front unit at the enemy's.
+  archer: {
+    name: "Archer",
+    atk: 3,
+    maxHp: 3,
+    shape: "arrow",
+    classes: ["archer"],
+    archetype: "attack",
+    role: "Ranged: shoots from behind the front",
+    ability: {
+      name: "Volley",
+      trigger: "Each exchange",
+      text: "From second in line, it shoots the enemy front every exchange for 75% of its attack (rounded down), over the head of your own front unit. Anywhere else it fights like anyone else.",
+      scaling: "Grows with its attack",
+    },
+    mastery: "Volley fires from any spot behind the front, not just second.",
   },
   // Back-row sustain: keeps the front standing from behind.
   medic: {
@@ -375,6 +393,13 @@ export function mergesInto(target: string, incoming: string): boolean {
 
 /** Mends a mastered Medic gets each round (combat's default is 3). */
 export const MASTER_MEND_MORE = 2;
+/**
+ * An Archer's Volley, in percent of its attack. One-round tests (a random row
+ * with the unit second, against random rows; 2026-12-21): a flat 2 +1 every 2
+ * levels faded from 53% at level 2 to 35% at 10 while others' attack grew;
+ * 100% of 3 attack read 58-65%; 75% at 3/3 reads 52-58%, beside the Lancer.
+ */
+export const VOLLEY_SHARE = 75;
 /** A mastered Beacon's Relay, in percent. */
 export const BEACON_MASTER_RELAY = 300;
 
@@ -407,6 +432,9 @@ export function innateTraits(key: string, merges = 0, cap = MAX_LEVEL): UnitTrai
       return master ? { cleave: true, cleaveCap: 3 + m, cleaveChain: true } : { cleave: true, cleaveCap: 3 + m };
     case "lancer":
       return master ? { pierce: 1 + Math.floor(m / 2), pierceDeeper: 1 } : { pierce: 1 + Math.floor(m / 2) };
+    case "archer":
+      // Read by combat (volleys): from second in line, or anywhere behind the front mastered.
+      return master ? { volley: VOLLEY_SHARE, volleyAny: true } : { volley: VOLLEY_SHARE };
     case "medic":
       // Read by combat (mendHeals): heals the unit directly ahead.
       return master ? { mend: 3 + Math.floor(m / 2), mendMore: MASTER_MEND_MORE } : { mend: 3 + Math.floor(m / 2) };

@@ -1,18 +1,22 @@
-import { insertUnit, makeUnit, mergeGain, sideUnits } from "../engine/board";
-import { OFFER_KEYS, UNITS } from "../engine/units";
-import type { Archetype, Board, Side, Unit } from "../engine/types";
-import { createAugmentState, getAugment, hash01, newUpgradeSeed, takeAugment, type AugmentState } from "./augments";
+import { insertUnit, makeUnit, mergeGain } from "../engine/board";
+import { OFFER_KEYS } from "../engine/units";
+import type { Archetype, Side, Unit } from "../engine/types";
+import { OFFERED_AUGMENTS, RARITIES, createAugmentState, getAugment, hash01, newUpgradeSeed, rarityOf, takeAugment, type AugmentDef, type Rarity } from "./augments";
 import { dealCommanders, takeCommander, type Commander } from "./commanders";
 import { earnRound, econOf } from "./economy";
-import { ENEMY, OFFER_COUNT, PLAYER, newBoard, refreshForRound, rollOffer, type Difficulty, type Unlocks } from "./match";
+import { ENEMY, OFFER_COUNT, newBoard, refreshForRound, rollOffer, type Difficulty, type Unlocks } from "./match";
 import { KIT_HEAL, MANUAL_LEVELS, PURSE_GOLD, RELICS } from "./relics";
 import { SAVE_VERSION, type SavedMatch } from "./save";
 
 // The Gauntlet (2026-12-17): a run of eight short fights on one health pool.
 // Three fights, a mini-boss, three fights, a boss. Before each you choose
 // between two opponents, each with its units and its reward on show. After a
-// win you keep one unit and one upgrade from your row, take the reward, and
-// heal a little. Lose once and the run is over.
+// win you take the reward, choose one of three upgrades, and heal a little.
+// Every upgrade won is kept for the rest of the run, and that's the only way
+// to get one: fights deal no upgrade choices, sell none in the shop, and
+// events give none (the user's call, 2026-12-18; until then you kept one unit
+// and one upgrade from your row, and fights dealt upgrades as usual). Each
+// fight starts with an empty row. Lose once and the run is over.
 //
 // A fight is an ordinary match against the CPU: `startFight` builds it as a
 // saved match at round 1, with both starting rows placed, and Game resumes it.
@@ -46,7 +50,7 @@ export interface Foe {
 }
 
 export const FOES: Foe[] = [
-  { id: "raiders", name: "Raiders", icon: "🪓", blurb: "Hits hard, falls fast.", units: ["berserker", "striker", "skirmisher", "lancer"], commander: "captain", upgrades: ["sharpened-edge"] },
+  { id: "raiders", name: "Raiders", icon: "🪓", blurb: "Hits hard, falls fast.", units: ["berserker", "striker", "skirmisher", "lancer", "archer"], commander: "captain", upgrades: ["sharpened-edge"] },
   { id: "shieldwall", name: "Shield wall", icon: "🧱", blurb: "Slow, and hard to break.", units: ["guard", "bulwark", "sentinel"], commander: "captain", upgrades: ["reinforced-plating"] },
   { id: "order", name: "Young order", icon: "⚜️", blurb: "Squires on the way to Knights.", units: ["squire", "guard", "striker"], commander: "drillmaster", upgrades: ["squires-drill"] },
   { id: "temple", name: "Temple", icon: "🕯️", blurb: "A fighter with support behind it.", units: ["striker", "herald", "warden", "guard", "acolyte"], commander: "chaplain", upgrades: ["field-medic"] },
@@ -55,7 +59,7 @@ export const FOES: Foe[] = [
 ];
 
 export const BOSSES: Foe[] = [
-  { id: "mirror", name: "The Mirror", icon: "🪞", blurb: "Starts with your unit, your commander and your upgrade.", units: [...OFFER_KEYS], commander: "", upgrades: [], boss: true },
+  { id: "mirror", name: "The Mirror", icon: "🪞", blurb: "Starts with your commander and every upgrade you carry.", units: [...OFFER_KEYS], commander: "", upgrades: [], boss: true },
   { id: "office", name: "The Tax Office", icon: "🏛️", blurb: "Takes 1 gold from your income every round.", units: ["taxman", "golem", "bounty", "guard"], commander: "scavenger", upgrades: ["armed-escort"], boss: true },
   { id: "wall", name: "The Wall", icon: "🏯", blurb: "Iron Line from round 1: every unit starts each round with a 5 shield.", units: ["bulwark", "guard", "sentinel"], commander: "captain", upgrades: ["reinforced-plating"], boss: true },
   { id: "swarm", name: "The Swarm", icon: "🐝", blurb: "All 8 slots open from the start, but less health.", units: ["skirmisher", "berserker", "striker", "lancer"], commander: "drillmaster", upgrades: ["sharpened-edge"], boss: true },
@@ -63,20 +67,6 @@ export const BOSSES: Foe[] = [
 export const getFoe = (id?: string) => [...FOES, ...BOSSES].find((f) => f.id === id);
 
 export type Reward = { kind: "relic"; relic: string } | { kind: "gold" | "level" | "heal" };
-
-/** A unit carried between fights: no id, so it's made afresh each time. */
-export interface KeptUnit {
-  key: string;
-  atk: number;
-  hp: number;
-  merges: number;
-}
-
-/** What a won fight leaves to choose from. */
-export interface Spoils {
-  units: KeptUnit[];
-  upgrades: string[];
-}
 
 export interface Gauntlet {
   version: number;
@@ -89,27 +79,28 @@ export interface Gauntlet {
   hp: number;
   commander?: string;
   relics: string[];
-  unit?: KeptUnit;
-  upgrade?: string;
+  /** Every upgrade won so far, in order: all held in every fight. */
+  upgrades: string[];
   /** Gold for the next fight only. */
   gold?: number;
+  /** Extra levels on the first card bought in the next fight only (the Training reward). */
+  recruit?: number;
   /** commander → choose → fight → spoils → choose … → over. */
   stage: "commander" | "choose" | "fight" | "spoils" | "over";
   /** The opponent being fought, or just beaten, and its reward. */
   foe?: string;
   reward?: Reward;
   match?: SavedMatch;
-  spoils?: Spoils;
   won?: boolean;
   /** Rounds fought in all. */
   rounds: number;
 }
 
 /** Bump when a saved run's shape changes: older runs are then dropped. */
-const RUN_VERSION = 1;
+const RUN_VERSION = 2;
 
 export const newRun = (tier: Tier, opts: { unlocks?: Unlocks; easy?: boolean } = {}): Gauntlet => ({
-  version: RUN_VERSION, seed: newUpgradeSeed(), tier, ...opts, fight: 0, hp: RUN_HP, relics: [], stage: "commander", rounds: 0,
+  version: RUN_VERSION, seed: newUpgradeSeed(), tier, ...opts, fight: 0, hp: RUN_HP, relics: [], upgrades: [], stage: "commander", rounds: 0,
 });
 
 export const isBoss = (fight: number) => BOSS_FIGHTS.includes(fight);
@@ -154,14 +145,6 @@ function unitAt(key: string, level: number, side: Side): Unit {
   return u;
 }
 
-const revive = (k: KeptUnit, side: Side): Unit => {
-  const u = makeUnit(k.key, side);
-  u.baseAtk = k.atk;
-  u.baseMaxHp = k.hp;
-  u.merges = k.merges;
-  return u;
-};
-
 /**
  * The enemy by fight: its health, its lead unit's level (0: it starts with an
  * empty row, as you do), how many more units stand behind it, and at what
@@ -172,11 +155,11 @@ export const START_ROWS: { hp: number; lead: number; more: number; level: number
   { hp: 25, lead: 0, more: 0, level: 0 },
   { hp: 35, lead: 1, more: 0, level: 0 },
   { hp: 45, lead: 2, more: 0, level: 0 },
-  { hp: 55, lead: 3, more: 0, level: 0 },
-  { hp: 70, lead: 3, more: 1, level: 1 },
-  { hp: 80, lead: 4, more: 1, level: 1 },
-  { hp: 90, lead: 4, more: 1, level: 2 },
-  { hp: 100, lead: 5, more: 1, level: 2 },
+  { hp: 55, lead: 1, more: 0, level: 0 },
+  { hp: 70, lead: 2, more: 1, level: 1 },
+  { hp: 80, lead: 2, more: 1, level: 1 },
+  { hp: 90, lead: 3, more: 1, level: 1 },
+  { hp: 100, lead: 3, more: 1, level: 1 },
 ];
 /** The Swarm's share of that health: eight slots are worth a lot. */
 export const SWARM_HP = 0.45;
@@ -196,13 +179,14 @@ export const hasCommander = (tier: Tier, fight: number) => tier > 1 || fight >= 
 
 /** Choose an opponent: builds the fight, at round 1 with both starting rows placed. */
 export function startFight(run: Gauntlet, foe: Foe, reward: Reward): Gauntlet {
-  const board = newBoard({ startHp: RUN_HP, ...(run.unlocks ? { unlocks: run.unlocks } : {}), ...(run.easy ? { easy: true } : {}) });
+  // No upgrades in the fight itself: they're won between fights.
+  const board = newBoard({ startHp: RUN_HP, upgrades: false, ...(run.unlocks ? { unlocks: run.unlocks } : {}), ...(run.easy ? { easy: true } : {}) });
   board.foeHp = Math.round(START_ROWS[run.fight].hp * (foe.id === "swarm" ? SWARM_HP : 1));
   board.hp = { player: run.hp, enemy: board.foeHp };
   const player = createAugmentState();
   const enemy = createAugmentState();
 
-  // You: commander, relics, the kept unit and upgrade.
+  // You: commander, relics, and every upgrade won.
   const purse = econOf(player);
   if (run.commander) takeCommander(player, run.commander);
   player.relics = [...run.relics];
@@ -210,6 +194,7 @@ export function startFight(run: Gauntlet, foe: Foe, reward: Reward): Gauntlet {
   if (run.relics.includes("tithe")) purse.mine = (purse.mine ?? 0) + 1;
   if (run.relics.includes("tent")) purse.slots++;
   if (run.relics.includes("manual")) purse.recruit = MANUAL_LEVELS;
+  if (run.recruit) purse.recruit = (purse.recruit ?? 0) + run.recruit;
   purse.gold += run.gold ?? 0;
 
   // Them.
@@ -223,23 +208,21 @@ export function startFight(run: Gauntlet, foe: Foe, reward: Reward): Gauntlet {
   if (foe.id === "swarm") theirs.slots = 8;
   // Banned from everything else, so it's dealt its own units, plus a few others
   // in the early fights: the fewer types it buys, the faster it merges.
-  // The Mirror is dealt your unit's type and a few more.
-  const own = mirror ? [run.unit?.key === "knight" ? "squire" : (run.unit?.key ?? "striker"), "herald", "guard", "striker"] : foe.units;
+  const own = mirror ? MIRROR_UNITS : foe.units;
   const others = shuffled(OFFER_KEYS.filter((k) => !own.includes(k)), `${run.seed}:mix:${run.fight}`, (k) => k);
   theirs.bans = others.slice(EXTRA_TYPES[run.fight] ?? 0);
   const behind = shuffled(own, `${run.seed}:row:${run.fight}`, (k) => k);
   const row: Unit[] = !rowSpec.lead ? [] : [
-    mirror && run.unit ? revive(run.unit, ENEMY) : unitAt(own[0], rowSpec.lead + up, ENEMY),
+    unitAt(own[0], rowSpec.lead + up, ENEMY),
     ...Array.from({ length: rowSpec.more }, (_, i) => unitAt(behind[i % behind.length], rowSpec.level + up, ENEMY)),
   ];
   theirs.slots = Math.max(theirs.slots, row.length);
 
   board.mods = { player: { capacity: purse.slots }, enemy: { capacity: theirs.slots } };
-  if (run.unit) insertUnit(board, PLAYER, 0, 0, revive(run.unit, PLAYER));
   refreshForRound(board, player, enemy);
   row.forEach((u, i) => insertUnit(board, ENEMY, 0, i, u));
-  if (run.upgrade) takeAugment(player, run.upgrade, sideUnits(board, PLAYER), RUN_HP);
-  const held = mirror ? (run.upgrade ? [run.upgrade] : []) : foe.boss || run.fight >= BOSS_FIGHTS[0] ? foe.upgrades : [];
+  for (const id of run.upgrades) takeAugment(player, id, [], RUN_HP);
+  const held = mirror ? run.upgrades : foe.boss || run.fight >= BOSS_FIGHTS[0] ? foe.upgrades : [];
   for (const id of held) takeAugment(enemy, id, row, RUN_HP);
   earnRound(player);
   earnRound(enemy);
@@ -255,66 +238,70 @@ export function startFight(run: Gauntlet, foe: Foe, reward: Reward): Gauntlet {
     difficulty: skillFor(run.tier, run.fight),
     seed: `${run.seed}:${run.fight}`,
   };
-  return { ...run, stage: "fight", foe: foe.id, reward, match, gold: undefined };
+  return { ...run, stage: "fight", foe: foe.id, reward, match, gold: undefined, recruit: undefined };
 }
+
+/** The Mirror's own cards: it starts with your commander and your upgrades. */
+const MIRROR_UNITS = ["striker", "herald", "guard", "squire"];
+
+/** Upgrades held a whole run never get dealt again (bar the repeatable ones): no single unit, no health cost, no upgrade choices to help. */
+const NOT_CARRIED = new Set(["tactician"]);
 
 /** Upgrades worth carrying: the ones that act for as long as they're held (a level given to a unit is already on it). */
 export const canKeep = (id: string) => {
   const d = getAugment(id);
-  return !!d && !d.target && !d.retired;
+  return !!d && !d.target && !d.retired && !d.hpCostShare && !NOT_CARRIED.has(id);
 };
 
+/** What winning fight `won` (1 = the first) deals: silver early, prismatic for the mini-boss, gold after. */
+export const SPOILS_RARITY: Rarity[] = ["silver", "silver", "silver", "silver", "prismatic", "gold", "gold", "gold"];
+export const SPOILS_CARDS = 3;
+
 /**
- * What a unit carries on: half its levels, and that share of what it has grown.
- * Whole, it decided the next fight alone, in two rounds.
+ * The upgrades on offer after a win, from the seed (a reload shows the same).
+ * `allowed`: the player's unlocks (absent: everything). A rarity that runs dry
+ * fills from the nearest other.
  */
-export function halved(u: KeptUnit): KeptUnit {
-  const merges = Math.ceil((u.merges + 1) / 2) - 1;
-  const share = u.merges ? merges / u.merges : 1;
-  const printed = UNITS[u.key];
-  const keep = (now: number, start: number) => (now <= start ? now : Math.round(start + (now - start) * share));
-  return { key: u.key, merges, atk: keep(u.atk, printed.atk), hp: keep(u.hp, printed.maxHp) };
+export function spoilsFor(run: Gauntlet, allowed?: ReadonlySet<string>): AugmentDef[] {
+  const rarity = SPOILS_RARITY[run.fight] ?? "gold";
+  const held = new Set(run.upgrades);
+  const excluded = new Set(run.upgrades.flatMap((id) => getAugment(id)?.excludes ?? []));
+  const fits = (a: AugmentDef) => canKeep(a.id) && (a.repeatable || !held.has(a.id)) && !excluded.has(a.id) && (!allowed || allowed.has(a.id));
+  const at = RARITIES.indexOf(rarity);
+  const order = [...RARITIES].sort((a, b) => Math.abs(RARITIES.indexOf(a) - at) - Math.abs(RARITIES.indexOf(b) - at));
+  const out: AugmentDef[] = [];
+  for (const r of order) {
+    const pool = shuffled(OFFERED_AUGMENTS.filter((a) => rarityOf(a) === r && fits(a)), `${run.seed}:spoils:${run.fight}`, (a) => a.id);
+    out.push(...pool.slice(0, SPOILS_CARDS - out.length));
+    if (out.length >= SPOILS_CARDS) break;
+  }
+  return out;
 }
 
 /** A fight is over. Won: on to the spoils. Lost: so is the run. */
-export function endFight(run: Gauntlet, end: { won: boolean; hp: number; rounds: number; board: Board; player: AugmentState }): Gauntlet {
+export function endFight(run: Gauntlet, end: { won: boolean; hp: number; rounds: number }): Gauntlet {
   const rounds = run.rounds + end.rounds;
   if (!end.won) return { ...run, stage: "over", won: false, hp: 0, rounds, match: undefined };
-  const units = sideUnits(end.board, PLAYER).map((u) => {
-    const g = end.player.grants[u.id];
-    return halved({ key: u.key, atk: u.baseAtk + (g?.atk ?? 0), hp: u.baseMaxHp + (g?.hp ?? 0), merges: u.merges });
-  });
   const fight = run.fight + 1;
   const next = { ...run, fight, hp: Math.max(1, Math.min(RUN_HP, end.hp)), rounds, match: undefined };
   if (fight >= FIGHTS) return { ...next, stage: "over", won: true };
-  return { ...next, stage: "spoils", spoils: { units, upgrades: [...new Set(end.player.active)].filter(canKeep) } };
+  return { ...next, stage: "spoils" };
 }
 
 /** What you get back after the fight just won, before any heal reward. */
 export const healAfter = (run: Gauntlet) => (isBoss(run.fight - 1) ? BOSS_HEAL : HEAL) + (run.relics.includes("kit") ? KIT_HEAL : 0);
 
-/** Choose what to carry on with, and take the reward. */
-export function takeSpoils(run: Gauntlet, unit: number, upgrade?: string): Gauntlet {
-  const spoils = run.spoils!;
+/** Take the upgrade chosen from the spoils (kept for the rest of the run) and the reward. */
+export function takeSpoils(run: Gauntlet, upgrade?: string): Gauntlet {
   const r = run.reward;
-  const kept = { ...spoils.units[unit] };
-  if (r?.kind === "level") {
-    for (let i = 0; i < REWARD_LEVELS; i++) {
-      const g = mergeGain(kept.key === "knight" ? "squire" : kept.key, undefined, kept.merges);
-      kept.atk += g.atk;
-      kept.hp += g.hp;
-      kept.merges++;
-    }
-  }
   return {
     ...run,
     stage: "choose",
-    unit: kept,
-    upgrade,
+    upgrades: upgrade ? [...run.upgrades, upgrade] : run.upgrades,
     relics: r?.kind === "relic" ? [...run.relics, r.relic] : run.relics,
     gold: r?.kind === "gold" ? REWARD_GOLD : undefined,
+    recruit: r?.kind === "level" ? REWARD_LEVELS : undefined,
     hp: Math.min(RUN_HP, run.hp + healAfter(run) + (r?.kind === "heal" ? REWARD_HEAL : 0)),
-    spoils: undefined,
     reward: undefined,
   };
 }
@@ -338,13 +325,20 @@ const RUN_KEY = "duel-deck:gauntlet";
 
 export function loadRun(): Gauntlet | null {
   try {
-    const run = JSON.parse(localStorage.getItem(RUN_KEY) ?? "null") as Gauntlet | null;
+    const run = migrate(JSON.parse(localStorage.getItem(RUN_KEY) ?? "null"));
     if (!run || run.version !== RUN_VERSION || (run.match && run.match.version !== SAVE_VERSION)) return null;
     if (run.stage === "fight" && !run.match) return null;
     return run;
   } catch {
     return null;
   }
+}
+
+/** A run saved before 1.30.0 (a kept unit and one upgrade): its upgrade carries on, its unit doesn't. */
+function migrate(run: (Gauntlet & { upgrade?: string; unit?: unknown; spoils?: unknown }) | null): Gauntlet | null {
+  if (!run || run.version !== 1) return run;
+  const { upgrade, unit: _unit, spoils: _spoils, ...rest } = run;
+  return { ...rest, version: RUN_VERSION, upgrades: upgrade && canKeep(upgrade) ? [upgrade] : [] };
 }
 
 export function saveRun(run: Gauntlet | null): void {

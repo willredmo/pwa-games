@@ -1,9 +1,11 @@
+import { onChibiReady } from "../board/chibi";
 import { useEffect, useRef } from "react";
 import type { Side } from "../engine/types";
-import { drawCharacter } from "../board/characters";
+import { Detail, detailFor, drawCharacter } from "../board/characters";
+import { MAX_MERGES } from "../engine/units";
 import { prefersReducedMotion, type Pose } from "../board/anim";
 import { overlayOpen } from "./overlayOpen";
-import { idleMotion, maxFps } from "../game/graphics";
+import { graphics, idleMotion, maxFps } from "../game/graphics";
 
 // Small idle-animated character, for offer cards and the drag ghost.
 
@@ -121,6 +123,9 @@ export function UnitPortrait({ unitKey, side, size, merges = 0, pose = "idle", b
         t: 0,
         seed,
         merges,
+        // By its size on screen; Low graphics stops at Card.
+        detail: Math.min(detailFor(size), graphics() === "low" ? Detail.Card : Detail.Portrait) as Detail,
+        mastered: merges >= MAX_MERGES,
       });
     };
     // Reduced motion stills idle portraits. The MVP's dance still plays (the
@@ -129,7 +134,8 @@ export function UnitPortrait({ unitKey, side, size, merges = 0, pose = "idle", b
     // Below High graphics they stand still too (no idle motion).
     if ((prefersReducedMotion() || !idleMotion()) && pose === "idle") {
       draw(0);
-      return;
+      // A still portrait drawn before the chibi art loaded draws again once it has.
+      return onChibiReady(() => draw(0));
     }
     draw(performance.now());
     return animate(canvas, draw, pose === "idle" ? IDLE_FPS : POSE_FPS);

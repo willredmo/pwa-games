@@ -8,7 +8,7 @@ export function otherSide(side: Side): Side {
   return side === "player" ? "enemy" : "player";
 }
 
-export type Shape = "circle" | "square" | "triangle" | "diamond" | "hexagon" | "shield" | "star" | "kite" | "cross" | "octagon" | "drop" | "lantern" | "pillar" | "pouch" | "chest" | "badge" | "ledger" | "golem";
+export type Shape = "circle" | "square" | "triangle" | "diamond" | "hexagon" | "shield" | "star" | "kite" | "cross" | "octagon" | "drop" | "lantern" | "pillar" | "pouch" | "chest" | "badge" | "ledger" | "golem" | "arrow";
 
 /**
  * A unit's class. A row whose every slot holds one class gets that class's
@@ -139,6 +139,16 @@ export interface UnitTraits {
   rally?: number;
   /** Each landed main blow also hits the enemy unit behind the front for this much (Lancer's Impale). */
   pierce?: number;
+  /**
+   * Archer's Volley: each exchange, from second in line (any spot behind the
+   * front with `volleyAny`), it shoots the enemy front for this percent of
+   * its attack (rounded down, at least 1).
+   */
+  volley?: number;
+  /** Volley fires from any spot behind the front, not just second (a mastered Archer). */
+  volleyAny?: boolean;
+  /** Each arrow also hits the unit behind its target for this percent of the arrow (Rain of arrows). */
+  volleySplash?: number;
   /** After each exchange, it heals the unit directly in front of it for this much (Medic's Mend). */
   mend?: number;
   /** Mends per round beyond the usual 3 (a mastered Medic, Triage). */
@@ -253,7 +263,7 @@ export interface AttackEvent {
   target: string;
   damage: number;
   /** Why this blow happened, when it isn't a plain front-vs-front strike. */
-  tag?: "first-strike" | "cleave" | "thorns" | "last-breath" | "executioner" | "charge" | "dodge" | "pierce";
+  tag?: "first-strike" | "cleave" | "thorns" | "last-breath" | "executioner" | "charge" | "dodge" | "pierce" | "volley";
   /** Damage soaked by the target's damageReduction (already removed from `damage`). */
   blocked?: number;
   /** Charge bonus included in `damage` (set even when tagged first-strike). */

@@ -49,6 +49,14 @@ export const UNIT_LORE: Record<string, UnitLore> = {
       "front of the enemy queue and into whoever is hiding behind it. They say every Bulwark " +
       "has a recurring dream, and there is a Lancer in it.",
   },
+  archer: {
+    title: "Over the Top",
+    story:
+      "Every other unit was taught to step up and take its turn at the front. The Archer " +
+      "never saw the point. It stands one place back, leans on a friend's shoulder, and looses " +
+      "arrows at whoever that friend is fighting. It insists this counts as teamwork. Its " +
+      "friend, who is doing all the getting hit, has other words for it.",
+  },
   medic: {
     title: "The Steady Hand",
     story:

@@ -33,7 +33,7 @@ const BANDS = { silver: [53, 64], gold: [58, 76], prismatic: [67, 90] } as const
 /** Unit upgrades without `units`, and the unit to test them with. */
 const SEED: Record<string, string> = {
   "iron-will": "bulwark", adrenaline: "berserker", "precision-strikes": "striker", "reinforced-plating": "guard",
-  "first-strike": "striker", "sharpened-edge": "berserker", devotion: "acolyte", "long-reach": "lancer",
+  "first-strike": "striker", "sharpened-edge": "berserker", devotion: "acolyte", "long-reach": "lancer", fletching: "archer", "broadhead-arrows": "archer",
   "thick-barrier": "warden", duelist: "skirmisher", triage: "medic", "war-horn": "herald", vengeance: "sentinel",
   lifesteal: "skirmisher", cleave: "berserker", "signal-fire": "beacon", thorns: "guard", bloodthirst: "berserker",
   blessing: "acolyte", "twin-fangs": "berserker", stimulant: "medic", aegis: "warden", skewer: "lancer", choir: "acolyte",

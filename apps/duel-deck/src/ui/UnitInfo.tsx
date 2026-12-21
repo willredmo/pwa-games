@@ -45,6 +45,8 @@ function describeTraits(t: UnitTraits): string[] {
   if (t.lastBreath) out.push("parting blow of 2 if it's your first to fall");
   if (t.pierce)
     out.push(`each blow it lands also hits the ${DEPTH[t.pierceDeeper ?? 0] ?? `${1 + (t.pierceDeeper ?? 0)} units`} behind the front for ${t.pierce}`);
+  if (t.volley)
+    out.push(`each exchange, from ${t.volleyAny ? "anywhere behind the front" : "second in line"}, shoots the enemy front for ${t.volley === 100 ? "its attack" : `${t.volley}% of its attack`}${t.volleySplash ? `, and the unit behind it for ${t.volleySplash}% of that` : ""}`);
   if (t.mend)
     out.push(
       `heals the unit in front of it ${t.mend}♥ after each exchange (${3 + (t.mendMore ?? 0)} times a round)${t.mendAtk ? `, each time +${t.mendAtk}⚔` : ""}; leading the row, heals itself`,

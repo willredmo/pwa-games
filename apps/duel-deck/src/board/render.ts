@@ -13,9 +13,9 @@ import {
   type Pose,
   type PoseState,
 } from "./anim";
-import { drawCharacter, kawaiiOn } from "./characters";
+import { Detail, drawCharacter, kawaiiOn } from "./characters";
 import { bloodOn } from "./blood";
-import { canvasDpr, glow, goreDetail, idleMotion } from "../game/graphics";
+import { boardDetail, canvasDpr, glow, goreDetail, idleMotion } from "../game/graphics";
 import type { FxLayer } from "./fx";
 
 // Imperative Canvas 2D board renderer.
@@ -901,6 +901,7 @@ function drawDropHints(
         t: 0,
         seed: 0,
         merges: 0,
+        detail: boardDetail() as Detail,
       });
       ctx.restore();
     }
@@ -1194,6 +1195,10 @@ function drawUnit(
     t,
     seed: v.seed,
     merges: unit.merges,
+    // High graphics draws the rows at Card level; Medium and Low at Board.
+    detail: boardDetail() as Detail,
+    mastered: false,
+    masteredArt: unit.key !== "squire" && levelOf(unit.merges) >= levelCapOf(state.board),
     wounds: bloodOn() && goreDetail() ? clamp01(1 - v.hp / Math.max(1, unit.maxHp)) : 0,
   });
   ctx.restore();

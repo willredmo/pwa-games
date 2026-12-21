@@ -136,6 +136,8 @@ Eight fights in a row, one life. As planned, with these changes from the sims:
 - **100 health, not 60**, and enemies with less (25 to 100): at 60 a fight was
   over in two rounds. A full run is ~50-65 rounds.
 - **The kept unit drops to half its levels.** Whole, it won the next fight alone.
+  *Replaced 2026-12-18 (1.30.0):* no kept unit; upgrades come only from wins (1 of 3
+  after each) and are all kept for the run.
 - **Opponents:** six themed ones and four bosses. One of each pair gives a relic.
 - **Tiers:** Bronze, Silver, Gold. The Hard CPU finishes about 12%, 3% and 1% of
   runs. Players beat it far more often than it beats this, so judge in real play.
@@ -171,7 +173,11 @@ when large. Give each unit four drawings and pick by size on screen.
 | Card | 57-110 px | Armour or clothing, belt, crest on the item | Offer cards, Codex, result screen |
 | Portrait | over 110 px | Everything: plume, texture, shading, wear, expression | Unit page, knighting and claim reveals, the redesign |
 
-- **Example first:** the Guard above is a sketch for approval, not in the game.
+- **Progress (2026-12-17):** the levels are in the game (`board/detail.ts`), and the
+  Defense class is drawn: [design/defense-sheet.jpg](design/defense-sheet.jpg).
+  Attack, Support and Trade still draw their Board picture at Card and Portrait
+  (bolder at Token). Dev sheet: `/design/sheet.html?units=guard,knight` on the dev
+  server (`&compact`, or `&one` for a class sheet in one window).
 - **Rules for every unit:** the same body shape, eyes and item at every level, so
   it's recognised instantly; each level only adds. The side colour stays the
   biggest area at every size, since it says whose unit it is.

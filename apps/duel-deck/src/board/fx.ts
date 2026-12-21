@@ -53,6 +53,8 @@ export type FxKind =
   | "charge-up"
   /** Overflow: red shockwave travelling from the kill to `tx,ty`. */
   | "overflow"
+  /** Volley: an arrow lobbed from the Archer to `tx,ty`, a spark where it lands. */
+  | "arrow"
   /** Bodyguard: shield beam from the fallen Guard to `tx,ty`. */
   | "bodyguard"
   /** Pass the torch: flame arcing from the fallen Squire to `tx,ty`. */
@@ -102,6 +104,8 @@ export interface FxSpawn {
 const MAX_PARTICLES = 400;
 /** One hop of a relayed support ability (source → Beacon → … → the unit it lands on). */
 export const RELAY_HOP_MS = 560;
+/** How long a Volley arrow is in the air. */
+export const ARROW_MS = 420;
 /** How long ability names and their numbers stay readable. */
 const ABILITY_LABEL_MS = 1800;
 const SHAKE_MS = 300;
@@ -457,6 +461,15 @@ export class FxLayer {
         const land = this.fx(ET.Ring, now + e.dur, 420, e.tx, e.ty, s * 0.8, col, col, 0, false, 0);
         land.done = false;
         if (variant === "beam") this.fx(ET.Shield, now + e.dur, 600, e.tx, e.ty, s, COL.blueWhite, COL.shield, 0, false, 0);
+        break;
+      }
+      case "arrow": {
+        const e = this.fx(ET.Travel, now, ARROW_MS, x, y, s, "#f3e3b8", "#fff", 0, false, 0);
+        e.tx = fx.tx ?? x;
+        e.ty = fx.ty ?? y;
+        e.text = "arrow";
+        const land = this.fx(ET.Ring, now + e.dur, 300, e.tx, e.ty, s * 0.5, "#fff2c8", "#fff", 0, false, 0);
+        land.done = false;
         break;
       }
       case "relay": {
@@ -1208,7 +1221,72 @@ export class FxLayer {
     const k = easeOutCubic(t);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    if (e.text === "beam") {
+    if (e.text === "arrow") {
+      // A lobbed arrow: an arc bulging to the side of its path (rows are
+      // stacked), drawn along its direction of travel, with a faint trail.
+      ctx.globalCompositeOperation = "source-over";
+      const dx = e.tx - e.x;
+      const dy = e.ty - e.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const bulge = Math.min(len * 0.3, e.size * 0.7);
+      const at = (q: number) => {
+        const h = bulge * Math.sin(Math.PI * q);
+        return { px: lerp(e.x, e.tx, q) + nx * h, py: lerp(e.y, e.ty, q) + ny * h };
+      };
+      const q = clamp01(t);
+      const { px, py } = at(q);
+      const ahead = at(Math.min(1, q + 0.02));
+      const back = at(Math.max(0, q - 0.02));
+      const ang = Math.atan2(ahead.py - back.py, ahead.px - back.px);
+      // Trail.
+      ctx.globalAlpha = 0.35 * (1 - q * 0.5);
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = Math.max(1, e.size * 0.04);
+      ctx.beginPath();
+      for (let i = 0; i <= 6; i++) {
+        const p = at(Math.max(0, q - 0.03 * i));
+        if (i === 0) ctx.moveTo(p.px, p.py);
+        else ctx.lineTo(p.px, p.py);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.translate(px, py);
+      ctx.rotate(ang);
+      const L = e.size * 0.55;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#3a2616";
+      ctx.lineWidth = Math.max(1.5, e.size * 0.07);
+      ctx.beginPath();
+      ctx.moveTo(-L * 0.55, 0);
+      ctx.lineTo(L * 0.4, 0);
+      ctx.stroke();
+      ctx.strokeStyle = "#c58a4f";
+      ctx.lineWidth = Math.max(1, e.size * 0.04);
+      ctx.stroke();
+      // Head.
+      ctx.fillStyle = "#e6ecf2";
+      ctx.strokeStyle = "#3a2616";
+      ctx.lineWidth = Math.max(1, e.size * 0.025);
+      ctx.beginPath();
+      ctx.moveTo(L * 0.62, 0);
+      ctx.lineTo(L * 0.36, -L * 0.13);
+      ctx.lineTo(L * 0.36, L * 0.13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Fletching.
+      ctx.fillStyle = "#e8453c";
+      ctx.beginPath();
+      ctx.moveTo(-L * 0.55, 0);
+      ctx.lineTo(-L * 0.42, -L * 0.15);
+      ctx.lineTo(-L * 0.3, 0);
+      ctx.lineTo(-L * 0.42, L * 0.15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (e.text === "beam") {
       // A beam that draws itself across, then thins out.
       const ex = lerp(e.x, e.tx, Math.min(1, k * 1.4));
       const ey = lerp(e.y, e.ty, Math.min(1, k * 1.4));
