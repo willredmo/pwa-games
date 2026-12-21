@@ -9,7 +9,7 @@
  * is a one-shot that runs for its duration and then falls back to idle.
  */
 /** `dance`: a looping victory dance (the result screen's MVP), driven by the clock like idle. */
-export type Pose = "idle" | "spawn" | "attack" | "hit" | "dying" | "merge" | "selected" | "dodge" | "dance" | "sad";
+export type Pose = "idle" | "spawn" | "attack" | "hit" | "dying" | "merge" | "selected" | "dodge" | "dance" | "sad" | "ability";
 
 /** A pose as App records it: started at `start` (ms, performance.now clock). */
 export interface PoseState {
@@ -26,6 +26,8 @@ export const POSE_MS: Record<Exclude<Pose, "idle" | "selected" | "dance" | "sad"
   dying: 680,
   merge: 600,
   dodge: 300,
+  /** A unit using its ability (Rally, Mend, a Trade payout…): its own move from the design page. */
+  ability: 1100,
 };
 
 /** 0..1 progress through a pose; 1 once it has finished. */

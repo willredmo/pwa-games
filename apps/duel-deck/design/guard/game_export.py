@@ -25,7 +25,9 @@ def tracks():
     attack = js[js.index('const ATTACK = {') + 15: js.index('};', js.index('const ATTACK = {')) + 1]
     die = js[js.index('const DIE = {') + 12: js.index('};', js.index('const DIE = {')) + 1]
     more = js[js.index('Object.assign(DIE, {') + 19: js.index('});', js.index('Object.assign(DIE, {')) + 1]
-    src = f'const A = {attack}; const D = Object.assign({die}, {more}); process.stdout.write(JSON.stringify({{attack: A, die: D}}));'
+    from abilities import ABIL_JS
+    abil = ABIL_JS[ABIL_JS.index('const ABIL = {') + 13: ABIL_JS.rindex('};') + 1]
+    src = f'const A = {attack}; const D = Object.assign({die}, {more}); const B = {abil}; process.stdout.write(JSON.stringify({{attack: A, die: D, ability: B}}));'
     return json.loads(subprocess.run(['node', '-e', src], capture_output=True, text=True, check=True).stdout)
 
 T = tracks()
@@ -40,7 +42,7 @@ for i, (name, fn, _cls) in enumerate(ALL):
         sets['mastered'] = sprites(master(name, raw), f'gm{i}', name)
     for s in sets.values():
         s['_limbs'].pop('_order', None)
-    out['units'][GAME[name]] = {'wp': wp, 'op': op, 'style': style, 'order': OWN_ORDER.get(name), 'die': T['die'].get(name, {}), **sets}
+    out['units'][GAME[name]] = {'wp': wp, 'op': op, 'style': style, 'order': OWN_ORDER.get(name), 'die': T['die'].get(name, {}), 'ability': T['ability'].get(name, {}), **sets}
 
 dst = os.path.join(os.path.dirname(__file__), '../../src/board/chibi-art.json')
 with open(dst, 'w') as f:

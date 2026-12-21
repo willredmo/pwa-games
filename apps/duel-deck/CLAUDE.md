@@ -1425,15 +1425,32 @@ is the fallback while the art loads (and still draws Kawaii and Bloody details, 
   are mirrored to face left and recoloured (`ENEMY_RECOLOUR`, blue to red); the Hoarder
   (pink) and Golden golem (gold) have little blue, so on them only details change.
   The board shows the mastered look at the cap (`masteredArt`).
-- **Facing:** the designs swing sideways, but the opponent is above or below. The user
-  asked (2026-12-21) whether every animation should be redone for that; the answer
-  taken: no redraw, the whole unit lunges `LUNGE` (12 art units) toward the opponent as
-  the blow lands, and the game's own effects (numbers, arrows, hits) travel vertically.
+- **Facing:** the designs swing sideways. While picking the opponent is above or below,
+  and the whole unit lunges `LUNGE` (12 art units) up or down. **In battle the two
+  front units share one middle row** (the user's call, 2026-12-21): `MID_ROWS` 2.6 queue
+  rows tall, yours in the left half facing right, the enemy's in the right half facing
+  left, drawn stacked (`drawUnitStacked`: name and level on top, a bigger character,
+  stats and bars under it), and they lunge sideways (`sideways` in `CharacterOpts`).
+  All geometry goes through `slotRect(l, side, lane, spot)` (drawing, taps, `cellCenter`,
+  `unitCenter`), which eases the front slot between its own row and its half with the
+  battle view, so effects land where units are; `UnitVis.spot` (a float) slides a unit
+  stepping up from its queue row into its half. The clash glow and the energy line stand
+  upright between the halves in battle.
 - **Poses** map onto the design's tracks: attack, dying (each unit's own death; Kawaii
   hops away), merge (the level-up hop), hit (squash, flinch and a "lighter" flash pass),
-  plus selected, dodge, dance and sad.
-- Not yet: blood wounds and the Kawaii pink/bow on chibi units; the ability animations
-  (anim.html's Ability column) and the design page's CSS effects (slash trails, coins).
+  **ability** (the unit's `ability` track, anim.html's Ability column; `POSE_MS.ability`
+  1100 ms, shapes draw it as the merge pulse), plus selected, dodge, dance and sad.
+- **Where a unit uses its ability** (the game's own labels, numbers and flying fx play as
+  before; the pose is the unit acting it out): playback.ts: Charge (Striker, its wind-up
+  beat), Rally / Barrier / Lifebond (a living Herald, Warden, Acolyte at the opening),
+  Relay (each Beacon passed), Mend (the Medic, per heal), Volley (the Archer), Retaliate
+  (the Sentinel), Bounty (after the killing swing). Game.tsx: Fortify (a Bulwark in
+  `flashGrowth`), Trade and Collect (each Merchant and Tax collector as its gold pops),
+  Hoard (Hoarders after the payouts, while holding 4+ gold), Gilded (a Golden golem
+  levelled with gold). Not posed: abilities that ride on an attack, a dodge or a death
+  (Overflow, Impale, Riposte, Evasion, Armour, Bodyguard, Pass the torch, Last rally).
+- Not yet: blood wounds and the Kawaii pink/bow on chibi units; the design page's CSS
+  effects (slash trails, the coins and rings drawn around an ability).
   `onChibiReady` redraws still portraits and the dev sheet once art arrives.
 - **Safari:** the parts are SVG images (with SVG filters) drawn onto a canvas. Checked
   in Chromium only (no WebKit installed): check on a phone before the live site.

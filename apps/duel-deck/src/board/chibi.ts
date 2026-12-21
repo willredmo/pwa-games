@@ -25,6 +25,8 @@ interface ArtUnit {
   mastered?: PartSet;
   /** Its death, keyframes from the design page. */
   die: Moves;
+  /** Using its ability (the design page's Ability column). */
+  ability: Moves;
 }
 /** The units, and the attack keyframes by style (both exported from the design page). */
 interface Art {
@@ -263,6 +265,8 @@ export interface ChibiOpts {
   mastered?: boolean;
   /** Kawaii: nobody dies, they hop away. */
   kawaii?: boolean;
+  /** The opponent is beside it (the battle's middle row): lunge sideways, not up or down. */
+  sideways?: boolean;
 }
 
 /**
@@ -340,6 +344,13 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
       const [a, b] = DIE_SPAN[o.key] ?? [0.1, 0.9];
       u = a + (b - a) * clamp01(t);
       flash = t < 0.2 ? 0.6 * (1 - t / 0.2) : 0;
+      break;
+    }
+    case "ability": {
+      // The design loops each ability over 2.4 s; the move itself sits in this share of it.
+      m = unit.ability ?? {};
+      u = 0.1 + 0.82 * clamp01(t);
+      glow = 0.35 * pulse(t);
       break;
     }
     case "spawn": {
@@ -427,7 +438,9 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
 
   ctx.save();
   ctx.globalAlpha *= A;
-  ctx.translate(o.cx + hopX, o.cy - lunge * k * s);
+  // Side by side the swing itself reads; only a small step toward the opponent.
+  if (o.sideways) ctx.translate(o.cx + hopX + lunge * 0.25 * k * s, o.cy);
+  else ctx.translate(o.cx + hopX, o.cy - lunge * k * s);
   if (o.side === "enemy") ctx.scale(-1, 1);
   ctx.scale(k, k);
   // The art's middle (chest to feet) sits on the box's centre.

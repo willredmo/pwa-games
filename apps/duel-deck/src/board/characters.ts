@@ -48,6 +48,11 @@ export interface CharacterOpts {
   mastered?: boolean;
   /** At the level cap, for chibi art only: its mastered look (the board's shapes stay plain). */
   masteredArt?: boolean;
+  /**
+   * The opponent stands beside it, not above or below (the battle's shared
+   * middle row): lunges go right for the player, left for the enemy.
+   */
+  sideways?: boolean;
 }
 
 type RGB = readonly [number, number, number];
@@ -1568,6 +1573,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): 
       eye = t < 0.6 ? Eye.Closed : Eye.Open;
       break;
     }
+    case "ability": // shape art has no ability moves of its own: a glowing pulse
     case "merge": {
       const p = pulse(t);
       scale = 1 + 0.18 * p;
@@ -1647,7 +1653,8 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): 
   ctx.rotate(tilt);
   ctx.scale(scale * sx, scale * sy);
   // Forward motion (wind-up, follow-through) heads toward the opponent.
-  ctx.translate(0, fwd * s);
+  if (o.sideways) ctx.translate(-fwd * s * 0.4, 0);
+  else ctx.translate(0, fwd * s);
 
   // Tier aura (behind everything).
   // A token keeps only what reads at its size: no aura, pips or crown.

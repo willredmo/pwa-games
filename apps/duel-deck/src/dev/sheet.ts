@@ -124,6 +124,7 @@ if (params.has("compact") && !params.has("one")) {
     cell(r, "mastered card", 84, { key, mastered: true, merges: 9 });
     cell(r, "kawaii card", 84, { key, cute: true });
     cell(r, "attack card", 84, { key, pose: "attack", t: 0.5 });
+    cell(r, "ability card", 84, { key, pose: "ability" });
   }
 }
 

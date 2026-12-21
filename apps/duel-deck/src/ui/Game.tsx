@@ -639,6 +639,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       const cell = findUnitCell(b, g.unit);
       if (!cell) continue;
       fxAt(b, cell, "merge");
+      // A Bulwark's Fortify is its ability: it acts it out (other gains just flash).
+      if (b.slots[cell.side][cell.lane][cell.spot]?.key === "bulwark") setPose(g.unit, "ability", POSE_MS.ability);
       fxAt(b, cell, "stat-gain", { text: [g.levels ? `+${g.levels} Lv` : "", statText(g.atk, g.hp)].filter(Boolean).join(" ") });
     }
   };
@@ -1784,6 +1786,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     const target = sideUnits(next, PLAYER).find((u) => u.id === unit.id)!;
     levelUp(target, 1, { state: playerAug.current, board: next, side: PLAYER, id: "gold" });
     refreshForRound(next, playerAug.current, enemyAug.current);
+    // A Golden golem's Gilded (a gold level counts twice) is its ability: it acts it out.
+    if (target.key === "golem") setPose(target.id, "ability", POSE_MS.ability);
     sfx("upgrade");
     setBoard(next);
     setPicksLeft(affordable(e));
@@ -2242,9 +2246,17 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                   const cell = live && findUnitCell(live, l.unit!);
                   if (!live || !cell) return;
                   fxAt(live, cell, "stat-gain", { text: `+${l.gold}🪙` });
+                  setPose(l.unit!, "ability", POSE_MS.ability);
                   sfx("coin");
                 }, wait + (grew.length ? 500 : 0) + i * 380);
               });
+            // Hoarders count the purse they're now holding (Hoard): their ability move.
+            if (econOf(playerAug.current).gold >= 4) {
+              timeout(() => {
+                const live = viewRef.current?.board;
+                if (live) for (const u of sideUnits(live, PLAYER)) if (u.key === "hoarder") setPose(u.id, "ability", POSE_MS.ability);
+              }, wait + (grew.length ? 500 : 0) + lastTrade.current.filter((l) => l.unit && l.kind !== "bounty").length * 380);
+            }
           };
         }
       }, scaled(RESULT_MS) + (boom ? scaled(EXPLOSION_DELAY_MS) + EXPLOSION_MS : 0) + (blast ? BAR_BLAST_DELAY_MS + HP_BAR_BLAST_MS : 0));

@@ -110,7 +110,7 @@ function relayHops(stage: PlaybackStage, later: Later, b: Board, hops: Cell[], s
     if (beacon) {
       later(start + (k + 1) * RELAY_HOP_MS, () => {
         sfx("relay");
-        stage.setPose(beacon.id, "attack", POSE_MS.attack);
+        stage.setPose(beacon.id, "ability", POSE_MS.ability);
       });
     }
     // The orb grows at each Beacon (`size`, capped at 2× to stay readable).
@@ -159,6 +159,8 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
       stage.fxAt(b, at.cell, "stat-gain", { text: `+${g}🪙` });
       sfx("coin");
     });
+    // Once its swing is done, it catches the coin (its ability move).
+    later(POSE_MS.attack, () => stage.setPose(killer, "ability", POSE_MS.ability));
   };
   const timers: PlaybackTimers = {
     after: (fn, ms) => {
@@ -208,6 +210,7 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
       if (ev.type === "attack" && (ev.opening ?? 0) > 0) {
         const src = unitAt(f.board, ev.attacker);
         if (!src) continue;
+        stage.setPose(src.unit.id, "ability", POSE_MS.ability);
         stage.fxAt(f.board, src.cell, "charge-up");
         // Pulse the glow again so the wind-up reads across the whole beat.
         later(350, () => stage.fxAt(f.board, src.cell, "charge-up"));
@@ -226,6 +229,8 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
         const scope = !ev.label && key === "knight" ? " all" : "";
         const via = ev.via?.length ? ` · Beacon ×${ampText(ev.amp ?? 1)}` : "";
         if (key === "knight" || ev.label) stage.fxAt(f.board, src.cell, "rally");
+        // A living supporter acts it out (Rally, Barrier, Lifebond); a fallen one is mid-fall.
+        if (src.unit.hp > 0 && (key === "herald" || key === "warden" || key === "acolyte")) stage.setPose(src.unit.id, "ability", POSE_MS.ability);
         stage.abilityLabel(f.board, src.cell, `${name} ${gain}${scope}${via}`);
       }
       // Allies receive one after another, so a Last rally can be followed.
@@ -397,11 +402,14 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
           stage.fxBetween(f.board, from, cell, "overflow");
           stage.abilityLabel(f.board, src.cell, `Overflow ${ev.damage} carries on`);
         } else if (riposte) stage.abilityLabel(f.board, src.cell, `Riposte ${ev.damage} dmg`);
-        else if (retaliate) stage.abilityLabel(f.board, src.cell, `Retaliate ${ev.damage} dmg`);
+        else if (retaliate) {
+          stage.setPose(ev.attacker, "ability", POSE_MS.ability);
+          stage.abilityLabel(f.board, src.cell, `Retaliate ${ev.damage} dmg`);
+        }
         else if (ev.tag === "pierce") stage.abilityLabel(f.board, src.cell, `Impale ${ev.damage}`);
         else if (volley) {
           // The Archer draws and looses over its own front unit.
-          stage.setPose(ev.attacker, "attack", POSE_MS.attack);
+          stage.setPose(ev.attacker, "ability", POSE_MS.ability);
           stage.fxBetween(f.board, src.cell, cell, "arrow");
           stage.abilityLabel(f.board, src.cell, `Volley ${ev.damage}`);
         }
@@ -454,6 +462,7 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
         const healer = ev.source ? unitAt(f.board, ev.source)?.unit : undefined;
         const target = f.board.slots[cell.side][cell.lane][cell.spot];
         if (healer && target) {
+          if (healer.hp > 0) stage.setPose(healer.id, "ability", POSE_MS.ability);
           stage.fxAt(f.board, findUnitCell(f.board, healer.id) ?? cell, "rally");
           for (const id of ev.via ?? []) {
             const at = findUnitCell(f.board, id);
