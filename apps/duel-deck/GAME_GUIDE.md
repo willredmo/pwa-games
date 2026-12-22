@@ -1,6 +1,6 @@
 # Duel Deck: how the game works
 
-**Snapshot of v1.30.0 (2026-12-21).** A plain-language guide to the game as it
+**Snapshot of v1.31.0 (2026-12-22).** A plain-language guide to the game as it
 stands: what a match is, every unit, the gold economy, upgrades, modes and
 progression. Numbers and the tables in the appendices come from the code, so
 they're correct for this version. To refresh this file after the game
@@ -131,19 +131,33 @@ every price as it stands. Easy mode lets you undo purchases (and rerolls).
 ### Commanders
 
 Before round 1 each player is dealt 3 of the 8 commanders and keeps one for
-the whole match. Both sides can see each other's from the first battle.
+the whole match. Both sides can see each other's from the first battle. Each
+commander bends one rule for the whole match and has a **power** you fire from
+the build screen (the button with its face beside Undo): first ready in round
+3, then again 5 rounds after each use. When the enemy fires theirs, a banner
+says what it does.
 
-- **⚓ Captain:** the front unit has +1 attack and +2 health.
-- **📦 Quartermaster:** start with a 5th slot.
-- **🏦 Banker:** interest pays +1 per 5🪙 held (not 6), up to +3 (not +2).
-- **🥁 Drillmaster:** merges give 58% of the merged unit's stats, not 50%.
-- **⛪ Chaplain:** Support abilities are 2 stronger (a Beacon relays at ×0.2
-  more, an Acolyte has 4 more health to share).
-- **🦝 Scavenger:** 1🪙 after a round where you defeat 6 or more enemies; units
-  sell for their level plus 1.
-- **🎰 Gambler:** 2 free rerolls each round, not 1.
-- **🗺️ Strategist:** the first upgrade comes in round 2, not round 3, and you
-  start with 2 more gold.
+- **⚓ Captain:** your front unit has +2 attack and +4 health, but your back
+  unit has 1 less attack. *Broadside:* this round the front unit strikes
+  first, and its first blow hits twice as hard.
+- **📦 Quartermaster:** start with a 5th slot, but your hand has 4 cards.
+  *Resupply:* a new hand of 5 cards, all unit types already in your row, and
+  the first one you take is free.
+- **🏦 Banker:** interest pays +1 per 5🪙 held (not 6), up to +3 (not +2), but
+  no catch-up gold. *Loan:* +10🪙 now, then 2 less income for 5 rounds.
+- **🥁 Drillmaster:** your units can merge up to 2 levels past the level cap.
+  *Double time:* your lowest-level unit gains a level.
+- **⛪ Chaplain:** Support abilities are 2 stronger and Sanctuary needs 4
+  Support units, but your Attack units have 1 less attack. *Miracle:* this
+  round each of your units that falls stands back up once, on a third of its
+  health.
+- **🦝 Scavenger:** units sell for their level plus 1, and a lost round pays
+  1🪙. *Loot:* this round each enemy you defeat pays 1🪙, up to 2.
+- **🎰 Gambler:** 2 free rerolls each round, but no freezing. *All in:* this
+  round the loser takes double damage, you or them.
+- **♟️ Strategist:** upgrade choices are one rarity higher but come every 4
+  rounds, not 3. *Ambush:* this round the enemy's class bonus is off, and its
+  upgrades do nothing for its front unit.
 
 The tutorial doesn't use them. In a Gauntlet fight or a daily challenge only
 the opponent may have one (and your own, in the Gauntlet, is chosen at the

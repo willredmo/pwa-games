@@ -19,9 +19,14 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
-    version: "1.30.1",
+    version: "1.31.1",
     date: "",
     draft: true,
+    notes: [],
+  },
+  {
+    version: "1.31.0",
+    date: "2026-12-22",
     notes: [
       "🎖️ Commanders are reworked. Each one is a drawn character now, bends a rule for the whole match, and has a power you fire from the build screen: ready from round 3, then again 5 rounds after each use. Tap your commander's button beside Undo to see it and use it. When the enemy fires theirs, a banner says what it does.",
       "⚓ Captain: your front unit has +2 attack and +4 health, but your back unit has 1 less attack. Power, 💥 Broadside: your front unit strikes first this round, and its first blow hits twice as hard.",
