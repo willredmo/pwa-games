@@ -18,6 +18,7 @@ def sgrads(p, hair):
             + rg(f'{p}-glow', [(0, '#fffbe0', None), (.5, '#ffd85a', None), (1, '#f08a1a', None)], .45, .4, .7)
             + rg(f'{p}-gem', [(0, '#ffffff', None), (.35, '#ffc1dc', None), (1, '#e0457f', None)], .35, .3, .8)
             + rg(f'{p}-ward', [(0, '#ffffff', None), (.4, '#bff3ff', None), (1, '#2aa7d6', None)], .35, .3, .8)
+            + lg(f'{p}-brass', [(0, '#e8a848'), (.55, '#b8701c'), (1, '#6b3a0c')], .2, 1)
             + rg(f'{p}-potion', [(0, '#e9ffe9', None), (.4, '#7de89a', None), (1, '#1f9e52', None)], .35, .3, .8)
             + '</defs>')
 
@@ -78,10 +79,12 @@ def herald():
     s += mark('weapon') + arm(16, 8, 29, 22) + hand(p, 29, 22)
     # war horn in the other hand
     s += mark('off') + arm(-16, 8, -22, 22) + hand(p, -22, 22)
-    s += (f'<path d="M-18 24Q-34 22 -38 2L-46 4Q-42 30 -20 30Z" fill="url(#{p}-gold)" {SW}/>'
-          f'<ellipse cx="-42" cy="2" rx="5.5" ry="3" fill="#8a5a12" stroke="{I}" stroke-width="1.4" transform="rotate(-10 -42 2)"/>'
-          f'<path d="M-36 6Q-34 20 -22 25" stroke="#fff3b0" stroke-width="1.2" fill="none" opacity=".8"/>'
-          f'<path d="M-30 10L-26 13M-34 16L-31 19" stroke="#8a5a12" stroke-width="1.2"/>')
+    # darker brass than her blonde hair, held out and down, its bell rim catching the light
+    s += (f'<g transform="translate(-5 9)"><path d="M-14 15Q-30 15 -36 -2L-47 -1Q-42 25 -16 23Z" fill="url(#{p}-brass)" {SW}/>'
+          f'<ellipse cx="-41.5" cy="-1.5" rx="6.6" ry="3.4" fill="#4a2a08" stroke="#ffe7a0" stroke-width="1.8" transform="rotate(-8 -41.5 -1.5)"/>'
+          f'<ellipse cx="-41.5" cy="-1.5" rx="7.8" ry="4.4" fill="none" stroke="{I}" stroke-width="1.2" transform="rotate(-8 -41.5 -1.5)"/>'
+          f'<path d="M-34 3Q-31 14 -18 18" stroke="#ffe7a0" stroke-width="1.3" fill="none" opacity=".85"/>'
+          f'<path d="M-27 6L-24 10M-32 10L-29 14" stroke="#6b3a0c" stroke-width="1.4"/></g>')
     return s
 
 

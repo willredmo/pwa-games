@@ -278,6 +278,65 @@ function drawParts(ctx: CanvasRenderingContext2D, R: Ready, order: string[], P: 
   }
 }
 
+/** Units whose attack leaves a slash trail behind the blade tip (anim.html's drawTrail). */
+const TRAIL_UNITS = new Set(["guard", "squire", "knight", "striker", "berserker", "bounty"]);
+/** Each trail unit's blade tip at rest, in art units: the weapon part's opaque pixel farthest
+ *  from the shoulder, found once from its rasterised part (null: can't read it, no trail). */
+const TIPS = new Map<string, [number, number] | null>();
+
+function tipOf(key: string, weapon: Mips | undefined, piv: [number, number]): [number, number] | null {
+  if (TIPS.has(key)) return TIPS.get(key)!;
+  let tip: [number, number] | null = null;
+  const im = weapon?.[0];
+  try {
+    const c = im?.getContext("2d");
+    if (im && c) {
+      const w = im.width;
+      const d = c.getImageData(0, 0, w, w).data;
+      const sc = 200 / w;
+      let best = -1;
+      for (let y = 0; y < w; y += 2) {
+        for (let x = 0; x < w; x += 2) {
+          if (d[(y * w + x) * 4 + 3] < 140) continue;
+          const ax = x * sc - 100, ay = y * sc - 110;
+          const dist = (ax - piv[0]) ** 2 + (ay - piv[1]) ** 2;
+          if (dist > best) { best = dist; tip = [ax, ay]; }
+        }
+      }
+    }
+  } catch {
+    tip = null;   // a canvas that can't be read back draws no trail
+  }
+  TIPS.set(key, tip);
+  return tip;
+}
+
+/** The slash trail: the blade tip's path over the last few hundredths of the swing, fading. */
+function drawTrail(ctx: CanvasRenderingContext2D, m: Moves, u: number, piv: [number, number], tip: [number, number]) {
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= 10; i++) {
+    const v = u - i * 0.0055;
+    const a = rad(at(m.W, v)), c = Math.cos(a), sn = Math.sin(a);
+    const dx = tip[0] - piv[0], dy = tip[1] - piv[1];
+    pts.push([piv[0] + dx * c - dy * sn + at(m.WX, v), piv[1] + dx * sn + dy * c + at(m.WY, v)]);
+  }
+  ctx.save();
+  ctx.lineCap = "round";
+  const a0 = ctx.globalAlpha;
+  for (let i = 0; i < 10; i++) {
+    const [p, q] = [pts[i], pts[i + 1]];
+    if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.2) continue;
+    ctx.globalAlpha = a0 * 0.9 * (1 - i / 10);
+    ctx.strokeStyle = i < 3 ? "#ffffff" : "#bfe3ff";
+    ctx.lineWidth = 7 * (1 - i / 11);
+    ctx.beginPath();
+    ctx.moveTo(p[0], p[1]);
+    ctx.lineTo(q[0], q[1]);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /** A scratch canvas for wounds clipped to the body (reused; at most 300 px). */
 let scratch: HTMLCanvasElement | null = null;
 
@@ -637,6 +696,10 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
   const paint = o.paintWounds;
   drawParts(ctx, R, order, P, mip, true, w > 0.02 && paint ? (body) => woundsOnBody(ctx, body, mip, (c) => paint(c, Math.min(1, w))) : undefined);
   if (look === "cute") drawBow(ctx, Math.sin(time / 700 + seed) * 0.5);
+  if (pose === "attack" && TRAIL_UNITS.has(o.key)) {
+    const tip = tipOf(o.key, R.parts.weapon, P.wpiv);
+    if (tip) drawTrail(ctx, m, u, P.wpiv, tip);
+  }
   if (flash > 0.02) {
     // A hit flash: the parts again, added on top.
     ctx.globalCompositeOperation = "lighter";

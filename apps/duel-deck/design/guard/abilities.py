@@ -107,7 +107,7 @@ def ability_fx(u):
         pts = [(140, 92, -78), (143, 62, -70), (150, 38, -55), (162, 18, -40), (178, 4, -28)]
         keys = ''.join(f'{38 + k*5}%{{opacity:1;transform:translate({x-140}px,{y-92}px) rotate({r}deg)}}' for k, (x, y, r) in enumerate(pts))
         over = A('abAr-fly', f'<g transform="translate(140 92)">{arrow}</g>', '0%,37%{opacity:0;transform:translate(0,0) rotate(-78deg)}' + keys + '60%,100%{opacity:0;transform:translate(42px,-94px) rotate(-28deg)}')
-        over += pop('abAr-t', text(128, 140, 'over the front', '#ffe58a', 10), 44, 88)
+        over += pop('abAr-t', text(110, 140, 'over the front', '#ffe58a', 10), 44, 88)
         over += pop('abAr-d', text(140, 46, '−2', '#ffb35a'), 54, 92)
     elif u == 'Skirmisher':  # dodges the first blow aimed at it
         over = A('abSk-in', '<path d="M150 70Q120 92 140 120" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/>',
@@ -186,7 +186,7 @@ def ability_fx(u):
                           f'0%,{36+i*12}%{{opacity:0;transform:scale(.4)}}{42+i*12}%{{opacity:1}}{62+i*12}%,100%{{opacity:0;transform:scale(1.5)}}') for i in range(2))
         over += ''.join(A(f'abGg-a{i}', f'<path d="M{x} 128l-7 9h4.5v11h5v-11h4.5z" fill="#ffd24a" stroke="#5e3a0a" stroke-width="1"/>',
                           f'0%,{38+i*4}%{{opacity:0;transform:translateY(0)}}{44+i*4}%{{opacity:1}}{72+i*4}%,100%{{opacity:0;transform:translateY(-74px)}}') for i, x in enumerate((36, 124, 52, 108)))
-        over += pop('abGg-t', text(80, 24, 'Lv+1 ×2', '#ffd85a', 16), 46, 92)
+        over += pop('abGg-t', text(126, 58, 'Lv+1 ×2', '#ffd85a', 13), 46, 92)
     return over + lab, under
 
 # Motion for each ability (same track keys as the rest of the page).

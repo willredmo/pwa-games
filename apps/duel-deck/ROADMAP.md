@@ -195,10 +195,12 @@ Left before release:
   (the front slot eases into the middle row) and folding again all checked at 430x873.
 - [x] **Styles on chibi units:** blood wounds (Bloody), pink and a bow (Kawaii).
 - [x] **Enemy colour** for the Hoarder (coral red onesie) and Golden golem (rose gold).
-- [ ] The design page's extra effects (slash trails, coins, rings): decide which, if
-  any, the game should draw.
-- [ ] Patch notes final pass (updated 2026-12-21, check again at release), `pnpm guide`
-  (the Archer is new), `CLAUDE.md`.
+- [x] The design page's extra effects: slash trails now in the game for the blade
+  units; ability rings and coins stay on the page (the game has its own fx for each).
+- [x] Herald's war horn in darker brass, held out; the Warden's hat shorter so it
+  stays in its row; design-page labels no longer cut off.
+- [x] Patch notes, `pnpm guide` (GAME_GUIDE.md at 1.30.0), `CLAUDE.md` (2026-12-21).
+  At release: give the draft its date.
 
 ## 10. Menu and UI redesign (2.0.0)
 

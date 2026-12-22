@@ -1464,6 +1464,13 @@ is the fallback while the art loads (and still draws Kawaii and Bloody details, 
   scratch canvas masked by the body part's own alpha (`woundsOnBody`), right after the body.
 - **Enemy colour** for units with little blue (`ENEMY_EXTRA`): the Hoarder's onesie goes coral
   red, the Golden golem rose gold with ruby gems.
+- **Slash trails** (`drawTrail`, the same as anim.html's) follow the blade tip of the units in
+  `TRAIL_UNITS` (Guard, Squire, Knight, Striker, Berserker, Bounty hunter) as they attack. The
+  tip is found once per unit from its rasterised weapon part (the opaque pixel farthest from
+  the shoulder, `tipOf`); a part that can't be read back draws no trail.
+- **The design page's ability rings and coins stay on the page** (decided 2026-12-21): in the
+  game each ability already has its own fx, label and numbers (playback.ts), and the unit's
+  ability pose acts it out; drawing both doubled them up. The Medic's spill is the exception.
 - Not yet: the design page's CSS
   effects (slash trails, the coins and rings drawn around an ability).
   `onChibiReady` redraws still portraits and the dev sheet once art arrives.

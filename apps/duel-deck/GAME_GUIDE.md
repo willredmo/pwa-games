@@ -1,6 +1,6 @@
 # Duel Deck: how the game works
 
-**Snapshot of v1.29.0 (2026-12-17).** A plain-language guide to the game as it
+**Snapshot of v1.30.0 (2026-12-21).** A plain-language guide to the game as it
 stands: what a match is, every unit, the gold economy, upgrades, modes and
 progression. Numbers and the tables in the appendices come from the code, so
 they're correct for this version. To refresh this file after the game
@@ -45,6 +45,9 @@ enemy's (red). Matches run about 23 rounds.
   same time (a unit that dies still lands its blow). When one falls, the next
   unit steps up. The one exception is the **Archer**: from second in line she
   shoots the enemy front every exchange, over your own front unit's head.
+- The two front units stand side by side in a taller **middle row**, facing
+  each other (on big boards the enemy row folds away while you build, and the
+  front units go back to their own rows until you open it).
 - Order matters: tanks in front, damage behind them, supports behind the unit
   they help. Most abilities affect the unit **directly in front** or
   **directly behind**.
@@ -254,6 +257,9 @@ Chosen before a CPU or pass-and-play match (and by the host for a duel):
 
 ## 11. Look, sound and settings
 
+- **Units** are little cel-shaded characters, each with its own attack, ability
+  move and death, and a gold look at the level cap. Enemies face the other way
+  in red.
 - **Style:** Normal, Kawaii (pink and cute, nobody dies, they hop away) or
   Bloody (bleeding, splatter). Kawaii and Bloody unlock on the track.
 - **Graphics:** High, Medium or Low. All run at up to 60 fps; lower levels cut

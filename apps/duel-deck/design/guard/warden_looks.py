@@ -119,7 +119,7 @@ def wizard_book(p='wz3'):
     s = sgrads(p, 'white') + ground(32)
     s += mark('back') + f'<path d="M-24 0Q-36 30 -32 54H32Q36 30 24 0Z" fill="#244a7a" {SW}/>'
     s += robe(p, stars=True, moons=True)
-    s += head(p) + pointed_hat(p, lean=6, brim=42, height=62, stars=False)
+    s += head(p) + pointed_hat(p, lean=6, brim=42, height=50, stars=False)
     book = (f'<g transform="translate(-30 22) rotate(-12)"><rect x="-9" y="-11" width="18" height="22" rx="2" fill="#6b2a4a" {SW}/>'
             f'<rect x="7" y="-10" width="3" height="20" fill="#f3ead2" stroke="{I}" stroke-width="1"/>'
             + star(0, 0, 4.2, f'url(#{p}-gold)', .9) + '</g>')

@@ -31,6 +31,7 @@ export const PATCH_NOTES: Release[] = [
       "Every death is its own: the Guard drops his sword and shield, the Medic's potion shatters and spills before she faints, the Lancer's lance clatters down as he sinks to his knees, the Golden golem melts into a puddle of gold, and more.",
       "The two front units now share one taller middle row, side by side, so they face and swing at each other. Hovering or long-pressing a unit shows it large on its card, and offer cards show bigger units.",
       "Bloody and Kawaii work on the new units too: wounds as they lose health, and your units turn pink with a bow in Kawaii.",
+      "Swords and axes leave a slash trail as they swing.",
       "On High graphics the units on the board are drawn at full detail.",
       "A unit at the level cap gets a gold trim on its card.",
       "🏰 Gauntlet: upgrades now come only from winning. After each win choose 1 of 3, and keep every upgrade you win to the end of the run. Fights deal no upgrades, and you no longer keep a unit: every fight starts from an empty row. Training now gives your first card in the next fight 2 extra levels, and the Mirror brings every upgrade you carry.",
