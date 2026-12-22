@@ -10,8 +10,8 @@ import { useProgress } from "../online/progress";
 const LABEL: Record<Look, string> = { normal: "⚔️ Normal", kawaii: "🌸 Kawaii", bloody: "🩸 Bloody" };
 const BLURB: Record<Look, string> = {
   normal: "The standard look",
-  kawaii: "Your units pink and cute, the battle uwu, and nobody dies: they hop away happy",
-  bloody: "Hits bleed, deaths splatter, wounds show as health falls",
+  kawaii: "Your units pink with cat or bunny ears, the battle uwu, and nobody dies: they pop into hearts. Online, your opponent sees it too",
+  bloody: "Your units battle-worn and bleeding, deaths splatter, wounds show as health falls. Online, your opponent sees it too",
 };
 
 export function LookSelect({ look, onLook }: { look: Look; onLook: (look: Look) => void }) {

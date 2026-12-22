@@ -1816,6 +1816,34 @@ old hidden Kawaii switch (five taps on the heading) and the Blood switch;
 `loadSettings` migrates the old `kawaii` / `blood` booleans. App sets both
 module flags from it (`setKawaii`, `setBlood`), so it can change mid-match.
 
+### A style dresses its owner's units only; Kawaii and Bloody looks (1.30.1, the user's call)
+"Special themes when set are only for your team, and online the other player can see your special
+theme" (2026-12-22). `board/looks.ts` holds each side's style (`setMyLook` from App, `setFoeLook`);
+everything that drew Kawaii or Bloody asks `cuteSide(side)` / `bloodySide(side)` for the unit's side
+(chibi.ts, characters.ts, fx.ts: damage, death and explosion fx use `fx.side`, render.ts wounds). The
+board decor, the page theme and uwu text stay your own (`myLook`). The CPU, a ghost and pass and play's
+other player show Normal; online, a commit carries `look` ("kawaii" | "bloody", absent = Normal; the
+database rules allow those two values only: **deploy the rules before the release**), and
+`resolveOnline` calls `setFoeLook`. Game resets the foe's look on mount and unmount. No `PROTOCOL` bump:
+the engine never reads it, and an older client ignores the field.
+
+The looks (picked from `design/guard/style_looks.py`'s sheets: K2 with bunny ears on some units, "keep
+pink, make cuter"; Bloody "bloodier, no eye patch") are drawn live in art units by `board/chibiStyles.ts`,
+the same on every unit:
+- **Kawaii:** the pink recolour as before, plus cat ears, whiskers, an ω mouth and a bell on a bow, or
+  long bunny ears (`BUNNY`: the supports, the Archer, the Hoarder) with heart blush, a nose and a bow.
+  Ears are drawn before the body (`beforeBody` in `drawParts`), so heads and helmets cover their roots;
+  the face after it. Ears twitch every few seconds, flatten when hit (`hurt`), perk up attacking or
+  dancing (`joy`); attacks get a happy bounce; the death is a squish, a spinning spring up and a pop
+  (in time with fx `happyPop` at 560 ms). Hits on a Kawaii side burst hearts and sparkles (`cuteHit`).
+- **Bloody:** `paintWorn` (forehead cut and drip, stitches, gashes, a chest splash, spatter, a soaked
+  hem) and `paintWeaponBlood` are masked to the body and weapon parts by `woundsOnBody`; a pool under
+  the feet (spreading while dying) and a drop falling from the chin (`drawDrip`, High graphics only).
+  The health-based wounds come on top. Hits spray more and leave longer splats; deaths leave a pool
+  decal that fades in 2.4 s (the old pool lingered, which the user disliked).
+- `design/sheet.html?looks` draws every unit in both looks (`&px=300`, `&pose=dying`, `&w=0.6` wounds,
+  `&still`). The shape art (fallback while the chibi art loads) keeps its old Kawaii details.
+
 ### Kawaii mode (game/kawaii.ts) — Style "Kawaii"
 Nobody dies: the `"dying"` pose becomes a happy hop away (bouncing sideways,
 happy eyes, fading), for both sides' units; the `"death"` fx is a pink pop of

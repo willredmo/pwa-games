@@ -1,6 +1,7 @@
 // Dev only (not in the build): every unit at each detail level, pose and style,
 // for checking the unit art. Open /design/sheet.html?units=guard,bulwark on the dev server.
-import { Detail, drawCharacter, setKawaiiCharacters } from "../board/characters";
+import { Detail, drawCharacter } from "../board/characters";
+import { setFoeLook, setMyLook } from "../board/looks";
 import { onChibiReady, preloadChibi } from "../board/chibi";
 import type { Pose } from "../board/anim";
 
@@ -10,7 +11,7 @@ const still = params.has("still");
 const root = document.getElementById("root")!;
 const draws: ((t: number) => void)[] = [];
 
-function cell(parent: HTMLElement, label: string, px: number, o: { key: string; side?: "player" | "enemy"; pose?: Pose; t?: number; detail?: Detail; mastered?: boolean; merges?: number; wounds?: number; cute?: boolean }) {
+function cell(parent: HTMLElement, label: string, px: number, o: { key: string; side?: "player" | "enemy"; pose?: Pose; t?: number; detail?: Detail; mastered?: boolean; merges?: number; wounds?: number; cute?: boolean; look?: "kawaii" | "bloody" }) {
   const fig = document.createElement("figure");
   const c = document.createElement("canvas");
   const box = Math.max(px * 1.5, 40);
@@ -28,10 +29,12 @@ function cell(parent: HTMLElement, label: string, px: number, o: { key: string; 
   draws.push((time) => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, box, box);
-    setKawaiiCharacters(!!o.cute);
+    setMyLook(o.look ?? (o.cute ? "kawaii" : "normal"));
+    setFoeLook(o.look);
     const loop = o.pose && o.pose !== "idle" && o.pose !== "dance" && o.pose !== "sad" ? ((time / 1400) % 1) : (o.t ?? 0);
     drawCharacter(ctx, { key: o.key, side: o.side ?? "player", cx: box / 2, cy: box / 2, size: px * 0.43, time: still ? 0 : time, pose: o.pose ?? "idle", t: o.t ?? loop, seed, merges: o.merges ?? 0, detail: o.detail, mastered: o.mastered, wounds: o.wounds });
-    setKawaiiCharacters(false);
+    setMyLook("normal");
+    setFoeLook(undefined);
   });
 }
 
@@ -44,7 +47,7 @@ function row(title: string) {
   return r;
 }
 
-for (const key of params.has("compact") || params.has("one") ? [] : units) {
+for (const key of params.has("compact") || params.has("one") || params.has("looks") ? [] : units) {
   let r = row(`${key}: levels, by size`);
   for (const px of [18, 24, 40, 56, 72, 96, 128, 196]) cell(r, `${px}px`, px, { key });
   r = row(`${key}: each level at 160px`);
@@ -62,6 +65,18 @@ for (const key of params.has("compact") || params.has("one") ? [] : units) {
   for (const pose of ["attack", "hit", "dying", "dance", "sad"] as Pose[]) {
     cell(r, `${pose} card`, 96, { key, pose });
     cell(r, `${pose} portrait`, 150, { key, pose });
+  }
+}
+
+// ?looks: every unit in Kawaii and Bloody (the Style looks), at portrait and board size.
+if (params.has("looks")) {
+  const all = params.get("units") ? units : ["guard", "bulwark", "squire", "knight", "sentinel", "striker", "berserker", "lancer", "skirmisher", "archer", "herald", "medic", "warden", "acolyte", "beacon", "merchant", "hoarder", "bounty", "taxman", "golem"];
+  const pose = (params.get("pose") ?? "idle") as Pose;
+  for (const look of ["kawaii", "bloody"] as const) {
+    const r = row(`${look}${pose !== "idle" ? ` · ${pose}` : ""}`);
+    for (const key of all) cell(r, key, Number(params.get("px") ?? 110), { key, look, pose, wounds: look === "bloody" ? Number(params.get("w") ?? 0) : 0 });
+    const e = row(`${look}: enemy side (an online opponent's), board size`);
+    for (const key of all) cell(e, key, 44, { key, look, side: "enemy", pose });
   }
 }
 
@@ -104,9 +119,9 @@ if (params.has("one")) {
     cols.forEach(([, px, o], i) => {
       ctx.fillStyle = "#1b2030";
       ctx.fillRect(x, y + 4, colW[i], rowH - 8);
-      setKawaiiCharacters(!!o.cute);
+      setMyLook(o.cute ? "kawaii" : "normal");
       drawCharacter(ctx, { key, side: o.side ?? "player", cx: x + colW[i] / 2, cy: y + rowH / 2, size: px * 0.43, time: 0, pose: "idle", t: 0, seed: 1, merges: o.merges ?? 0, mastered: o.mastered });
-      setKawaiiCharacters(false);
+      setMyLook("normal");
       x += colW[i] + 8;
     });
   });

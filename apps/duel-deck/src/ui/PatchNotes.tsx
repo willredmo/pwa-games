@@ -22,7 +22,13 @@ export const PATCH_NOTES: Release[] = [
     version: "1.30.1",
     date: "",
     draft: true,
-    notes: [],
+    notes: [
+      "🌸 Kawaii has its own look: cat ears, whiskers and a little bell, or long bunny ears on the supports, the Archer and the Hoarder, with sparkly eyes and blush. Ears twitch, flatten when hit, and units bounce happily as they attack.",
+      "🌸 In Kawaii, hits burst into hearts and sparkles, and a defeated unit springs up, spins and pops into hearts.",
+      "🩸 Bloody has its own look too: units are battle-worn from the start, with cuts, stitches, blood on their gear and weapons, a drip from the chin and a pool at their feet. Wounds still grow as they lose health.",
+      "🩸 In Bloody, hits spray more blood and splatter the board, and a defeated unit leaves a pool of blood behind.",
+      "🎨 A style now only dresses your own units: the CPU's stay as they are. Online, the other player sees your style on your units, and you see theirs.",
+    ],
   },
   {
     version: "1.30.0",

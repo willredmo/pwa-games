@@ -1,5 +1,8 @@
 import type { Side } from "../engine/types";
-import { clamp01, easeInCubic, easeOutBack, easeOutCubic, prefersReducedMotion, pulse, type Pose } from "./anim";
+import { cuteSide, bloodySide } from "./looks";
+import { idleMotion } from "../game/graphics";
+import { drawCuteEars, drawCuteFace, drawDrip, drawPool, paintWeaponBlood, paintWorn, type CuteState } from "./chibiStyles";
+import { clamp01, easeOutBack, easeOutCubic, prefersReducedMotion, pulse, type Pose } from "./anim";
 
 // Chibi unit art (design/guard, the user's chosen look). The design scripts
 // export each unit as parts (back, legs, body, off hand, weapon, front) with
@@ -241,8 +244,9 @@ function drawHand(ctx: CanvasRenderingContext2D, L: Limb | undefined, k: string,
 }
 
 /** The parts in order, each moved by the rig; `limbsToo` false for a flash pass. */
-function drawParts(ctx: CanvasRenderingContext2D, R: Ready, order: string[], P: Rig, mip: number, limbsToo: boolean, afterBody?: (mips: Mips) => void): void {
+function drawParts(ctx: CanvasRenderingContext2D, R: Ready, order: string[], P: Rig, mip: number, limbsToo: boolean, afterBody?: (mips: Mips) => void, beforeBody?: () => void, onWeapon?: (mips: Mips) => void): void {
   for (const k of order) {
+    if (k === "body" && beforeBody) beforeBody();
     const mips = R.parts[k];
     const L = R.limbs[k];
     const arm = k === "weapon" || k === "off";
@@ -271,6 +275,7 @@ function drawParts(ctx: CanvasRenderingContext2D, R: Ready, order: string[], P: 
       if (k === "legL") ctx.translate(P.LL, P.LY);
       if (k === "legR") ctx.translate(P.LR, P.LY);
       ctx.drawImage(mips[Math.min(mip, mips.length - 1)], -100, -110, 200, 200);
+      if (k === "weapon" && onWeapon) onWeapon(mips);
       ctx.restore();
     }
     if (arm && limbsToo && L?.hand && L.hand[4]) drawHand(ctx, L, k, P);
@@ -341,7 +346,7 @@ function drawTrail(ctx: CanvasRenderingContext2D, m: Moves, u: number, piv: [num
 let scratch: HTMLCanvasElement | null = null;
 
 /** Bloody: wounds painted on the body part only (its own alpha is the mask), the body part's
- *  size and place. `paint` draws them in art units around the chest. */
+ *  size and place. `paint` draws in art units. */
 function woundsOnBody(ctx: CanvasRenderingContext2D, body: Mips, mip: number, paint: (c: CanvasRenderingContext2D) => void) {
   const im = body[Math.min(mip, body.length - 1)];
   const w = im.width;
@@ -355,38 +360,12 @@ function woundsOnBody(ctx: CanvasRenderingContext2D, body: Mips, mip: number, pa
   c.clearRect(0, 0, w, w);
   c.setTransform(w / 200, 0, 0, w / 200, w / 2, (w * 110) / 200);
   c.save();
-  c.translate(0, 14);   // mostly on the chest, below the face
   paint(c);
   c.restore();
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.globalCompositeOperation = "destination-in";
   c.drawImage(im, 0, 0, w, w);
   ctx.drawImage(scratch, -100, -110, 200, 200);
-}
-
-/** Kawaii: a pink bow on the left of the head (the art's units; drawn over the whole unit). */
-function drawBow(ctx: CanvasRenderingContext2D, sway: number) {
-  ctx.save();
-  ctx.translate(-23, -44);
-  ctx.rotate(-0.4 + sway * 0.3);
-  ctx.lineJoin = "round";
-  ctx.lineWidth = 1.4;
-  ctx.fillStyle = "#ff3d8b";
-  ctx.strokeStyle = "#1b1630";
-  for (const d of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(d * 8, -7, d * 10, 0);
-    ctx.quadraticCurveTo(d * 8, 7, 0, 0);
-    ctx.fill();
-    ctx.stroke();
-  }
-  ctx.fillStyle = "#ffb3d4";
-  ctx.beginPath();
-  ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
 }
 
 /** Where the Medic's dropped potion lands, in art units (anim.py's Medic death track). */
@@ -484,8 +463,6 @@ export interface ChibiOpts {
   t: number;
   seed: number;
   mastered?: boolean;
-  /** Kawaii: nobody dies, they hop away. */
-  kawaii?: boolean;
   /** The opponent is beside it (the battle's middle row): lunge sideways, not up or down. */
   sideways?: boolean;
   /** Bloody: share of health lost (0..1). */
@@ -504,8 +481,10 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
   const unit = ART?.units[o.key];
   if (!unit) return false;
   const masteredLook = !!o.mastered && !!unit.mastered;
-  // Kawaii dresses the player's units in pink (the mastered gold stays gold).
-  const look: Look = o.kawaii && o.side === "player" ? "cute" : o.side;
+  // A side's Style dresses only its own units: Kawaii in pink (the mastered gold stays gold).
+  const cute = cuteSide(o.side);
+  const gory = bloodySide(o.side);
+  const look: Look = cute ? "cute" : o.side;
   prepare(o.key, look, false);
   if (masteredLook) prepare(o.key, look, true);
   const want = READY.get(setId(o.key, look, masteredLook));
@@ -524,6 +503,8 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
   let hopX = 0;
   let flash = 0;
   let glow = 0;
+  let hurt = 0; // Kawaii: ears flatten, blush deepens
+  let joy = 0; // Kawaii: ears perk up
   const P: Rig = { W: 0, O: 0, WX: 0, WY: 0, LR: 0, LL: 0, LY: 0, wpiv: unit.wp, op: unit.op, gear: [0, 0, 0], ogear: [0, 0, 0] };
   // Idle: a gentle bob, the arms swaying with it.
   const idle = (time / 2400 + phase) % 1;
@@ -541,6 +522,14 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
       // The design swings sideways; the opponent is above or below, so the whole
       // unit lunges that way as the blow lands.
       lunge = LUNGE * Math.sin(Math.PI * clamp01((t - 0.2) / 0.6));
+      if (cute) {
+        // Kawaii: a happy bounce into the blow and a little hop after it.
+        const hop = t < 0.3 ? Math.sin(Math.PI * (t / 0.3)) : t > 0.62 ? 0.6 * Math.sin(Math.PI * clamp01((t - 0.62) / 0.3)) : 0;
+        Y -= 12 * hop * amp;
+        SY *= 1 + 0.08 * hop;
+        SX *= 1 - 0.05 * hop;
+        joy = 1;
+      }
       break;
     }
     case "hit": {
@@ -552,19 +541,34 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
       Rot = -6 * Math.sin(Math.PI * Math.min(1, t * 1.4));
       P.W = -10 * p;
       P.O = 10 * p;
+      hurt = 1 - easeOutCubic(t);
       break;
     }
     case "dying": {
-      if (o.kawaii) {
+      if (cute) {
+        // Kawaii: nobody dies. A squish, a spring up into a spin, then a pop into hearts
+        // (fx happyPop bursts at 560 ms of the 680 ms pose, t ≈ 0.82).
         const dir = seed % 2 ? 1 : -1;
-        const hop = Math.abs(Math.sin(t * Math.PI * 3));
-        hopX = dir * o.size * 2.8 * easeInCubic(t) * amp;
-        Y = -hop * (30 + 36 * t) * amp;
-        SY = 1 + 0.1 * hop;
-        S = 1 - 0.25 * easeInCubic(t);
-        A = t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45;
-        P.W = -40 * hop;
-        P.O = 40 * hop;
+        if (t < 0.22) {
+          const q = Math.sin(Math.PI * (t / 0.22));
+          SY = 1 - 0.22 * q;
+          SX = 1 + 0.16 * q;
+          hurt = 0.6;
+        } else if (t < 0.78) {
+          const f = (t - 0.22) / 0.56;
+          Y = -46 * Math.sin(Math.PI * Math.min(1, f * 0.9)) * amp;
+          Rot = dir * 360 * easeOutCubic(f) * amp;
+          S = 1 - 0.3 * f;
+          joy = 1;
+        } else {
+          const f = (t - 0.78) / 0.22;
+          Y = -40 * amp;
+          S = 0.7 * (1 + 0.5 * Math.sin(Math.PI * Math.min(1, f * 1.6)));
+          A = f < 0.25 ? 1 : 1 - (f - 0.25) / 0.75;
+          joy = 1;
+        }
+        P.W = -40 * joy;
+        P.O = 40 * joy;
         break;
       }
       m = unit.die ?? {};
@@ -603,6 +607,7 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
       P.O = 14 * hop;
       P.LY = -3 * hop;
       glow = 0.25;
+      joy = 1;
       break;
     }
     case "dodge": {
@@ -626,6 +631,7 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
       P.O = 30 - 40 * Math.sin(beat * Math.PI * 2) * amp;
       if (side > 0) P.LR = -4 * hop;
       else P.LL = -4 * hop;
+      joy = 1;
       break;
     }
     case "sad": {
@@ -685,7 +691,14 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
     ctx.fill();
     ctx.restore();
   }
-  if (o.pose === "dying" && !o.kawaii && o.key === "medic") potionSpill(ctx, u, baseAlpha);
+  if (o.pose === "dying" && !cute && o.key === "medic") potionSpill(ctx, u, baseAlpha);
+  // Bloody: a pool under the feet, spreading as it dies (it stays while the body fades).
+  if (gory) {
+    ctx.save();
+    ctx.globalAlpha = baseAlpha;
+    drawPool(ctx, pose === "dying" ? easeOutCubic(clamp01(t / 0.7)) : 0);
+    ctx.restore();
+  }
   const C = m.C ?? 55;
   ctx.translate(X, Y);
   ctx.translate(0, C);
@@ -694,8 +707,27 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
   ctx.translate(0, -C);
   const w = o.wounds ?? 0;
   const paint = o.paintWounds;
-  drawParts(ctx, R, order, P, mip, true, w > 0.02 && paint ? (body) => woundsOnBody(ctx, body, mip, (c) => paint(c, Math.min(1, w))) : undefined);
-  if (look === "cute") drawBow(ctx, Math.sin(time / 700 + seed) * 0.5);
+  const wounds = w > 0.02 && paint;
+  const cs: CuteState = { time, seed, hurt, joy };
+  drawParts(
+    ctx, R, order, P, mip, true,
+    gory || wounds || cute
+      ? (body) => {
+          if (gory || wounds)
+            woundsOnBody(ctx, body, mip, (c) => {
+              if (gory) paintWorn(c);
+              if (wounds) {
+                c.translate(0, 14);   // mostly on the chest, below the face
+                paint(c, Math.min(1, w));
+              }
+            });
+          if (cute) drawCuteFace(ctx, o.key, cs);
+        }
+      : undefined,
+    cute ? () => drawCuteEars(ctx, o.key, cs) : undefined,
+    gory ? (mips) => woundsOnBody(ctx, mips, mip, (c) => paintWeaponBlood(c, seed)) : undefined,
+  );
+  if (gory && pose !== "dying" && pose !== "spawn" && idleMotion()) drawDrip(ctx, time, seed);
   if (pose === "attack" && TRAIL_UNITS.has(o.key)) {
     const tip = tipOf(o.key, R.parts.weapon, P.wpiv);
     if (tip) drawTrail(ctx, m, u, P.wpiv, tip);

@@ -1,4 +1,3 @@
-import { setKawaiiCharacters } from "../board/characters";
 
 // Kawaii mode: a hidden setting (tap "Match settings" in the settings sheet
 // five times). Your units turn pink and cute (board/characters.ts), and the
@@ -9,7 +8,6 @@ let on = false;
 
 export function setKawaii(value: boolean): void {
   on = value;
-  setKawaiiCharacters(value);
 }
 
 export const isKawaii = () => on;

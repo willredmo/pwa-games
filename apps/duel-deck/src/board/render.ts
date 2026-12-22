@@ -13,8 +13,8 @@ import {
   type Pose,
   type PoseState,
 } from "./anim";
-import { Detail, drawCharacter, kawaiiOn } from "./characters";
-import { bloodOn } from "./blood";
+import { Detail, drawCharacter } from "./characters";
+import { bloodySide, myLook } from "./looks";
 import { boardDetail, canvasDpr, glow, goreDetail, idleMotion } from "../game/graphics";
 import type { FxLayer } from "./fx";
 
@@ -652,7 +652,7 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
   const bht = canvas.clientHeight;
   const midY = l.oy + l.bandTop + l.bandH / 2;
   // Kawaii mode: a pink-and-lavender arena with drifting hearts.
-  const cute = kawaiiOn();
+  const cute = myLook() === "kawaii";
 
   // Arena panel with gradient + soft vignette.
   const pp = pad * 1.5;
@@ -1319,7 +1319,7 @@ function drawUnit(
     detail: boardDetail() as Detail,
     mastered: false,
     masteredArt: unit.key !== "squire" && levelOf(unit.merges) >= levelCapOf(state.board),
-    wounds: bloodOn() && goreDetail() ? clamp01(1 - v.hp / Math.max(1, unit.maxHp)) : 0,
+    wounds: bloodySide(side) && goreDetail() ? clamp01(1 - v.hp / Math.max(1, unit.maxHp)) : 0,
   });
   ctx.restore();
 
@@ -1610,7 +1610,7 @@ function drawUnitStacked(
     detail: boardDetail() as Detail,
     mastered: false,
     masteredArt: unit.key !== "squire" && levelOf(unit.merges) >= levelCapOf(state.board),
-    wounds: bloodOn() && goreDetail() ? clamp01(1 - v.hp / Math.max(1, unit.maxHp)) : 0,
+    wounds: bloodySide(side) && goreDetail() ? clamp01(1 - v.hp / Math.max(1, unit.maxHp)) : 0,
     sideways: true,
   });
   ctx.restore();

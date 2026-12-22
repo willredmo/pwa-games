@@ -1,3 +1,4 @@
+import { cuteSide } from "./looks";
 import type { Side } from "../engine/types";
 import {
   clamp01,
@@ -68,18 +69,6 @@ const PLAYER: Palette = { fill: [0x3a, 0x86, 0xd6], edge: [0x9e, 0xcb, 0xf5], da
 const KAWAII_PLAYER: Palette = { fill: [0xff, 0x8f, 0xc8], edge: [0xff, 0xd6, 0xec], dark: [0xd9, 0x5a, 0xa0] };
 const BLUSH: RGB = [0xff, 0x5c, 0x9d];
 
-/**
- * Kawaii mode: your units are pink, with sparkly eyes, blush, an ω mouth and
- * a bow. Cosmetic and local (the opponent's screen is untouched), so it's a
- * module flag the app sets from its settings rather than a per-call option
- * threaded through every caller.
- */
-let KAWAII = false;
-export function setKawaiiCharacters(on: boolean): void {
-  KAWAII = on;
-}
-/** Kawaii mode is on (fx reads it: nobody dies, they hop away). */
-export const kawaiiOn = () => KAWAII;
 /** Wound colours (Blood setting): clotted, blood, fresh. */
 const BLOOD_RGB = ["#4a0509", "#8a0d16", "#c8242c"] as const;
 const ENEMY: Palette = { fill: [0xd1, 0x48, 0x3a], edge: [0xf2, 0xa2, 0x94], dark: [0x8c, 0x27, 0x20] };
@@ -1447,9 +1436,9 @@ function drawWounds(ctx: CanvasRenderingContext2D, R: number, w: number, seed: n
 
 export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): void {
   // Units with chibi art (board/chibi.ts) draw that once it has loaded.
-  if (drawChibi(ctx, { ...o, mastered: o.mastered || o.masteredArt, kawaii: KAWAII, paintWounds: (c, w) => drawWounds(c, 30, w, o.seed) })) return;
+  if (drawChibi(ctx, { ...o, mastered: o.mastered || o.masteredArt, paintWounds: (c, w) => drawWounds(c, 30, w, o.seed) })) return;
   const { key, pose, t, time, seed } = o;
-  const cute = KAWAII && o.side === "player";
+  const cute = cuteSide(o.side);
   const P = o.side === "player" ? (cute ? KAWAII_PLAYER : PLAYER) : ENEMY;
   // Which way is forward on screen: up for the player, down for the enemy.
   // Only motion uses it (the lunge offset). Bodies, weapons, faces and legs are
@@ -1537,7 +1526,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): 
     case "dying": {
       // Kawaii mode: nobody dies. The unit hops away happily, bouncing off
       // the side of its row and fading out as it goes (either side's units).
-      if (KAWAII) {
+      if (cuteSide(o.side)) {
         const dir = seed % 2 ? 1 : -1;
         const amp = prefersReducedMotion() ? 0.4 : 1;
         const hop = Math.abs(Math.sin(t * Math.PI * 3));

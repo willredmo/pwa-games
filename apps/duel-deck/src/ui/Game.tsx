@@ -112,6 +112,7 @@ import { getRelic } from "../game/relics";
 import { SAVE_VERSION, SPEEDS, clearMatch, saveMatch, type Look, type SavedMatch, type Speed } from "../game/save";
 import { sfx } from "../game/sound";
 import { setMusic } from "../game/music";
+import { myLook, setFoeLook } from "../board/looks";
 import { askRematch, matchOf, packCommit, otherPlayer, sendCommit, sendEvent, unpackCommit, watchRoom, type Commit, type EventPick, type Session } from "../online/room";
 import { UpdatePrompt } from "./UpdatePrompt";
 import { displayName, isKawaii, kawaiiName, uwu, uwuWords } from "../game/kawaii";
@@ -357,6 +358,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const [matchLog] = useState(() =>
     tutorial || hotseat || gauntlet || ghost ? MatchLog.none() : online ? MatchLog.online(online.code, online.me, matchOf(online)) : MatchLog.cpu(!!saved, saved?.difficulty ?? startDifficulty),
   );
+  // The opponent shows Normal until an online opponent's row arrives with their Style.
+  useState(() => setFoeLook(undefined));
+  useEffect(() => () => setFoeLook(undefined), []);
   useEffect(() => {
     matchLog.config({ hp: rules.startHp, cap: rules.levelCap, syn: rules.synergies, up: rules.upgrades, easy: rules.easy, ...(rules.economy ? { eco: true } : {}) });
     // Once: a match's rules never change.
@@ -1035,6 +1039,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     (mine: Board, theirs: Commit) => {
       const committed = cloneBoard(mine);
       const { lanes, aug } = unpackCommit(theirs, ENEMY, committed.lanes, oppIds.current);
+      // Their Style dresses their own units here too.
+      setFoeLook(theirs.look);
       for (let lane = 0; lane < committed.lanes; lane++) {
         writeLane(committed, ENEMY, lane, lanes[lane]);
       }
@@ -1062,14 +1068,15 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         const mine = cloneBoard(current);
         pendingCommit.current = mine;
         if (rules.economy) econOf(playerAug.current).pool = mine.hp.player;
-        void sendCommit(
-          online,
-          packCommit(
-            roundRef.current,
-            Array.from({ length: mine.lanes }, (_, lane) => occupants(mine, PLAYER, lane)),
-            playerAug.current,
-          ),
+        const sent = packCommit(
+          roundRef.current,
+          Array.from({ length: mine.lanes }, (_, lane) => occupants(mine, PLAYER, lane)),
+          playerAug.current,
         );
+        // Your Style travels with your row, so the other player sees your units in it.
+        const look = myLook();
+        if (look !== "normal") sent.look = look;
+        void sendCommit(online, sent);
         setSelected(null);
         setPhase("waiting");
         return;

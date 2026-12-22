@@ -7,9 +7,9 @@ import {
   lerp,
   prefersReducedMotion,
 } from "./anim";
-import { BLOOD, bloodOn } from "./blood";
+import { BLOOD } from "./blood";
+import { bloodySide, cuteSide } from "./looks";
 import { glow, goreDetail, particleScale, shakeOn } from "../game/graphics";
-import { kawaiiOn } from "./characters";
 
 // Transient board effects: particles, floating numbers, slashes, rings, screen
 // shake. Particles live in a fixed pool (no per-frame allocation); one-off
@@ -256,7 +256,8 @@ export class FxLayer {
     switch (fx.kind) {
       case "damage":
         this.addNumber(fx, now);
-        if (bloodOn() && (fx.amount ?? 0) > 0) this.bleed(fx.ux ?? x, fx.uy ?? y, s, fx.amount!, fx.side, now);
+        if (bloodySide(fx.side) && (fx.amount ?? 0) > 0) this.bleed(fx.ux ?? x, fx.uy ?? y, s, fx.amount!, fx.side, now);
+        else if (cuteSide(fx.side) && (fx.amount ?? 0) > 0) this.cuteHit(fx.ux ?? x, fx.uy ?? y, s, fx.amount!, now);
         break;
       case "slash":
         this.fx(ET.Slash, now, 260, x, y, s, sideCol(fx.side), sideLight(fx.side), 0, false, fx.side === "enemy" ? -1 : 1);
@@ -275,11 +276,11 @@ export class FxLayer {
         break;
       }
       case "death": {
-        if (kawaiiOn()) {
+        if (cuteSide(fx.side)) {
           this.happyPop(x, y, s, now);
           break;
         }
-        if (bloodOn()) {
+        if (bloodySide(fx.side)) {
           this.gore(x, y, s, fx.side, now);
           break;
         }
@@ -522,7 +523,7 @@ export class FxLayer {
         break;
       }
       case "explosion":
-        if (kawaiiOn()) this.confetti(x, y, s, now);
+        if (cuteSide(fx.side)) this.confetti(x, y, s, now);
         else this.explode(x, y, s, fx.side, now);
         break;
       case "stat-gain": {
@@ -831,6 +832,25 @@ export class FxLayer {
     }
   }
 
+  /** Kawaii: a hit sprays hearts and sparkles instead of blood (more for bigger hits). */
+  private cuteHit(x: number, y: number, s: number, amount: number, now: number): void {
+    this.fx(ET.Ring, now, 300, x, y, s * 0.6, "#ffd6ec", "#ff8fc8", 0, false, 0);
+    const hearts = this.count(3 + Math.min(6, amount));
+    for (let i = 0; i < hearts; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+      const sp = s * (0.9 + Math.random() * 1.3);
+      this.emit(PT.Heart, now + i * 25, 650 + Math.random() * 300, x, y, Math.cos(a) * sp, Math.sin(a) * sp - s * 0.4,
+        -s * 0.2, s * (0.06 + Math.random() * 0.05), HEARTS[i % HEARTS.length]);
+    }
+    const sparkles = this.count(6);
+    for (let i = 0; i < sparkles; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = s * (0.8 + Math.random() * 1.6);
+      this.emit(PT.Sparkle, now, 420 + Math.random() * 260, x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0,
+        s * (0.04 + Math.random() * 0.04), i % 2 ? "#fff" : "#ffe27a");
+    }
+  }
+
   /** Kawaii mode's lost-match "explosion": a big burst of confetti and hearts, no fire or shake. */
   private confetti(x: number, y: number, s: number, now: number): void {
     const R = s * 2.4;
@@ -861,20 +881,41 @@ export class FxLayer {
    */
   private bleed(x: number, y: number, s: number, amount: number, side: Side | undefined, now: number): void {
     const dir = side === "enemy" ? -1 : 1;
-    const n = this.count(6 + Math.min(16, amount * 2));
+    const n = this.count(10 + Math.min(26, amount * 3));
     for (let i = 0; i < n; i++) {
-      const a = Math.PI / 2 * dir + (Math.random() - 0.5) * 2.2;
-      const sp = s * (1.4 + Math.random() * 3.2);
+      const a = Math.PI / 2 * dir + (Math.random() - 0.5) * 2.4;
+      const sp = s * (1.4 + Math.random() * 3.8);
       this.emit(PT.Drop, now, 420 + Math.random() * 380, x + (Math.random() - 0.5) * s * 0.3, y,
         Math.cos(a) * sp, Math.sin(a) * sp - s * 1.2, s * 7, s * (0.025 + Math.random() * 0.04), BLOOD[1 + (i % 3)]);
     }
-    const r = s * Math.min(0.42, 0.14 + amount * 0.025);
-    if (goreDetail()) this.decals.push({ x: x + (Math.random() - 0.5) * s * 0.4, y: y + dir * s * 0.32, r, t0: now, dur: 1300, seed: Math.random() * 1000 });
+    // A spurt from the wound: a quick red flash and a fan of mist.
+    this.fx(ET.Flash, now, 120, x, y, s * 0.35, "#ff9a9a", BLOOD[3], 0, false, 0);
+    const mist = this.count(3);
+    for (let i = 0; i < mist; i++) {
+      const a = Math.PI / 2 * dir + (Math.random() - 0.5) * 1.6;
+      this.emit(PT.Smoke, now, 380 + Math.random() * 200, x, y, Math.cos(a) * s * 1.1, Math.sin(a) * s * 1.1, 0, s * (0.1 + Math.random() * 0.08), BLOOD[2]);
+    }
+    // Splats on the board: one under the blow, smaller ones flung further, lasting a while.
+    const r = s * Math.min(0.5, 0.16 + amount * 0.03);
+    if (goreDetail()) {
+      this.decals.push({ x: x + (Math.random() - 0.5) * s * 0.4, y: y + dir * s * 0.32, r, t0: now, dur: 2600, seed: Math.random() * 1000 });
+      for (let i = 0; i < 2; i++) {
+        this.decals.push({ x: x + (Math.random() - 0.5) * s * 1.4, y: y + dir * s * (0.5 + Math.random() * 0.5), r: r * (0.3 + Math.random() * 0.25), t0: now + 120, dur: 2200, seed: Math.random() * 1000 });
+      }
+    }
   }
 
-  /** Blood setting: a death tears the unit into pieces in a burst of blood (no pool left behind). */
+  /** Bloody: a death tears the unit into pieces in a burst of blood, leaving a pool that soon dries away. */
   private gore(x: number, y: number, s: number, side: Side | undefined, now: number): void {
-    if (!this.reduced) this.shake(0.3, now);
+    if (!this.reduced) this.shake(0.4, now);
+    if (goreDetail()) {
+      // The pool spreads where it fell (the unit's own pool hands over to it), then fades.
+      this.decals.push({ x, y: y + s * 0.35, r: s * 0.62, t0: now + 200, dur: 2400, seed: Math.random() * 1000 });
+      for (let i = 0; i < 4; i++) {
+        const a = Math.random() * Math.PI * 2;
+        this.decals.push({ x: x + Math.cos(a) * s * 0.8, y: y + s * 0.3 + Math.sin(a) * s * 0.4, r: s * (0.12 + Math.random() * 0.12), t0: now + 80, dur: 2000, seed: Math.random() * 1000 });
+      }
+    }
     this.fx(ET.Flash, now, 140, x, y, s * 0.9, "#ffd0d0", BLOOD[3], 0, false, 0);
     this.fx(ET.Ring, now, 380, x, y, s * 1.2, BLOOD[3], BLOOD[1], 0, false, 0);
     const c = sideCol(side);
@@ -908,7 +949,7 @@ export class FxLayer {
         p.vr = (Math.random() - 0.5) * 16;
       }
     }
-    const drops = this.count(34);
+    const drops = this.count(48);
     for (let i = 0; i < drops; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = s * (1.5 + Math.random() * 4.5);
@@ -1676,7 +1717,7 @@ export class FxLayer {
       const y = e.y - e.size * 0.2 - rise;
       ctx.globalAlpha = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
       ctx.font = `900 ${px.toFixed(1)}px system-ui, -apple-system, sans-serif`;
-      const cute = kawaiiOn();
+      const cute = cuteSide(e.dir < 0 ? "enemy" : "player");
       const text = big ? `${cute ? "💖" : "☠"} −${e.amount}` : st === 1 || st === 3 ? `+${e.amount}` : st === 2 ? `−${e.amount} blocked` : `−${e.amount}`;
       ctx.lineWidth = Math.max(2.5, px * (st === 0 || big ? 0.26 : 0.2));
       ctx.strokeStyle = big ? (cute ? "#6b1240" : "#4a0f0a") : st === 0 ? "#2a0705" : e.color2;

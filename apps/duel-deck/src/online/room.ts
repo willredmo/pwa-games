@@ -91,6 +91,8 @@ export interface Commit {
   lanes: WireUnit[][];
   /** Needed because effective stats depend on BOTH sides' upgrades. */
   aug: AugmentState;
+  /** The sender's Style when it isn't Normal: their own units show it on your screen too. */
+  look?: "kawaii" | "bloody";
 }
 
 export interface Room {

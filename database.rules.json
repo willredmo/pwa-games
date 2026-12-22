@@ -353,6 +353,9 @@
               "aug": {
                 ".validate": "newData.hasChildren()"
               },
+              "look": {
+                ".validate": "newData.val() === 'kawaii' || newData.val() === 'bloody'"
+              },
               "$other": {
                 ".validate": false
               }

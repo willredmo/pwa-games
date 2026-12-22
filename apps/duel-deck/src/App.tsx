@@ -14,7 +14,7 @@ import { EMPTY_DRAFT, FeedbackPanel, type FeedbackDraft } from "./ui/Feedback";
 import { afterPaint, captureScreenshot } from "./game/feedback";
 import { leaveRoom, loadSession, readSession, saveSession, type Session } from "./online/room";
 import { setKawaii } from "./game/kawaii";
-import { setBlood } from "./board/blood";
+import { setMyLook } from "./board/looks";
 import { setGraphics } from "./game/graphics";
 import { googleRedirectPending } from "@pwa-games/backend-client";
 import { startAccount, useAccount, useUsername } from "./online/account";
@@ -158,7 +158,7 @@ export default function App() {
     // The page's own look (App.css: html[data-look]) follows it too.
     document.documentElement.dataset.look = look;
     setKawaii(look === "kawaii");
-    setBlood(look === "bloody");
+    setMyLook(look);
   }, [look]);
   useEffect(() => setMusicEnabled(settings.music), [settings.music]);
   // Graphics: set while rendering, not in an effect, because child effects run
