@@ -117,8 +117,16 @@ def beard_svg(p):
 
 # ----------------------------------------------------------------- Warden ----
 def warden():
-    """He shields the unit in front: an old man with a white beard and bushy brows, a deep blue
-    hood and cloak, and a staff topped with an octagonal ward crystal."""
+    """He shields the unit in front: an old wizard (look D, the user's pick 2026-12-21, from
+    warden_looks.py): a wide-brimmed starry hat, a long white beard, a moon-and-star robe, a
+    spellbook and the staff with the octagonal ward crystal."""
+    from warden_looks import wizard_book
+    return wizard_book('wa')
+
+
+def warden_hooded():
+    """Before 2026-12-21 (read as a rabbi): an old man with a white beard and bushy brows, a deep
+    blue hood and cloak, and a staff topped with an octagonal ward crystal."""
     p = 'wa'
     s = sgrads(p, 'white') + ground(32)
     s += mark('back') + f'<path d="M-24 0Q-36 30 -32 54H32Q36 30 24 0Z" fill="#244a7a" {SW}/>'
@@ -197,7 +205,7 @@ def beacon():
 
 UNITS = [("Herald", "Ponytail, feathered cap, star banner, war horn", herald),
          ("Medic", "Nurse's cap, red-cross apron, potion, satchel", medic),
-         ("Warden", "Old hooded warden, beard, ward-crystal staff", warden),
+         ("Warden", "Old wizard: starry hat, long beard, spellbook, ward-crystal staff", warden),
          ("Acolyte", "Silver hair, veil and circlet, heart-crystal staff", acolyte),
          ("Beacon", "Red braid, teal hood, lantern on a hooked pole", beacon)]
 

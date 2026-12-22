@@ -13,14 +13,14 @@ import { overlayOpen } from "./overlayOpen";
 // so neither side "wins" the menu. Purely decorative: no game state, no input.
 // Reduced motion draws the lineup once, still.
 
-/** One unit box (CSS px): the old lineup's 40px portraits. */
-const BOX = 40;
+/** One unit box (CSS px); 40 until 2026-12-21, when the user asked for bigger units. */
+const BOX = 64;
 /** Between neighbours in a row, and from the middle to each front. */
-const STEP = 38;
-const MIDDLE_GAP = 26;
+const STEP = 52;
+const MIDDLE_GAP = 34;
 /** Canvas height: the units sit low, leaving headroom for damage numbers. */
-const HEIGHT = 84;
-const UNIT_Y = 56;
+const HEIGHT = 112;
+const UNIT_Y = 78;
 /** One exchange, and how many exchanges between falls. */
 const BEAT_MS = 1500;
 const FALL_EVERY = 3;
@@ -153,7 +153,7 @@ export function TitleDuel() {
           side: a.side,
           cx: x,
           cy: UNIT_Y,
-          size: BOX * 0.43,
+          size: BOX * 0.5,
           time: still ? 0 : now,
           pose: a.pose,
           t: poseT,

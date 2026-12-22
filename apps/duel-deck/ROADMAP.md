@@ -1,4 +1,4 @@
-# Duel Deck roadmap (2026-12-17)
+# Duel Deck roadmap (2026-12-17, updated 2026-12-21)
 
 What to build next, from the December review (6 open feedback reports, 70 simulation
 runs, player logs to Dec 9) and the user's call: balance, then all five big
@@ -18,7 +18,7 @@ updates the patch notes, `CLAUDE.md` and (`pnpm guide`) the game guide.
 | 6 | 1.27.0 | Round events | M | live since 2026-12-17 |
 | 7 | 1.28.0 | Gauntlet run | L | live since 2026-12-17 |
 | 8 | 1.29.0 | Ghost duels | L | live 2026-12-17 |
-| 9 | 1.30.0 | Unit art at four detail levels | L | none; before 10 |
+| 9 | 1.30.0 | Chibi unit art, animations, the Archer | L | in progress; on GitHub, not on the phone |
 | 10 | 2.0.0 | Menu and UI redesign | L | 4-9 |
 
 Why this order: Hard and the economy have to be right before anything is tuned
@@ -158,39 +158,39 @@ Play a real player's past match, any time. As planned, with these choices:
   their own ghost back. Names are the username or "Guest".
 - Kept 3 weeks, pruned by `pnpm telemetry` with the telemetry.
 
-## 9. Unit art at four detail levels (1.30.0)
+## 9. Chibi unit art, animations, the Archer (1.30.0)
 
-Asked for on 2026-12-17. Each unit has one drawing today, shrunk to 18 px in
-the Codex and stretched to 84 px on the result screen: mush when small, bare
-when large. Give each unit four drawings and pick by size on screen.
+**Changed course (2026-12-18 to 21).** The plan was each unit drawn in code at four
+detail levels. The four levels are in (`board/detail.ts`, the shapes still use them),
+but the user then picked a new art style, chibi with cel shading ("B6"), and every
+unit was redrawn in it. Designs live in `design/guard` (Python writing SVG); the game
+reads them through `game_export.py` → `src/board/chibi-art.json`. The other styles
+stay on file for Gauntlet enemies and other modes. How it works: `CLAUDE.md`, "Chibi
+unit art in the game".
 
-![The Guard at four detail levels](design/guard-detail-levels.svg)
+Done (all on GitHub, commits 6643131 to fd822ad):
+- [x] **All 20 units** in chibi, enemies mirrored and recoloured red, a gold
+  **mastered look** for each.
+- [x] **Animations from the design page** (`anim.html`, a tab per class): each unit's
+  attack swing, its own death, level-up hop, hit, and an **ability** move that plays
+  when its ability fires (Charge, Rally, Barrier, Lifebond, Relay, Mend, Volley,
+  Retaliate, Bounty, Fortify, Trade, Collect, Hoard, Gilded).
+- [x] **The Archer** (fifth attack unit, ranged Volley) and three Archer upgrades.
+- [x] **Shared middle row:** the two front units side by side, facing each other,
+  while building and in battle (separate rows only while the enemy row is folded).
+- [x] Bigger units on offer cards; a large picture on hover and long-press cards.
+- [x] Visual pass on a full match at phone size: transition, labels and numbers fixed.
 
-| Level | Size | What's drawn | Where |
-|---|---|---|---|
-| Token | up to 24 px | Side colour, body shape, big eyes, one item | Enemy strip, chips, Codex tags |
-| Board | 25-56 px | Today's drawing | The rows, small cards |
-| Card | 57-110 px | Armour or clothing, belt, crest on the item | Offer cards, Codex, result screen |
-| Portrait | over 110 px | Everything: plume, texture, shading, wear, expression | Unit page, knighting and claim reveals, the redesign |
-
-- **Progress (2026-12-17):** the levels are in the game (`board/detail.ts`), and the
-  Defense class is drawn: [design/defense-sheet.jpg](design/defense-sheet.jpg).
-  Attack, Support and Trade still draw their Board picture at Card and Portrait
-  (bolder at Token). Dev sheet: `/design/sheet.html?units=guard,knight` on the dev
-  server (`&compact`, or `&one` for a class sheet in one window).
-- **Rules for every unit:** the same body shape, eyes and item at every level, so
-  it's recognised instantly; each level only adds. The side colour stays the
-  biggest area at every size, since it says whose unit it is.
-- **How:** `drawCharacter` already knows the size it's drawing at, so it picks the
-  level (`detailFor(size)`) and runs extra layers. Still drawn in code: sharp
-  on any screen and nothing to download.
-- **Every pose and style** has to work at Card and Portrait: attack, hit, fall,
-  dance, sad, Kawaii (pink, with the bow over the helmet) and Bloody.
-- **Mastered units** get a gold trim at Card and up, so a maxed unit looks it.
-- **Speed:** the board never draws above Board level, so battles cost the same.
-  Low graphics caps portraits at Card.
-- **Order:** Guard end to end, then Defense, Attack, Support, Trade (18 units
-  with the Knight), each class shown on one sheet before the next.
+Left before release:
+- [ ] **Phone test in Safari** (SVG images with filters drawn to a canvas: checked in
+  Chromium only). Then the phone preview, then live when the user says.
+- [ ] **A folded board** (more than 10 slots between the sides): check the fold and
+  the switch to the middle row when the enemy row opens.
+- [ ] **Styles on chibi units:** blood wounds (Bloody), pink and a bow (Kawaii).
+- [ ] **Enemy colour** for the Hoarder and Golden golem (little blue to turn red).
+- [ ] The design page's extra effects (slash trails, coins, rings): decide which, if
+  any, the game should draw.
+- [ ] Patch notes final pass, `pnpm guide` (the Archer is new), `CLAUDE.md`.
 
 ## 10. Menu and UI redesign (2.0.0)
 
@@ -222,12 +222,12 @@ playable on the phone preview before the next.
 
 ---
 
-## Decisions to confirm
+## Open from earlier releases
 
-Defaults below are what gets built unless the user says otherwise.
+- [ ] Clearer text for Overwhelm and Bloodpact (strong, rarely taken).
+- [ ] Support prismatics read low because the CPU can't arrange for them: judge in play.
+- [ ] Judge in real play: Feint, Compound interest, Piggy bank, Training grounds.
+- [ ] The other unit art styles as Gauntlet (and later) enemies: not scheduled.
 
-| Question | Default |
-|---|---|
-| Commanders and events on by default? | Yes, each with a switch |
-| Do ghosts share your rows unless you turn it off? | Off until you turn it on, asked once |
-| Gauntlet length | 8 fights, then judge on the phone |
+The December decisions (commanders and events on by default with a switch, ghost
+sharing off until turned on, an 8-fight Gauntlet) were built as the defaults.

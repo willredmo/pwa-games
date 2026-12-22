@@ -1264,8 +1264,8 @@ button.menu-item:hover { border-color: #5a5180; }
 /* The duel under the logo (ui/TitleDuel.tsx). Its canvas is 84px tall but the
    top 32px is headroom for damage numbers and sparks, so it tucks up under
    the tagline and costs a little more than the old 44px lineup did. */
-.title__lineup { position: relative; height: 58px; margin-top: 0.4rem; pointer-events: none; }
-.title__duel { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: min(22rem, calc(100vw - 32px)); height: 84px; display: block; }
+.title__lineup { position: relative; height: 82px; margin-top: 0.4rem; pointer-events: none; }
+.title__duel { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: min(22rem, calc(100vw - 32px)); height: 112px; display: block; }
 
 /* Motion around the logo: a glint across the title every few seconds, a slow
    glowing ring round the emblem, and the menu rising in on open. Opacity and
