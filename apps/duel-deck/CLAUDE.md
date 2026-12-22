@@ -1831,15 +1831,20 @@ The looks (picked from `design/guard/style_looks.py`'s sheets: K2 with bunny ear
 pink, make cuter"; Bloody "bloodier, no eye patch") are drawn live in art units by `board/chibiStyles.ts`,
 the same on every unit:
 - **Kawaii:** the pink recolour as before, plus cat ears, whiskers, an ω mouth and a bell on a bow, or
-  long bunny ears (`BUNNY`: the supports, the Archer, the Hoarder) with heart blush, a nose and a bow.
+  long bunny ears (`BUNNY`, half the units, the user's call: "a mix") with heart blush, a nose and a bow.
   Ears are drawn before the body (`beforeBody` in `drawParts`), so heads and helmets cover their roots;
-  the face after it. Ears twitch every few seconds, flatten when hit (`hurt`), perk up attacking or
+  the face after it. `EARS` moves them for wide or tall headgear (Squire, Golem, Tax collector's top
+  hat, Warden's hat, Archer's bun); most heads top out near y -51 at x ±16. Ears twitch every few seconds, flatten when hit (`hurt`), perk up attacking or
   dancing (`joy`); attacks get a happy bounce; the death is a squish, a spinning spring up and a pop
   (in time with fx `happyPop` at 560 ms). Hits on a Kawaii side burst hearts and sparkles (`cuteHit`).
-- **Bloody:** `paintWorn` (forehead cut and drip, stitches, gashes, a chest splash, spatter, a soaked
-  hem) and `paintWeaponBlood` are masked to the body and weapon parts by `woundsOnBody`; a pool under
-  the feet (spreading while dying) and a drop falling from the chin (`drawDrip`, High graphics only).
-  The health-based wounds come on top. Hits spray more and leave longer splats; deaths leave a pool
+- **Bloody, a range by health lost** (`wounds`, so 0 while picking, in portraits and on Low
+  graphics; the user's call: "bloodier and visceral like missing limbs, a range based on health"):
+  `paintWorn(c, w)` goes from a scratch and drops, to a split brow pouring down the face and slashes
+  (w > 0.2), a soaked, running chest and a ragged hem (0.45), a belly wound and drenched legs (0.7);
+  `paintWeaponBlood` past 0.25; both masked by `woundsOnBody`. The off arm is gone from 0.55 and a leg
+  from 0.8 (`hide` in `drawParts`, `drawStump` with a pulsing spurt, a lean); the pool and drips grow.
+  A dying Bloody unit falls apart (`fallApart`/`APART`: each part flung its own way). The scratch canvas
+  must be resized on both sides: a new canvas is 300 × 150, which hid all of this at the largest mip. Hits spray more and leave longer splats; deaths leave a pool
   decal that fades in 2.4 s (the old pool lingered, which the user disliked).
 - `design/sheet.html?looks` draws every unit in both looks (`&px=300`, `&pose=dying`, `&w=0.6` wounds,
   `&still`). The shape art (fallback while the chibi art loads) keeps its old Kawaii details.

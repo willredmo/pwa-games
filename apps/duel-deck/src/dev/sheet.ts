@@ -72,9 +72,12 @@ for (const key of params.has("compact") || params.has("one") || params.has("look
 if (params.has("looks")) {
   const all = params.get("units") ? units : ["guard", "bulwark", "squire", "knight", "sentinel", "striker", "berserker", "lancer", "skirmisher", "archer", "herald", "medic", "warden", "acolyte", "beacon", "merchant", "hoarder", "bounty", "taxman", "golem"];
   const pose = (params.get("pose") ?? "idle") as Pose;
-  for (const look of ["kawaii", "bloody"] as const) {
+  for (const look of (["kawaii", "bloody"] as const).filter((l) => !params.get("only") || params.get("only") === l)) {
     const r = row(`${look}${pose !== "idle" ? ` · ${pose}` : ""}`);
-    for (const key of all) cell(r, key, Number(params.get("px") ?? 110), { key, look, pose, wounds: look === "bloody" ? Number(params.get("w") ?? 0) : 0 });
+    if (look === "bloody" && params.has("range")) {
+      // Bloody's range: each unit at full health, then worse and worse.
+      for (const key of all) for (const w of [0, 0.3, 0.6, 0.9]) cell(r, `${key} ${Math.round((1 - w) * 100)}%`, Number(params.get("px") ?? 110), { key, look, pose, wounds: w });
+    } else for (const key of all) cell(r, key, Number(params.get("px") ?? 110), { key, look, pose, wounds: look === "bloody" ? Number(params.get("w") ?? 0) : 0 });
     const e = row(`${look}: enemy side (an online opponent's), board size`);
     for (const key of all) cell(e, key, 44, { key, look, side: "enemy", pose });
   }

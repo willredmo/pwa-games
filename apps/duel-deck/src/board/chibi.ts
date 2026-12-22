@@ -1,7 +1,7 @@
 import type { Side } from "../engine/types";
 import { cuteSide, bloodySide } from "./looks";
 import { idleMotion } from "../game/graphics";
-import { drawCuteEars, drawCuteFace, drawDrip, drawPool, paintWeaponBlood, paintWorn, type CuteState } from "./chibiStyles";
+import { drawCuteEars, drawCuteFace, drawDrip, drawPool, drawStump, paintWeaponBlood, paintWorn, type CuteState } from "./chibiStyles";
 import { clamp01, easeOutBack, easeOutCubic, prefersReducedMotion, pulse, type Pose } from "./anim";
 
 // Chibi unit art (design/guard, the user's chosen look). The design scripts
@@ -244,12 +244,30 @@ function drawHand(ctx: CanvasRenderingContext2D, L: Limb | undefined, k: string,
 }
 
 /** The parts in order, each moved by the rig; `limbsToo` false for a flash pass. */
-function drawParts(ctx: CanvasRenderingContext2D, R: Ready, order: string[], P: Rig, mip: number, limbsToo: boolean, afterBody?: (mips: Mips) => void, beforeBody?: () => void, onWeapon?: (mips: Mips) => void): void {
+interface PartHooks {
+  afterBody?: (mips: Mips) => void;
+  beforeBody?: () => void;
+  onWeapon?: (mips: Mips) => void;
+  /** Parts not drawn at all (Bloody: a lost arm or leg). */
+  hide?: Set<string>;
+  /** Bloody's falling apart: each part's own offset and turn (about its own middle), or none. */
+  apart?: (k: string) => [number, number, number] | null;
+}
+
+function drawParts(ctx: CanvasRenderingContext2D, R: Ready, order: string[], P: Rig, mip: number, limbsToo: boolean, h: PartHooks = {}): void {
+  const { afterBody, beforeBody, onWeapon, hide, apart } = h;
   for (const k of order) {
     if (k === "body" && beforeBody) beforeBody();
+    if (hide?.has(k)) continue;
     const mips = R.parts[k];
     const L = R.limbs[k];
     const arm = k === "weapon" || k === "off";
+    const off = apart?.(k);
+    if (off) {
+      ctx.save();
+      ctx.translate(off[0], off[1]);
+      ctx.rotate(rad(off[2]));
+    }
     if (arm && limbsToo) {
       drawArm(ctx, L, k, P);
       if (L?.hand && !L.hand[4]) drawHand(ctx, L, k, P);
@@ -280,6 +298,7 @@ function drawParts(ctx: CanvasRenderingContext2D, R: Ready, order: string[], P: 
     }
     if (arm && limbsToo && L?.hand && L.hand[4]) drawHand(ctx, L, k, P);
     if (k === "body" && mips && afterBody) afterBody(mips);
+    if (off) ctx.restore();
   }
 }
 
@@ -351,7 +370,8 @@ function woundsOnBody(ctx: CanvasRenderingContext2D, body: Mips, mip: number, pa
   const im = body[Math.min(mip, body.length - 1)];
   const w = im.width;
   scratch ??= document.createElement("canvas");
-  if (scratch.width !== w) scratch.width = scratch.height = w;
+  // Both sides: a new canvas is 300 × 150, so checking the width alone left a 300 px one half height.
+  if (scratch.width !== w || scratch.height !== w) scratch.width = scratch.height = w;
   const c = scratch.getContext("2d");
   if (!c) return;
   c.setTransform(1, 0, 0, 1, 0, 0);
@@ -450,6 +470,22 @@ function potionSpill(ctx: CanvasRenderingContext2D, u: number, alpha: number) {
     }
   }
   ctx.restore();
+}
+
+/** Where each part flies as a Bloody unit falls apart: x, y (art units) and a turn, by the end. */
+const APART: Record<string, [number, number, number]> = {
+  back: [-16, -4, -40], legL: [-16, 6, -80], legR: [16, 6, 80], body: [0, 12, 14],
+  off: [-40, -26, -170], weapon: [42, -32, 210], front: [8, -46, 110],
+};
+function fallApart(t: number, seed: number): (k: string) => [number, number, number] | null {
+  const f = easeOutCubic(clamp01(t / 0.75));
+  const fall = 46 * t * t;
+  const flip = seed % 2 ? 1 : -1;
+  return (k) => {
+    const v = APART[k];
+    if (!v) return null;
+    return [v[0] * f, v[1] * f + (k === "body" ? fall * 0.3 : fall), v[2] * f * flip];
+  };
 }
 
 export interface ChibiOpts {
@@ -660,6 +696,16 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
   }
   if (A <= 0) return true;
 
+  // Bloody's range, from the health lost (0 at full health, on Low graphics and in portraits):
+  // the off arm is gone from half, a leg from four fifths (it leans on the other), and a death
+  // falls apart, each part flung its own way.
+  const w = o.wounds ?? 0;
+  const lostArm = gory && w >= 0.55 && !!unit.base.off;
+  const lostLeg = gory && w >= 0.8;
+  const hide = lostArm || lostLeg ? new Set([...(lostArm ? ["off"] : []), ...(lostLeg ? ["legL"] : [])]) : undefined;
+  if (lostLeg && pose !== "dying") Rot -= 5;
+  const apart = gory && pose === "dying" && amp > 0.6 ? fallApart(t, seed) : undefined;
+
   // Fit the art (about 132 × 128 units, chest to feet 57) in the unit's box:
   // its height ≈ 1.75 × `size`, the same room the shape characters use.
   const k = (o.size * 1.75) / 128;
@@ -692,11 +738,12 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
     ctx.restore();
   }
   if (o.pose === "dying" && !cute && o.key === "medic") potionSpill(ctx, u, baseAlpha);
-  // Bloody: a pool under the feet, spreading as it dies (it stays while the body fades).
+  // Bloody: a pool under the feet, bigger the more it has bled, spreading as it dies (it stays
+  // while the body fades).
   if (gory) {
     ctx.save();
     ctx.globalAlpha = baseAlpha;
-    drawPool(ctx, pose === "dying" ? easeOutCubic(clamp01(t / 0.7)) : 0);
+    drawPool(ctx, w, pose === "dying" ? easeOutCubic(clamp01(t / 0.7)) : 0);
     ctx.restore();
   }
   const C = m.C ?? 55;
@@ -705,29 +752,38 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
   ctx.rotate(rad(Rot));
   ctx.scale(S * SX, S * SY);
   ctx.translate(0, -C);
-  const w = o.wounds ?? 0;
   const paint = o.paintWounds;
   const wounds = w > 0.02 && paint;
   const cs: CuteState = { time, seed, hurt, joy };
-  drawParts(
-    ctx, R, order, P, mip, true,
-    gory || wounds || cute
-      ? (body) => {
-          if (gory || wounds)
-            woundsOnBody(ctx, body, mip, (c) => {
-              if (gory) paintWorn(c);
-              if (wounds) {
-                c.translate(0, 14);   // mostly on the chest, below the face
-                paint(c, Math.min(1, w));
-              }
-            });
-          if (cute) drawCuteFace(ctx, o.key, cs);
-        }
-      : undefined,
-    cute ? () => drawCuteEars(ctx, o.key, cs) : undefined,
-    gory ? (mips) => woundsOnBody(ctx, mips, mip, (c) => paintWeaponBlood(c, seed)) : undefined,
-  );
-  if (gory && pose !== "dying" && pose !== "spawn" && idleMotion()) drawDrip(ctx, time, seed);
+  drawParts(ctx, R, order, P, mip, !apart, {
+    afterBody:
+      gory || wounds || cute
+        ? (body) => {
+            if (gory || wounds)
+              woundsOnBody(ctx, body, mip, (c) => {
+                if (gory) paintWorn(c, w);
+                if (wounds) {
+                  c.translate(0, 14);   // mostly on the chest, below the face
+                  paint(c, Math.min(1, w));
+                }
+              });
+            if (cute) drawCuteFace(ctx, o.key, cs);
+          }
+        : undefined,
+    beforeBody: cute ? () => drawCuteEars(ctx, o.key, cs) : undefined,
+    onWeapon: gory && w > 0.25 ? (mips) => woundsOnBody(ctx, mips, mip, (c) => paintWeaponBlood(c, seed, w)) : undefined,
+    hide,
+    apart,
+  });
+  if (gory && !apart) {
+    const moving = idleMotion() ? time : 0;
+    if (lostArm) drawStump(ctx, unit.op[0], unit.op[1], 6, moving);
+    if (lostLeg) drawStump(ctx, -9, 45, 5, moving + 190);
+    if (pose !== "spawn" && w > 0.15 && idleMotion()) {
+      drawDrip(ctx, time, seed, 7.6, -9, w);
+      if (lostArm) drawDrip(ctx, time, seed + 3, unit.op[0], unit.op[1] + 4, w);
+    }
+  }
   if (pose === "attack" && TRAIL_UNITS.has(o.key)) {
     const tip = tipOf(o.key, R.parts.weapon, P.wpiv);
     if (tip) drawTrail(ctx, m, u, P.wpiv, tip);

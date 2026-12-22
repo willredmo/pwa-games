@@ -63,7 +63,10 @@ def herald():
     gold star, a star banner in one hand and a gold war horn in the other."""
     p = 'he'
     s = sgrads(p, 'blonde') + ground(30)
-    s += mark('back') + f'<path d="M-22 -30Q-44 -18 -40 8Q-36 18 -30 10Q-34 -6 -18 -20Z" fill="url(#{p}-hair)" {SW}/>'  # ponytail
+    # a neat ponytail tied high behind the head, falling behind the shoulder, clear of the horn
+    s += mark('back') + (f'<path d="M-16 -40Q-36 -40 -38 -22Q-40 -10 -32 -4Q-30 -14 -26 -20Q-22 -28 -12 -32Z" fill="url(#{p}-hair)" {SW}/>'
+                         f'<path d="M-30 -32Q-33 -22 -31 -12" stroke="#b07a2a" stroke-width="1.1" fill="none" opacity=".7"/>'
+                         f'<ellipse cx="-17" cy="-38" rx="3.4" ry="4.2" fill="url(#{p}-blue)" stroke="{I}" stroke-width="1.3"/>')
     s += mark('weapon') + (f'<g transform="translate(29 22) rotate(6)"><rect x="-1.8" y="-70" width="3.6" height="82" rx="1.5" fill="url(#{p}-wood)" {SW}/>'
                            f'<path d="M1.8 -68H26L20 -58L26 -48H1.8Z" fill="url(#{p}-blue)" {SW}/>' + star(13, -58, 5.5, f'url(#{p}-gold)', 1)
                            + f'<circle cy="-72" r="3" fill="url(#{p}-gold)" stroke="{I}" stroke-width="1.2"/></g>')
@@ -75,12 +78,14 @@ def herald():
     # cap with a feather
     s += f'<path d="M-25 -36Q-22 -54 0 -54Q22 -54 25 -36Q0 -42 -25 -36Z" fill="url(#{p}-blue)" {SW}/>'
     s += f'<path d="M-26 -36Q0 -44 26 -36" stroke="#e9c25a" stroke-width="2.4" fill="none"/>' + star(0, -46, 4.2, f'url(#{p}-gold)', 1)
-    s += f'<path d="M14 -48Q30 -70 42 -62Q30 -58 18 -44Z" fill="#ffffff" {SW}/><path d="M17 -48Q28 -60 38 -61" stroke="#c9d3de" stroke-width="1" fill="none"/>'
+    # a short white plume tucked into the band, sweeping back
+    s += (f'<path d="M12 -45Q14 -62 30 -64Q26 -58 28 -54Q22 -54 21 -49Q17 -48 16 -43Z" fill="#ffffff" {SW}/>'
+          f'<path d="M15 -45Q19 -56 27 -61" stroke="#c9d3de" stroke-width="1" fill="none"/>')
     s += mark('weapon') + arm(16, 8, 29, 22) + hand(p, 29, 22)
     # war horn in the other hand
     s += mark('off') + arm(-16, 8, -22, 22) + hand(p, -22, 22)
     # darker brass than her blonde hair, held out and down, its bell rim catching the light
-    s += (f'<g transform="translate(-5 9)"><path d="M-14 15Q-30 15 -36 -2L-47 -1Q-42 25 -16 23Z" fill="url(#{p}-brass)" {SW}/>'
+    s += (f'<g transform="translate(-1 17) rotate(-10)"><path d="M-14 15Q-30 15 -36 -2L-47 -1Q-42 25 -16 23Z" fill="url(#{p}-brass)" {SW}/>'
           f'<ellipse cx="-41.5" cy="-1.5" rx="6.6" ry="3.4" fill="#4a2a08" stroke="#ffe7a0" stroke-width="1.8" transform="rotate(-8 -41.5 -1.5)"/>'
           f'<ellipse cx="-41.5" cy="-1.5" rx="7.8" ry="4.4" fill="none" stroke="{I}" stroke-width="1.2" transform="rotate(-8 -41.5 -1.5)"/>'
           f'<path d="M-34 3Q-31 14 -18 18" stroke="#ffe7a0" stroke-width="1.3" fill="none" opacity=".85"/>'

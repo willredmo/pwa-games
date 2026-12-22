@@ -573,6 +573,11 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const scaled = (ms: number) => (ms / speedRef.current) * (prefersReducedMotion() ? 0.5 : 1);
 
   const setPose = (id: string, pose: Pose, ms: number) => {
+    // A falling unit stays fallen until the round ends (which resets every pose). Another pose
+    // over it (a Sentinel's Retaliate or a Bounty hunter's coin catch in a mutual kill, a second
+    // lethal hit restarting the fall) stood it back up on 0 health until the next unit stepped
+    // up (feedback 2026-12-22-6qc2nhmp).
+    if (posesRef.current[id]?.pose === "dying" && pose !== "spawn") return;
     posesRef.current[id] = { pose, start: performance.now(), duration: scaled(ms) };
   };
 

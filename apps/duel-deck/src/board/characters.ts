@@ -1428,7 +1428,7 @@ function drawWounds(ctx: CanvasRenderingContext2D, R: number, w: number, seed: n
     ctx.restore();
   }
   if (w > 0.5) {
-    ctx.globalAlpha *= 0.45 * Math.min(1, (w - 0.5) / 0.5);
+    ctx.globalAlpha *= 0.22 * Math.min(1, (w - 0.5) / 0.5);
     ctx.fillStyle = BLOOD_RGB[1];
     ctx.fillRect(-R * 1.5, -R * 1.5, R * 3, R * 3);
   }
