@@ -80,6 +80,8 @@ export interface Econ {
   tier: number;
   /** Unit types this side has banned from its own offers (`offerWeight`). */
   bans?: string[];
+  /** The only unit types this side is dealt (a daily challenge's), absent: all of them. */
+  only?: string[];
   /** The round an extra upgrade was last bought (one a round). */
   upgradeAt?: number;
   /** Paid unit rerolls this round (`rerollAt`): each costs 1 more than the last (feedback x4xzax6u). */

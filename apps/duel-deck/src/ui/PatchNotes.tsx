@@ -35,6 +35,8 @@ export const PATCH_NOTES: Release[] = [
       "On High graphics the units on the board are drawn at full detail.",
       "A unit at the level cap gets a gold trim on its card.",
       "🏰 Gauntlet: upgrades now come only from winning. After each win choose 1 of 3, and keep every upgrade you win to the end of the run. Fights deal no upgrades, and you no longer keep a unit: every fight starts from an empty row. Training now gives your first card in the next fight 2 extra levels, and the Mirror brings every upgrade you carry.",
+      "📅 The daily challenge is a whole fight now, like one of the Gauntlet's: a themed opponent with its own health, round after round until one of you runs out. Everyone gets the same opponent, the same 7 unit types to be dealt and the same 4 upgrades each day: choose 2 before the fight and hold them all match. Hard days are boss fights.",
+      "Your best result for each day is kept: the most health left, then the fewest rounds. Leave mid-fight and pick it up again from the calendar.",
     ],
   },
   {

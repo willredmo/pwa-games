@@ -24,8 +24,8 @@ import {
 // About folded away (open by itself when an update is waiting).
 
 export interface MenuPanelProps {
-  /** A Gauntlet fight: the only way out is back to the run, which keeps it. */
-  gauntlet?: boolean;
+  /** A Gauntlet fight or a daily challenge: the only way out is back to its screen, which keeps it. */
+  gauntlet?: "gauntlet" | "daily";
   onClose: () => void;
   onCodex: () => void;
   onNotes: () => void;
@@ -162,7 +162,7 @@ export function MenuPanel(props: MenuPanelProps) {
         ) : gauntlet ? (
           <div className="menu-actions menu-actions--one">
             <button className="menu-action" onClick={onExit}>
-              🏰 Leave the fight<small>Come back to it from the Gauntlet</small>
+              {gauntlet === "daily" ? "📅" : "🏰"} Leave the fight<small>Come back to it from {gauntlet === "daily" ? "the daily challenge" : "the Gauntlet"}</small>
             </button>
           </div>
         ) : online ? (

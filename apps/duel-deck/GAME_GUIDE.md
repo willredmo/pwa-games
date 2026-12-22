@@ -145,7 +145,9 @@ the whole match. Both sides can see each other's from the first battle.
 - **🗺️ Strategist:** the first upgrade comes in round 2, not round 3, and you
   start with 2 more gold.
 
-The tutorial and the daily challenge don't use them.
+The tutorial doesn't use them. In a Gauntlet fight or a daily challenge only
+the opponent may have one (and your own, in the Gauntlet, is chosen at the
+start of the run).
 
 ### Round events
 
@@ -165,7 +167,7 @@ toss if level), and what they take is gone.
 - **🍖 Feast:** all your units have +4 attack and +8 health this round.
 
 Online, the first player has 20 seconds, then gets the first offer. The
-tutorial and the daily challenge have no events.
+tutorial has no events.
 
 ## 8. Opponents and modes
 
@@ -181,9 +183,18 @@ tutorial and the daily challenge have no events.
   "pass the phone" cover, then both watch the battle. Whoever builds second
   goes first next round. Both get the upgrades unlocked on that phone (or all
   of them, with Unlocks on All). It has its own save and earns no XP.
-- **Daily challenge:** one round, the same for everyone that day (from the
-  date). Seven free units, 30🪙 for levels, slots and the day's upgrades, and
-  a fixed enemy row. Rated easy, medium or hard. Progression doesn't apply.
+- **📅 Daily challenge:** a whole fight against a themed CPU opponent, the
+  same for everyone that day (from the date), played like a Gauntlet fight:
+  you have 60 health, it has its own (45 on easy days, 50 on medium, 60 on
+  hard), and rounds go on until one of you runs out. The day sets the
+  opponent (hard days are bosses: the Tax Office, the Wall or the Swarm), its
+  starting row, the 7 unit types you're dealt (nothing else comes up in your
+  shop) and 4 upgrades: choose 2 before the fight and hold them all match.
+  No upgrades are dealt during it, and there's no commander of your own;
+  events, gold and the shop work as usual. Each day keeps your best win (most
+  health left, then fewest rounds) and your closest loss, and a fight left
+  part-way picks up again from the calendar (one at a time). Progression
+  doesn't apply, and it earns no XP.
 - **👻 Ghost duel:** play a real player's past match. Their rows arrive round
   by round exactly as they built them (with their commander and upgrades), so
   the ghost can't react to you; past the end of its recording its last row

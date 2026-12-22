@@ -10,7 +10,7 @@
 import { canMerge, capacityOf, cloneBoard, insertUnit, levelCapOf, makeUnit, mergeGain, occupants, sideUnits, upgradeUnit } from "../src/engine/board";
 import { resolveRound } from "../src/engine/combat";
 import { readFileSync } from "node:fs";
-import { CHALLENGE_UPGRADES, CH_GOLD, CH_START_SLOTS, CH_UPGRADE, ENEMY_ROW, answerCost, answerWins, challengeRound, dailyChallenge, pastDays } from "../src/game/challenge";
+import { CHALLENGE_UPGRADES, CH_PICKS, POOL_UNITS, POOL_UPGRADES, dailyChallenge, foeOf, pastDays, startChallenge } from "../src/game/challenge";
 import { KNIGHT_AT, OFFER_KEYS, UNITS, isMastered, synergyOf } from "../src/engine/units";
 import type { UnitTraits, AttackEvent, BattleEvent, Board, BuffEvent, HealEvent, RoundResult, Side, Unit } from "../src/engine/types";
 import {
@@ -1105,28 +1105,33 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
 // --- Daily challenge -----------------------------------------------------------
 
 {
-  // The same day always builds the same challenge (every player gets it), and
-  // every day is winnable by at least some sampled answer.
-  const days = pastDays("2026-11-02", 12);
+  // A fight against a themed opponent since 1.31.0. The same day always builds
+  // the same challenge (every player gets it).
+  const days = pastDays("2026-12-21", 30);
   const a = days.map((d) => JSON.stringify(dailyChallenge(d)));
-  const sizes = days.every((d) => {
+  const shape = days.every((d) => {
     const c = dailyChallenge(d);
-    return c.units.length === 7 && c.units.every((u) => u.level === 1) && c.upgrades.length === 4 && c.enemy.row.length === ENEMY_ROW && c.gold === CH_GOLD && c.slots === CH_START_SLOTS && c.winShare > 0;
+    const foe = foeOf(c);
+    return (
+      new Set(c.units).size === POOL_UNITS && c.units.some((k) => UNITS[k].archetype === "defense") &&
+      c.upgrades.length === POOL_UPGRADES && c.upgrades.every((id) => CHALLENGE_UPGRADES.includes(id)) &&
+      c.upgrades.every((id) => !c.upgrades.some((o) => getAugment(o)?.excludes?.includes(id))) &&
+      !!foe && foe.id !== "mirror" && (c.difficulty === "hard") === !!foe.boss && c.foeHp > 0 && c.row.length > 0
+    );
   });
-  check("challenge", "12 days: 7 level-1 units, 4 upgrades, the gold and slots, a 4-unit enemy, some answers win", sizes);
-  // Gold-driven (2026-12-03): what an answer costs, and that levels and slots land.
+  check("challenge", "30 days: 7 types with a front-liner, 4 upgrades that don't rule each other out, an opponent (bosses on hard days)", shape);
+  check("challenge", "a day builds the same every time", a.join() === days.map((d) => JSON.stringify(dailyChallenge(d))).join());
+  check("challenge", "every challenge upgrade is a carried kind: none choose-a-unit", CHALLENGE_UPGRADES.every((id) => !!getAugment(id) && !getAugment(id)!.target));
   const c0 = dailyChallenge(days[0]);
-  const spend = { row: [0, 1, 2, 3], levels: [2, 0, 1, 0], upgrades: [c0.upgrades[0]], slots: 4 };
-  check("challenge", "an answer's cost: a slot 3, an upgrade 8, levels 4+5 and 4", answerCost(c0, spend) === 3 + CH_UPGRADE + 4 + 5 + 4, answerCost(c0, spend));
-  const built = challengeRound(c0, spend);
-  const row = occupants(built.board, PLAYER, 0);
-  check("challenge", "the row holds its bought slot, and bought levels land", row.length === 4 && row[0].merges + 1 === 3 && row[2].merges + 1 === 2, row.map((u) => u.merges + 1));
-  const again = days.map((d) => {
-    const c = dailyChallenge(d);
-    return answerWins(c, { row: [0, 1, 2], upgrades: c.upgrades.slice(0, 2) });
-  });
-  check("challenge", "an answer's result never changes (deterministic)", again.join() === days.map((d) => { const c = dailyChallenge(d); return answerWins(c, { row: [0, 1, 2], upgrades: c.upgrades.slice(0, 2) }); }).join() && a.join() === days.map((d) => JSON.stringify(dailyChallenge(d))).join());
-  check("challenge", "challenge upgrades are all offered, none choose-a-unit", CHALLENGE_UPGRADES.every((id) => !!getAugment(id) && !getAugment(id)!.target));
+  const m = startChallenge(c0, c0.upgrades.slice(0, CH_PICKS));
+  const offers = Array.from({ length: 40 }, () => rollOffer(5, m.player)).flat();
+  check(
+    "challenge",
+    "a fight: round 1, both healths, its row placed, your picks held, only the day's units dealt, no upgrade rounds",
+    m.round === 1 && m.board.hp.player === c0.hp && m.board.hp.enemy === c0.foeHp && sideUnits(m.board, "enemy").length === c0.row.length &&
+      c0.upgrades.slice(0, CH_PICKS).every((id) => m.player.active.includes(id)) && offers.every((k) => c0.units.includes(k)) && m.board.rules?.upgrades === false,
+    { offers: [...new Set(offers)], units: c0.units },
+  );
 }
 
 // --- A prismatic for every unit (2026-12-03) ---------------------------------

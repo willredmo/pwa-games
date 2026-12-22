@@ -1,27 +1,31 @@
-import { useEffect, useMemo, useState } from "react";
-import { sideUnits } from "../engine/board";
+import { useMemo, useState } from "react";
 import { getAugment, rarityOf } from "../game/augments";
 import {
+  CH_PICKS,
+  LEVEL_LABEL,
   PAST_DAYS,
-  type Challenge,
-  challengeRound,
+  type ChallengeEnd,
   dailyChallenge,
   dayKey,
   difficultyOf,
+  foeOf,
+  loadFight,
   loadResults,
   pastDays,
-  type ChallengeLevel,
 } from "../game/challenge";
+import { getCommander } from "../game/commanders";
+import { unitAt } from "../game/gauntlet";
 import { ENEMY } from "../game/match";
+import { UNITS } from "../engine/units";
 import { UnitPortrait } from "./UnitPortrait";
 
 // The daily challenge screen: a calendar of the playable days (the last
 // PAST_DAYS, today included), each marked with its difficulty and a ✓ once
-// beaten on this device, and the chosen day's enemy and Play. Playing mounts
-// a Game in challenge mode, which runs the picks on the normal board
-// (game/challenge.ts has the rules); App comes back here with the result.
+// beaten on this device, then the chosen day's opponent, your units, and the
+// day's upgrades to choose from before Fight. A fight is a saved match that
+// Game plays like a Gauntlet fight (game/challenge.ts has the rules); App comes
+// back here with how it went.
 
-const LEVEL_LABEL: Record<ChallengeLevel, string> = { easy: "Easy", medium: "Medium", hard: "Hard" };
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 
 const monthOf = (day: string) => day.slice(0, 7);
@@ -46,10 +50,11 @@ function weeksOf(month: string): (string | null)[][] {
 
 export interface ChallengeScreenProps {
   day: string;
-  /** The last try's result, to show as the screen comes back. */
-  last?: boolean;
+  /** How the fight just played went, to show as the screen comes back. */
+  last?: ChallengeEnd;
   onDay: (day: string) => void;
-  onPlay: (day: string) => void;
+  /** Fight the day: a new fight holding `picks`, or the one left part-way. */
+  onPlay: (day: string, picks: string[]) => void;
   onClose: () => void;
 }
 
@@ -59,17 +64,6 @@ export function ChallengeScreen({ day, last, onDay, onPlay, onClose }: Challenge
   const months = useMemo(() => [...new Set([...playable].map(monthOf))].sort(), [playable]);
   const [month, setMonth] = useState(() => monthOf(day));
   const results = useMemo(loadResults, [day, last]);
-  const result = results[day];
-  // Building a day fights a few hundred sample rounds (~0.1 s on a desktop,
-  // more on a phone), so it runs after the calendar has painted, not in render.
-  const [ch, setCh] = useState<Challenge | null>(null);
-  useEffect(() => {
-    setCh(null);
-    const t = window.setTimeout(() => setCh(dailyChallenge(day)), 30);
-    return () => window.clearTimeout(t);
-  }, [day]);
-  // The enemy as it will fight: its upgrades applied.
-  const enemy = useMemo(() => (ch ? sideUnits(challengeRound(ch, { row: [], upgrades: [] }).board, ENEMY) : []), [ch]);
   const won = [...playable].filter((d) => results[d]?.wonAt).length;
   const at = months.indexOf(month);
 
@@ -83,8 +77,8 @@ export function ChallengeScreen({ day, last, onDay, onPlay, onClose }: Challenge
           </button>
         </div>
         <p className="panel__hint">
-          One round, the same for everyone each day. The day's units are level 1 and free to place; spend its gold on levels,
-          its upgrades and more slots, then beat the enemy row. {won > 0 && <b>{won} completed.</b>}
+          A new fight every day, the same for everyone: one opponent, round after round until one of you runs out of
+          health, with the day's units and upgrades. {won > 0 && <b>{won} won.</b>}
         </p>
 
         <div className="cal">
@@ -122,7 +116,7 @@ export function ChallengeScreen({ day, last, onDay, onPlay, onClose }: Challenge
                     }
                     disabled={!open}
                     aria-pressed={d === day}
-                    aria-label={`${longDate(d)}${open ? `, ${LEVEL_LABEL[level!]}` : ""}${done ? ", completed" : tried ? ", tried" : ""}`}
+                    aria-label={`${longDate(d)}${open ? `, ${LEVEL_LABEL[level!]}` : ""}${done ? ", won" : tried ? ", tried" : ""}`}
                     onClick={() => onDay(d)}
                   >
                     <span className="cal__num">{Number(d.slice(8))}</span>
@@ -137,55 +131,132 @@ export function ChallengeScreen({ day, last, onDay, onPlay, onClose }: Challenge
             <span className="cal__key cal__key--easy">• Easy</span>
             <span className="cal__key cal__key--medium">• Medium</span>
             <span className="cal__key cal__key--hard">• Hard</span>
-            <span className="cal__key cal__key--done">✓ Completed</span>
+            <span className="cal__key cal__key--done">✓ Won</span>
           </p>
         </div>
 
-        <div className="challenge__pick">
-          <div className="challenge__day">
-            <strong>{dayTitle(day, today)}</strong>
-            <span className={`challenge__level challenge__level--${difficultyOf(day)}`}>{LEVEL_LABEL[difficultyOf(day)]}</span>
-            <span className={`challenge__status${result?.wonAt ? " challenge__status--done" : ""}`}>
-              {result?.wonAt
-                ? `✓ Completed in ${result.wonIn} ${result.wonIn === 1 ? "try" : "tries"}`
-                : result
-                  ? `${result.tries} ${result.tries === 1 ? "try" : "tries"}`
-                  : "Not tried yet"}
-            </span>
-          </div>
-          {last !== undefined && (
-            <p className={`challenge__last challenge__last--${last ? "won" : "lost"}`} role="status">
-              {last ? "🏆 You held the row! Challenge complete." : "💥 Not this time. Try a different row or upgrades."}
-            </p>
-          )}
-          {/* Stats written out, not in a tooltip: a phone has no hover. */}
-          <div className="challenge__enemy" aria-label="Enemy row, front first" aria-busy={!ch}>
-            {!ch && <span className="challenge__building">Building the day…</span>}
-            {enemy.map((u) => (
-              <span key={u.id} className="challenge__foe" aria-label={`${u.name} level ${u.merges + 1}: attack ${u.atk}, health ${u.maxHp}`}>
-                <UnitPortrait unitKey={u.key} side="enemy" size={30} merges={u.merges} />
-                <small>Lv{u.merges + 1}</small>
-                <small className="challenge__foe-stats">
-                  <span className="stat--atk">⚔{u.atk}</span> <span className="stat--hp">♥{u.maxHp}</span>
-                </small>
-              </span>
-            ))}
-          </div>
-          <div className="challenge__ups">
-            {(ch?.enemy.upgrades ?? []).map((id) => {
-              const a = getAugment(id);
-              return a ? (
-                <span key={id} className={`result-upgrade result-upgrade--${rarityOf(a)}`} title={a.description}>
-                  {a.icon} {a.name}
-                </span>
-              ) : null;
-            })}
-          </div>
-          <button className="primary-btn challenge__play" onClick={() => onPlay(day)} disabled={!ch}>
-            {result?.wonAt ? "↻ Play again" : result ? "↻ Try again" : "▶ Play"}
-          </button>
-        </div>
+        <DayPanel key={day} day={day} today={today} last={last} onPlay={onPlay} />
       </div>
+    </div>
+  );
+}
+
+/** How a day has gone on this device, in a few words. */
+function statusOf(r: ReturnType<typeof loadResults>[string] | undefined): string {
+  if (!r) return "Not tried yet";
+  const fights = `${r.tries} ${r.tries === 1 ? "fight" : "fights"}`;
+  if (r.best) return `✓ Best: ♥${r.best.hp} left in ${r.best.rounds} rounds · ${fights}`;
+  if (r.wonAt) return `✓ Won · ${fights}`;
+  return r.closest !== undefined ? `${fights} · closest: its ♥${r.closest} left` : fights;
+}
+
+/** The chosen day: the opponent, your units, the upgrades to choose, and Fight. */
+function DayPanel({ day, today, last, onPlay }: { day: string; today: string; last?: ChallengeEnd; onPlay: (day: string, picks: string[]) => void }) {
+  // About a millisecond: no need to defer it past the first paint any more.
+  const ch = useMemo(() => dailyChallenge(day), [day]);
+  const foe = foeOf(ch);
+  const result = loadResults()[day];
+  const fight = loadFight();
+  const resuming = fight?.day === day ? fight : null;
+  const [picks, setPicks] = useState<string[]>(() => resuming?.picks ?? result?.picks?.filter((id) => ch.upgrades.includes(id)) ?? []);
+  const toggle = (id: string) =>
+    setPicks((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < CH_PICKS ? [...p, id] : [...p.slice(1), id]));
+  const ready = !!resuming || picks.length === Math.min(CH_PICKS, ch.upgrades.length);
+  const row = useMemo(() => ch.row.map((u) => unitAt(u.key, u.level, ENEMY)), [ch]);
+  const commander = ch.commander ? getCommander(foe.commander) : undefined;
+  const isBest = last?.won && result?.best && result.best.hp === Math.max(0, last.hp) && result.best.rounds === last.rounds;
+
+  return (
+    <div className="challenge__pick">
+      <div className="challenge__day">
+        <strong>{dayTitle(day, today)}</strong>
+        <span className={`challenge__level challenge__level--${ch.difficulty}`}>{LEVEL_LABEL[ch.difficulty]}</span>
+        <span className={`challenge__status${result?.wonAt ? " challenge__status--done" : ""}`}>{statusOf(result)}</span>
+      </div>
+      {last && (
+        <p className={`challenge__last challenge__last--${last.won ? "won" : "lost"}`} role="status">
+          {last.won
+            ? `🏆 ${foe.name} beaten with ♥${Math.max(0, last.hp)} left, in ${last.rounds} rounds.${isBest && (result?.tries ?? 0) > 1 ? " A new best!" : ""}`
+            : `💥 Beaten by ${foe.name} in round ${last.rounds}. It had ♥${Math.max(0, last.foeHp)} left.`}
+        </p>
+      )}
+
+      <div className="challenge__foe-card">
+        <span className="challenge__foe-icon" aria-hidden="true">{foe.icon}</span>
+        <span className="challenge__foe-text">
+          <strong>{foe.name}</strong>
+          <small>{foe.blurb}{commander ? ` With its ${commander.icon} ${commander.name}.` : ""}</small>
+        </span>
+        <span className="challenge__hp" aria-label={`Its health ${ch.foeHp}, yours ${ch.hp}`}>
+          <span className="stat--hp">♥{ch.foeHp}</span>
+          <small>you ♥{ch.hp}</small>
+        </span>
+      </div>
+      {/* Stats written out, not in a tooltip: a phone has no hover. */}
+      <div className="challenge__enemy" aria-label="Its starting row, front first">
+        {row.map((u) => (
+          <span key={u.id} className="challenge__foe" aria-label={`${u.name} level ${u.merges + 1}: attack ${u.atk}, health ${u.maxHp}`}>
+            <UnitPortrait unitKey={u.key} side="enemy" size={30} merges={u.merges} />
+            <small>Lv{u.merges + 1}</small>
+            <small className="challenge__foe-stats">
+              <span className="stat--atk">⚔{u.baseAtk}</span> <span className="stat--hp">♥{u.baseMaxHp}</span>
+            </small>
+          </span>
+        ))}
+        {ch.foeUpgrades.map((id) => {
+          const a = getAugment(id);
+          return a ? (
+            <span key={id} className={`result-upgrade result-upgrade--${rarityOf(a)}`}>
+              {a.icon} {a.name}
+            </span>
+          ) : null;
+        })}
+      </div>
+
+      <span className="match-settings__label">Your cards: only these {ch.units.length} are dealt</span>
+      <div className="challenge__units">
+        {ch.units.map((k) => (
+          <span key={k} className="challenge__unit" title={UNITS[k].name}>
+            <UnitPortrait unitKey={k} side="player" size={30} />
+            <small>{UNITS[k].name}</small>
+          </span>
+        ))}
+      </div>
+
+      <span className="match-settings__label">
+        {resuming ? "Your upgrades for this fight" : `Choose ${CH_PICKS} upgrades: you hold them all fight`}
+      </span>
+      <div className="run-options" role="group" aria-label="Upgrades">
+        {ch.upgrades.map((id) => {
+          const a = getAugment(id);
+          if (!a) return null;
+          const on = picks.includes(id);
+          return (
+            <button
+              key={id}
+              className={`run-option run-option--wide${on ? " run-option--on" : ""}`}
+              aria-pressed={on}
+              disabled={!!resuming && !on}
+              onClick={() => !resuming && toggle(id)}
+            >
+              <span className="run-option__icon" aria-hidden="true">{on ? "✓" : a.icon}</span>
+              <span>
+                <strong className={`run-rarity--${rarityOf(a)}`}>{a.name}</strong>
+                <small>{a.description}</small>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {fight && !resuming && <p className="run-note">Starting this drops your unfinished fight ({dayTitle(fight.day, today)}).</p>}
+      <button className="primary-btn challenge__play run-go" onClick={() => onPlay(day, picks)} disabled={!ready}>
+        {resuming
+          ? `▶ Continue · round ${resuming.match.round}`
+          : ready
+            ? `⚔ Fight ${foe.name}`
+            : `Choose ${CH_PICKS - picks.length} more upgrade${CH_PICKS - picks.length === 1 ? "" : "s"}`}
+      </button>
     </div>
   );
 }

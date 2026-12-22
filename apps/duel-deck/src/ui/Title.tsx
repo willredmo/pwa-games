@@ -57,8 +57,8 @@ export interface TitleProps {
   gauntletNote: string;
   /** Open the daily challenge. */
   onChallenge: () => void;
-  /** Today's challenge is won on this device. */
-  challengeDone: boolean;
+  /** Under the Daily button: a fight in progress, today won, or what it is. */
+  challengeNote: string;
   onNotes: () => void;
   /** Patch notes for this version haven't been opened yet: show a dot. */
   newNotes: boolean;
@@ -152,7 +152,7 @@ export function Title(props: TitleProps) {
             🏰 Gauntlet <small>{props.gauntletNote}</small>
           </button>
           <button className="title-btn" onClick={props.onChallenge}>
-            📅 Daily <small>{props.challengeDone ? "✓ Done today" : "One round a day"}</small>
+            📅 Daily <small>{props.challengeNote}</small>
           </button>
         </div>
 

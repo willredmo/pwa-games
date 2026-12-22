@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Difficulty, MatchRules } from "./game/match";
 import { loadMatch, loadSettings, saveSettings, type SavedMatch, type Settings } from "./game/save";
 import { audioContext, setSoundEnabled, unlockSound } from "./game/sound";
@@ -25,7 +25,7 @@ import { GauntletScreen } from "./ui/Gauntlet";
 import type { Ghost } from "./game/ghost";
 import { findGhost, setSharing, sharingOn, syncRating } from "./online/ghosts";
 import { FIGHTS, endFight, fightLabel, getFoe, loadRun, runScore, runXp, saveRun, type Gauntlet } from "./game/gauntlet";
-import { dailyChallenge, dayKey, loadResults, recordTry } from "./game/challenge";
+import { LEVEL_LABEL, dailyChallenge, dayKey, foeOf, loadFight, loadResults, recordTry, saveFight, startChallenge as challengeMatch, type ChallengeEnd } from "./game/challenge";
 import { awardRun, recordRun, useProgress, type XpAward } from "./online/progress";
 import { seatNames } from "./game/hotseat";
 import { styleUnlockLevel } from "./game/progression";
@@ -124,8 +124,10 @@ export default function App() {
   /** The account screen. Opens by itself on the way back from a Google redirect, to show how it went. */
   const [accountOpen, setAccountOpen] = useState(googleRedirectPending);
   const [progressOpen, setProgressOpen] = useState(false);
-  /** The daily challenge screen: which day, the last answer and how it went. */
-  const [challengeView, setChallengeView] = useState<{ day: string; last?: boolean } | null>(null);
+  /** The daily challenge screen: which day, and how the fight just played went. */
+  const [challengeView, setChallengeView] = useState<{ day: string; last?: ChallengeEnd } | null>(null);
+  /** The daily fight that just ended, for the screen it goes back to. */
+  const challengeLast = useRef<ChallengeEnd | undefined>(undefined);
 
   /** The Gauntlet run (its own save), its screen, and what it earned once over. */
   const [gauntlet, setGauntlet] = useState<Gauntlet | null>(loadRun);
@@ -226,11 +228,21 @@ export default function App() {
     setScreen("game");
   };
 
-  /** Play a day's challenge in a Game (its picks on the normal board), then back to the calendar. */
-  const startChallenge = (day: string) => {
+  /**
+   * Fight a day's challenge: the one left part-way for that day, or a new one
+   * holding `picks` (its upgrades). One fight is kept at a time, so starting
+   * another day's drops it. Back to the calendar after.
+   */
+  const startChallenge = (day: string, picks: string[] = []) => {
     if (settings.sound) unlockSound();
+    let fight = loadFight();
+    if (fight?.day !== day) {
+      fight = { day, picks, match: challengeMatch(dailyChallenge(day), picks) };
+      saveFight(fight);
+    }
+    challengeLast.current = undefined;
     setChallengeView({ day });
-    setRun({ id: ++runId.n, resume: null, difficulty: "normal", challenge: { day } });
+    setRun({ id: ++runId.n, resume: fight.match, difficulty: fight.match.difficulty ?? "normal", challenge: { day } });
     setScreen("game");
   };
 
@@ -273,13 +285,35 @@ export default function App() {
       saveSession(null);
       setSavedOnline(null);
     }
-    // A Gauntlet fight goes back to its run.
+    // A Gauntlet fight goes back to its run, a daily challenge to its calendar.
     if (run?.gauntlet) setGauntletOpen(true);
+    if (run?.challenge) setChallengeView({ day: run.challenge.day, last: challengeLast.current });
     setRun(null);
     setScreen("title");
     setSaved(loadMatch()); // may have been cleared, or advanced several rounds
     setSavedHotseat(loadMatch("hotseat"));
     setSavedGhost(loadMatch("ghost"));
+  };
+
+  /** A daily challenge's fight in Game: saved as it goes, recorded once decided. */
+  const challengeProps = (day: string) => {
+    const ch = dailyChallenge(day);
+    return {
+      foe: foeOf(ch),
+      label: "Daily challenge",
+      sub: `${foeOf(ch).name} · ${LEVEL_LABEL[ch.difficulty]}`,
+      daily: true,
+      onSave: (match: SavedMatch) => {
+        const f = loadFight();
+        if (f?.day === day) saveFight({ ...f, match });
+      },
+      onEnd: (end: ChallengeEnd) => {
+        const picks = loadFight()?.picks;
+        saveFight(null);
+        recordTry(day, end, picks);
+        challengeLast.current = { won: end.won, hp: end.hp, foeHp: end.foeHp, rounds: end.rounds };
+      },
+    };
   };
 
   const rejoin = async () => {
@@ -332,19 +366,9 @@ export default function App() {
                     else keepRun(next);
                   },
                 }
-              : undefined
-          }
-          challenge={
-            run.challenge && {
-              ch: dailyChallenge(run.challenge.day),
-              onTry: (won) => recordTry(run.challenge!.day, won)[run.challenge!.day],
-              onExit: (last) => {
-                setChallengeView({ day: run.challenge!.day, last });
-                setRun(null);
-                setScreen("title");
-              },
-              onRestart: () => startChallenge(run.challenge!.day),
-            }
+              : run.challenge
+                ? challengeProps(run.challenge.day)
+                : undefined
           }
           speed={settings.speed}
           onSpeed={(speed) => setSettings((s) => ({ ...s, speed }))}
@@ -415,7 +439,7 @@ export default function App() {
           }}
           onGauntlet={() => setGauntletOpen(true)}
           gauntletNote={gauntlet && gauntlet.stage !== "over" ? `In progress · ${gauntlet.fight} of ${FIGHTS} won` : "Eight fights, one life"}
-          challengeDone={!!loadResults()[dayKey()]?.wonAt}
+          challengeNote={loadFight() ? `In progress · round ${loadFight()!.match.round}` : loadResults()[dayKey()]?.wonAt ? "✓ Won today" : "A new fight every day"}
           onNotes={() => {
             setNotes(true);
             setNewNotes(false);

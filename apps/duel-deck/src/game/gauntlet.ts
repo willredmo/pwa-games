@@ -1,7 +1,7 @@
 import { insertUnit, makeUnit, mergeGain } from "../engine/board";
 import { OFFER_KEYS } from "../engine/units";
 import type { Archetype, Side, Unit } from "../engine/types";
-import { OFFERED_AUGMENTS, RARITIES, createAugmentState, getAugment, hash01, newUpgradeSeed, rarityOf, takeAugment, type AugmentDef, type Rarity } from "./augments";
+import { OFFERED_AUGMENTS, RARITIES, createAugmentState, type AugmentState, getAugment, hash01, newUpgradeSeed, rarityOf, takeAugment, type AugmentDef, type Rarity } from "./augments";
 import { dealCommanders, takeCommander, type Commander } from "./commanders";
 import { earnRound, econOf } from "./economy";
 import { ENEMY, OFFER_COUNT, newBoard, refreshForRound, rollOffer, type Difficulty, type Unlocks } from "./match";
@@ -134,7 +134,7 @@ export function choicesFor(run: Gauntlet): { foe: Foe; reward: Reward }[] {
 }
 
 /** A unit of `key` grown to `level`, as merges of its own type would. */
-function unitAt(key: string, level: number, side: Side): Unit {
+export function unitAt(key: string, level: number, side: Side): Unit {
   const u = makeUnit(key, side);
   while (u.merges < level - 1) {
     const g = mergeGain(key, undefined, u.merges);
@@ -203,9 +203,7 @@ export function startFight(run: Gauntlet, foe: Foe, reward: Reward): Gauntlet {
   const up = TIER_LEVELS[run.tier];
   const mirror = foe.id === "mirror";
   if (hasCommander(run.tier, run.fight)) takeCommander(enemy, mirror ? (run.commander ?? "captain") : foe.commander);
-  if (foe.id === "office") theirs.office = 1;
-  if (foe.id === "wall") enemy.forced = "defense" satisfies Archetype;
-  if (foe.id === "swarm") theirs.slots = 8;
+  bossRules(foe, enemy);
   // Banned from everything else, so it's dealt its own units, plus a few others
   // in the early fights: the fewer types it buys, the faster it merges.
   const own = mirror ? MIRROR_UNITS : foe.units;
@@ -239,6 +237,14 @@ export function startFight(run: Gauntlet, foe: Foe, reward: Reward): Gauntlet {
     seed: `${run.seed}:${run.fight}`,
   };
   return { ...run, stage: "fight", foe: foe.id, reward, match, gold: undefined, recruit: undefined };
+}
+
+/** The rule a boss breaks (the Mirror's is its upgrades, set by the caller). */
+export function bossRules(foe: Foe, enemy: AugmentState): void {
+  const theirs = econOf(enemy);
+  if (foe.id === "office") theirs.office = 1;
+  if (foe.id === "wall") enemy.forced = "defense" satisfies Archetype;
+  if (foe.id === "swarm") theirs.slots = 8;
 }
 
 /** The Mirror's own cards: it starts with your commander and your upgrades. */

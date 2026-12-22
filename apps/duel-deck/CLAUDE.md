@@ -1573,7 +1573,8 @@ behind on health first (a tie is a coin toss from the seed).
   `openTurn` in a round when only it is due.
 - Setting `MatchRules.commanders` (absent = on), in the room's rules too, and telemetry
   `cmd` = `{ p, e? }`: **deploy the database rules before the release**, or hosting fails.
-- Not in the tutorial or a daily challenge.
+- Not in the tutorial. In a Gauntlet fight or a daily challenge yours is set when the fight is
+  built (a run's choice; none in a challenge), and the opponent's comes with it.
 - **Two players on one machine:** run the dev server and open it at `localhost` and at `[::1]`
   in two tabs: separate storage, so separate players (no telemetry in dev). The room is
   real: leave the duel afterwards.
@@ -2155,100 +2156,54 @@ Hard 71% (1000 matches), Normal 96% (was 85%; the 3-pick Hard 94%). Median
 match vs Normal 15 rounds. ~21 ms a commit on a desktop (p90 37), ~4 ms an
 upgrade choice. Online play is untouched (no `PROTOCOL` bump).
 
-### Daily challenge on gold (2026-12-03, the user's call)
-The day's 7 units are **level 1 and free to place**; the row starts with
-`CH_START_SLOTS` 3 (buy more up to `CH_MAX_SLOTS` 6 at `chSlotCost` 3, 5, 7);
-`CH_GOLD` 30 buys levels (`levelCost`, as in a match), the day's 4 upgrades
-(`CH_UPGRADE` 8 each, any of them, bought one at a time from the strip or the
-⬆ Upgrade button; "Cancel · keep your gold"; no rerolls) and slots. The
-enemy is `ENEMY_ROW` 4 units. `ChallengeAnswer` gained `levels` and `slots`;
-`answerCost` prices one; `randomAnswer` (the generator's sample) buys random
-slots, fills the row, then makes random affordable purchases. The upgrade
-check is now only "no dead card" (the pair spread went with the pairs). Bands
-held: 15 days measured all in band, 10-200 ms each. Buying an upgrade clears
-the undo stack. In Game, a challenge's cards are free (`placeFromOffer`
-charges no gold), `picksLeft` is the cards left to place, the pick label
-reads "Units are free · N/M slots", and the challenge has its own gold bar
-(Slot, Upgrade, Level). **Every day's content changed again.**
+### Daily challenge: a Gauntlet-style fight (game/challenge.ts, ui/Challenge.tsx; 1.30.0)
+The user's call, 2026-12-21: "for daily challenge make it more. like one of the gauntlet
+fights with multiple rounds". Until then a challenge was one round against a fixed row (see
+"Until 1.30.0" below).
+- **The day** (`dailyChallenge(day)`, from the UTC date alone: FNV-1a + mulberry32, so every
+  device builds the same): difficulty (the seed's first draw, so `difficultyOf` reads it
+  without building), an opponent from the Gauntlet's `FOES` (easy/medium) or `BOSSES`
+  without the Mirror (hard days are boss days), its starting row and extra card types,
+  your 7 unit types (distinct, at least one defense unit) and 4 upgrades. ~0.3 ms a day: no
+  sampling any more, so the calendar builds it in render.
+- **The fight is a saved match**, like a Gauntlet fight: `startChallenge(ch, picks)` builds
+  round 1 with `upgrades: false`, both healths (`CH_HP` 60 for you, `SPEC[level].hp` for it,
+  Swarm × 0.45), its row placed (`unitAt`), its commander (medium/hard, bosses always), boss
+  rules (`bossRules`, shared with `startFight`) and its upgrades (medium/hard, bosses
+  always), and your 2 chosen upgrades held. Game plays it through its `gauntlet` prop with
+  `daily: true` (the menu says where to come back to, `sub` names the opponent and level on
+  the opening banner, `onEnd` now also gives `foeHp`). Events happen as in any match (dealt
+  from the day's seed), so do gold, the shop and heals; no commander of your own.
+- **Your cards are held to the day's 7 types** by `Econ.only` (`offerWeight` gives 0 to the
+  rest). The opponent is held to its own types plus `SPEC.extra` others by bans, as in the
+  Gauntlet. The shop's draws are random, so two players' fights differ after round 1.
+- **Upgrades** (`CHALLENGE_UPGRADES`: `canKeep`, so no choose-a-unit or health-cost ones,
+  no Tactician, no Warlord): 4 gold ones (silver, then prismatic, fill in), each changing
+  some unit of the day's (`touches`), at most one that changes every unit alike, none
+  excluding another. Choose `CH_PICKS` 2 on the calendar before Fight.
+- **One fight is kept at a time** (`duel-deck:daily`: day, picks, match), saved every round
+  (`onSave`), never touching `duel-deck:match`. Play on a day with a fight in progress says
+  Continue; starting another day's drops it (the screen warns). The title's Daily button
+  says "In progress · round N".
+- **Results** (`duel-deck:challenges`, `recordTry` at `onEnd`): tries, first win, the best
+  win (`best`: most health left, then fewest rounds) and the closest loss (`closest`: its
+  health left), and the last picks (chosen again next time). The calendar's ✓ is any win;
+  results from before 1.30.0 keep their ✓ (for the old puzzles). Never logged, no XP.
+- **Tuning: `pnpm daily [days] [--tries=3] [--bot=hard|normal]`** plays each day with the
+  bot (its own two best upgrades) through `scripts/playMatch.ts` (shared with `pnpm
+  gauntlet`). Hard bot over 90 days × 4: easy ~87%, medium ~45-55%, hard ~30% (the Tax
+  Office and the Swarm win most); won fights mostly end at full health in 6-9 rounds.
+  `SPEC` easy 45♥ lead Lv2, medium 50♥ Lv2 + one Lv1, hard 60♥ Lv2 + one Lv1, all Normal
+  CPU. **Every day's content changed** (past days too).
+- `pnpm upgrades` checks 30 days build the same twice, have the right shape, and that a
+  built fight deals only the day's units with the picks held.
 
-### Daily challenge (game/challenge.ts, ui/Challenge.tsx; 1.11.0)
-A player's idea: one round a day, the same for everyone. `dailyChallenge(day)`
-builds it from the UTC date alone (FNV-1a + mulberry32; the engine has no
-randomness), so every device gets the same challenge and every answer the
-same fight, for as long as the build's rules and upgrade pool are the same:
-**a balance change can change a day's challenge**. A day has 7 units with
-levels, 4 upgrades (take 2; `CHALLENGE_UPGRADES`: no choose-a-unit,
-strategy or match-history ones), 5 slots, and an enemy row with 1–2
-upgrades. Progression doesn't apply: everything is available. Difficulty
-(easy/medium/hard, the seed's first draw, so `difficultyOf` reads it without
-building the day) is measured: 120 random answers through the real engine,
-and the enemy's levels nudged until the winning share is in the band
-(never a day with no sampled win); reworked 2026-11-12, see "Challenge
-review" below. ~30–350 ms a day on a desktop, cached per page.
-
-**Played on the normal board** (the user's call, 2026-11-02: the first
-version's own list UI looked too unlike the game). `Game` takes
-`challenge: { ch, onDone }`: the board starts with the enemy row placed
-(`challengeRound` with an empty answer) and the phase is "pick", with the 7
-units as the offer (cards show their level and stats via `chPool`; two rows,
-`.hand--many`) and `slots` picks. **Units first, upgrades after** (the user's
-call, 1.11.3: many upgrades only make sense against the units you hold): the
-day's 4 cards stay in view in `.ch-upgrades` (tap for `AugmentPanel preview`,
-read-only), and the Battle button reads "⬆ Choose upgrades" (`chUpgradesDue`;
-needs a unit placed), which opens the panel in "augment": taken one after
-another (`pickUpgrades` choices, no rerolls; keyed per choice so it resets,
-its `hint` replaces the rarity line), with "← Back to your units". Then back
-to "pick" to reorder with them applied, and Battle. `resetChallengeUpgrades`
-(Change, or Back) puts them all back. Undo re-applies the upgrades to the
-restored row, since it can reach a move from before they were taken.
-Challenge upgrades exclude strategy ones, so taking one never trims the row.
-A card always places (`grownUnit` at its level): `dropActionFor` never
-merges or replaces for a challenge, and there's no reroll, freeze or
-picks-left confirm. Placed units still reorder and merge as usual. Battle
-fights the placed enemy (no `aiCommit`); since 2026-11-12 a try ends on the
-board with a result card (see "Challenge review" below).
-
-**The screen** (title's 📅 button): a month calendar of the last
-`PAST_DAYS` (90), each day dotted by difficulty, outlined once tried and
-green with a ✓ once beaten (`duel-deck:challenges` on this device: tries,
-first win and in how many), and the chosen day's enemy, status and Play.
-Never saved, logged or awarded XP. `pnpm upgrades` checks a dozen days build
-full and winnable, and stay the same.
-
-**Challenge review (2026-11-12; the user: challenges "don't feel good to
-play").** A review solved 30 days exhaustively (every ordered row of 3–5
-from the pool × every upgrade pair through `resolveRound`, ~21k fights a
-day) and found: a loss taught nothing and a retry rebuilt from nothing (17
-taps); 39 of 120 offered cards could change no result (unit upgrades for
-types not in the pool; Warlord, which needs 4 upgrades held); bands measured
-on 3–5-unit rows, so "easy" days had 72–100% of *full* rows winning; and two
-plain +attack cards made one pair obvious. Changes:
-- **Generator** (`dailyChallenge`): bands are measured on random *full* rows
-  (`BANDS` easy 40–60%, medium 15–30%, hard 3–10%; sampling stops early when
-  clearly out of band, a big miss moves the enemy two levels). Upgrades: only
-  ones that change some pool unit's numbers, keywords or side mods
-  (`touches`, a pre-fight diff with and without the upgrade), at most one
-  that changes *every* unit (the obvious +attack kind), and the enemy's are
-  checked against its row the same way. Then `choiceCheck` fights 40 random
-  rows with each pair: the best pair must beat the worst by `SPREAD`, and a
-  card that flips no sampled fight costs `DEAD_COST`; up to `UPGRADE_DRAWS`
-  redraws, keeping the closest. Warlord is out (`ONE_ROUND`). Over the same
-  30 days: full-row win shares easy 48–63%, medium 15–33%, hard 3–11%; dead
-  cards 39 → 7; mean 135 ms a day (max ~350). **Every day's content changed**
-  (past days too), so old ✓ marks are for the old puzzles.
-- **Result card** (`ui/game/ChallengeOutcome.tsx`): playback's `finish` (or
-  **⏭ Skip to result**, the Battle button during a challenge fight) calls
-  `settleChallenge`, which records the try once (`onTry`, `chSettled`), puts
-  the committed row back (upgrades applied) in "pick", and shows the card:
-  enemies left standing with their health, front first, or your survivors on
-  a win; Try again (closes it: the row stays), Watch again (`startReplay`),
-  Start over (`onRestart`, a fresh Game), Calendar (`onExit`).
-- **Leftovers:** no health bars or "Round 1" banner in a challenge (a
-  "Daily challenge · Medium" banner instead); offer hints don't mention
-  merging (`optionsHint` with `challenge`); `OfferInfo grown` shows a card's
-  level and stats; the four upgrade chips sit two by two; the calendar
-  writes the enemy's ⚔/♥ (tooltips do nothing on a phone), says units come
-  first, and builds the day after painting (`Building the day…`).
+**Until 1.30.0** (1.11.0 to 1.29.x) a challenge was one round on the normal board: the day's
+units free to place at set levels, a gold budget for levels, slots and the day's upgrades,
+and a fixed enemy row whose levels the generator nudged until the share of random answers
+that won landed in a band (easy 40-60%, medium 15-30%, hard 3-10%). Game had a `challenge`
+mode for it (free cards that only ever placed, its own gold bar, the upgrade strip, a result
+card, `ChallengeOutcome`); all of that is gone, and Game's only daily path is the Gauntlet's.
 
 ### Evasion is for attacks aimed at it (1.11.4, 2026-11-04)
 A player: Skirmishers weren't blocking the first attack. Any `strike` spent

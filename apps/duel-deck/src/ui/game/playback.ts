@@ -71,7 +71,7 @@ export interface PlaybackStage {
   augmentsOf(side: Side): AugmentState;
   fx: FxLayer;
   canvas(): HTMLCanvasElement | null;
-  /** Gold is in play (not a challenge): Bounty hunters' kills pop their gold. */
+  /** Gold is in play: Bounty hunters' kills pop their gold. */
   gold?: boolean;
 }
 

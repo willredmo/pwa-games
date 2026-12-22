@@ -274,6 +274,8 @@ export const SQUIRE_AUGMENT_WEIGHT = 0.2;
 export function offerWeight(key: string, state?: AugmentState): number {
   // This side banned it (gold economy): never dealt to it again.
   if (state?.econ?.bans?.includes(key)) return 0;
+  // Held to a fixed set of types (a daily challenge).
+  if (state?.econ?.only && !state.econ.only.includes(key)) return 0;
   if (key !== "squire") return 1;
   const backed = !!state && SQUIRE_AUGMENTS.some((id) => hasAugment(state, id));
   return SQUIRE_WEIGHT + (backed ? SQUIRE_AUGMENT_WEIGHT : 0);

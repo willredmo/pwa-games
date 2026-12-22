@@ -273,7 +273,6 @@ export function OfferInfo({
   y = 0,
   dock,
   cap = MAX_LEVEL,
-  grown,
 }: {
   unitKey: string;
   x?: number;
@@ -282,17 +281,10 @@ export function OfferInfo({
   dock?: Dock;
   /** The match's level cap, for the Mastery line. */
   cap?: number;
-  /**
-   * The card comes at a level (a daily challenge's): show its stats and
-   * level rather than the type's printed level-1 numbers.
-   */
-  grown?: Unit;
 }) {
   const u = UNITS[unitKey];
   if (!u) return null;
-  const atk = grown?.baseAtk ?? u.atk;
-  const hp = grown?.baseMaxHp ?? u.maxHp;
-  const lv = grown && grown.merges > 0 ? <span className="stat"> Lv{levelOf(grown.merges)}</span> : null;
+  const { atk, maxHp: hp } = u;
   if (dock) {
     return (
       <div className="unit-info unit-info--docked" style={dockedStyle(dock)} role="tooltip">
@@ -301,7 +293,6 @@ export function OfferInfo({
           <span className="unit-info__stats">
             <span className="stat stat--atk">⚔{atk}</span>
             <span className="stat stat--hp">♥{hp}</span>
-            {lv}
           </span>
         </div>
         <div className="unit-info__base">
@@ -320,14 +311,13 @@ export function OfferInfo({
       role="tooltip"
     >
       <div className="unit-info__portrait unit-info__portrait--player">
-        <UnitPortrait unitKey={unitKey} side="player" size={PORTRAIT_PX} merges={grown?.merges ?? 0} />
+        <UnitPortrait unitKey={unitKey} side="player" size={PORTRAIT_PX} merges={0} />
       </div>
       <div className="unit-info__head">
         <strong>{kawaiiName(unitKey, u.name)}</strong>
         <span className="unit-info__stats">
           <span className="stat stat--atk">⚔{atk}</span>
           <span className="stat stat--hp">♥{hp}</span>
-          {lv}
         </span>
       </div>
       <div className="unit-info__base">{u.role}</div>

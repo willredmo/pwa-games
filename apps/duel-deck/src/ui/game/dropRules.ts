@@ -31,8 +31,6 @@ export interface DropRules {
   board: Board;
   /** Your upgrades: merge ratio, Early knighthood. */
   aug: AugmentState;
-  /** A daily challenge: its cards come at set levels, so they only ever place. */
-  challenge: boolean;
 }
 
 const rowFull = (board: Board) => emptySpotCount(board, PLAYER) === 0;
@@ -40,13 +38,10 @@ const rowFull = (board: Board) => emptySpotCount(board, PLAYER) === 0;
 const isAscendant = (board: Board) => mergeCapFor(board, PLAYER) === Infinity;
 
 /** What dropping offer card `key` on a slot would do. */
-export function offerDropAction({ board, challenge }: DropRules, cell: Cell | null, key: string | null): DropAction {
+export function offerDropAction({ board }: DropRules, cell: Cell | null, key: string | null): DropAction {
   if (!cell || !key || cell.side !== PLAYER) return "invalid";
   const boardFull = rowFull(board);
   const unit = board.slots.player[cell.lane][cell.spot];
-  // A challenge's cards come at set levels: place them, never fold one in
-  // (a merge adds a level-1 card's share) or throw a unit away for one.
-  if (challenge && unit) return boardFull ? "invalid" : "place";
   if (!unit) {
     // Queue stays contiguous, so only the append position is a real slot.
     // Reinforcements/capacity can cap the row below the board depth.
@@ -226,34 +221,10 @@ export function outcomeHint(r: DropRules, g: Grab, dropCell: Cell | null): strin
  * A one-line version of optionsHint for the toast over the board: the slots
  * themselves already show MERGE / MOVE, so this only names the gesture.
  */
-export function shortOptionsHint({ board, challenge }: DropRules, g: Grab, dragging: boolean): string {
+export function shortOptionsHint({ board }: DropRules, g: Grab, dragging: boolean): string {
   const verb = dragging ? "Drop on" : "Tap";
   if (g.kind === "unit") return dragging ? "Drop on a slot to move or merge" : "Tap a slot to move · tap again to cancel";
-  if (challenge) return `${verb} a slot to add`;
   return rowFull(board) ? `Row full — ${verb.toLowerCase()} a unit to merge or replace` : `${verb} a slot to add or merge`;
-}
-
-/**
- * The options, for when no legal slot is under the pointer. Worded for the
- * gesture in progress: a drag is released, a click-selection is clicked.
- */
-export function optionsHint({ board, challenge }: DropRules, g: Grab, dragging: boolean): string {
-  const verb = dragging ? "Drop on" : "Click";
-  if (g.kind === "unit") {
-    const name = board.slots.player[g.lane][g.from]?.name ?? "Unit";
-    return dragging
-      ? `Drop on a slot to move it. On another ${name}: left half merges, right half just moves`
-      : `${name} picked up — click a slot to move it. On another ${name}: left half merges, right half moves. Click it again to cancel`;
-  }
-  const name = UNITS[g.key].name;
-  // A challenge's cards only ever place: no merging one in, no replacing.
-  if (challenge)
-    return rowFull(board)
-      ? "Row full — move a unit off first (Undo), or reorder what's there"
-      : `${verb} an empty slot to add, or a unit to insert ahead of it`;
-  return rowFull(board)
-    ? `Row full — ${verb.toLowerCase()} a ${name} to merge, or another unit to replace it`
-    : `${verb} an empty slot to add, a unit to insert ahead of it, or a ${name}'s left half to merge`;
 }
 
 /**
