@@ -94,9 +94,11 @@ export interface UnitPortraitProps {
    * Pulled back with negative margins, so the layout size stays `size`.
    */
   bleed?: number;
+  /** The character's size as a share of `size` (default 0.43, room for weapons). */
+  fill?: number;
 }
 
-export function UnitPortrait({ unitKey, side, size, merges = 0, pose = "idle", bleed = 0 }: UnitPortraitProps) {
+export function UnitPortrait({ unitKey, side, size, merges = 0, pose = "idle", bleed = 0, fill = 0.43 }: UnitPortraitProps) {
   const full = size + bleed * 2;
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -116,8 +118,9 @@ export function UnitPortrait({ unitKey, side, size, merges = 0, pose = "idle", b
         side,
         cx: full / 2,
         cy: full / 2,
-        // Weapons reach ~1.1x the box past the body; keep them inside the canvas.
-        size: size * 0.43,
+        // Weapons reach ~1.1x the box past the body; keep them inside the canvas
+        // (`fill` trades that margin for a bigger character, e.g. offer cards).
+        size: size * fill,
         time,
         pose,
         t: 0,
@@ -139,7 +142,7 @@ export function UnitPortrait({ unitKey, side, size, merges = 0, pose = "idle", b
     }
     draw(performance.now());
     return animate(canvas, draw, pose === "idle" ? IDLE_FPS : POSE_FPS);
-  }, [unitKey, side, size, merges, pose, full]);
+  }, [unitKey, side, size, merges, pose, full, fill]);
 
   return (
     <canvas

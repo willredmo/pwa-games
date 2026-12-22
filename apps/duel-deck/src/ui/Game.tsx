@@ -3068,7 +3068,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                 >
                   {ARCHETYPES[u.archetype].icon}
                 </span>
-                <UnitPortrait unitKey={key} side="player" size={compact ? 44 : 58} merges={chPool?.[i].merges ?? 0} />
+                <UnitPortrait unitKey={key} side="player" size={compact ? 60 : 72} fill={0.56} merges={chPool?.[i].merges ?? 0} />
                 <span className="card__name">{kawaiiName(key, u.name)}</span>
                 {taken ? (
                   <span className="card__stats">taken</span>
