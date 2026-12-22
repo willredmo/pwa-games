@@ -843,6 +843,12 @@ html[data-look="kawaii"] .app-root::after {
   line-height: 1.3;
   text-align: left;
 }
+.unit-info__portrait {
+  display: flex; justify-content: center; margin: -0.2rem 0 0.3rem;
+  border-radius: 0.6rem;
+  background: radial-gradient(ellipse at 50% 60%, rgba(58, 134, 214, 0.28), transparent 70%);
+}
+.unit-info__portrait--enemy { background: radial-gradient(ellipse at 50% 60%, rgba(209, 72, 58, 0.28), transparent 70%); }
 .unit-info__head { display: flex; justify-content: space-between; gap: 0.6rem; font-size: 0.82rem; }
 .unit-info__stats { display: inline-flex; gap: 0.4rem; font-weight: 800; }
 .unit-info__base { color: #9d97b8; margin: 0.05rem 0 0.25rem; }

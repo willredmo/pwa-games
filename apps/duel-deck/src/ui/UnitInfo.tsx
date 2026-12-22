@@ -2,11 +2,15 @@ import type { Unit, UnitTraits } from "../engine/types";
 import { displayName, kawaiiName } from "../game/kawaii";
 import { ARCHETYPES, MAX_LEVEL, SYNERGIES, UNITS, innateTraits, isMastered, levelOf } from "../engine/units";
 import { getAugment } from "../game/augments";
+import { UnitPortrait } from "./UnitPortrait";
 
 // Hover card for a unit on the board: its numbers now, its numbers before any
 // augment, and one line per augment saying exactly what that augment is doing
 // to *this* unit this round. Reads `unit.auraDetails`, which applyAugments
 // rebuilds with the stats, so the card can't disagree with the board.
+
+/** The unit drawn large at the top of the hover and long-press cards (the user asked, 2026-12-21). */
+const PORTRAIT_PX = 104;
 
 /** Plain-language keyword text. Values mirror engine/combat.ts. */
 function describeTraits(t: UnitTraits): string[] {
@@ -154,10 +158,16 @@ export function UnitInfo({
       }
     : {
         left: hoverLeft,
-        top: Math.min(y + 14, window.innerHeight - 40),
+        // Opens away from the bottom edge, like a pinned card: with its portrait
+        // the card is too tall to hang below a unit in the lower half.
+        top: above ? Math.max(8, y - 14) : y + 14,
+        transform: above ? "translateY(-100%)" : undefined,
       };
   return (
     <div className={`unit-info${pinned ? " unit-info--pinned" : ""}`} style={style} role="tooltip">
+      <div className={`unit-info__portrait unit-info__portrait--${unit.side}`}>
+        <UnitPortrait unitKey={unit.key} side={unit.side} size={PORTRAIT_PX} merges={unit.merges} />
+      </div>
       <div className="unit-info__head">
         <strong>
           {unit.side === "enemy" ? "Enemy " : ""}
@@ -309,6 +319,9 @@ export function OfferInfo({
       style={{ left, top: y - 10, transform: "translate(-50%, -100%)" }}
       role="tooltip"
     >
+      <div className="unit-info__portrait unit-info__portrait--player">
+        <UnitPortrait unitKey={unitKey} side="player" size={PORTRAIT_PX} merges={grown?.merges ?? 0} />
+      </div>
       <div className="unit-info__head">
         <strong>{kawaiiName(unitKey, u.name)}</strong>
         <span className="unit-info__stats">

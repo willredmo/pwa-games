@@ -822,6 +822,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     for (const [id, t] of sum) out[id] = [t.levels ? `+${t.levels} Lv` : "", statText(t.atk, t.hp)].filter(Boolean).join(" ");
     return out;
   }, [gains]);
+  // The enemy fold (see the comment where it renders): defined here because the board reads it.
+  const foldable = !challenge && !tutorial && capacityOf(board, PLAYER) + capacityOf(board, ENEMY) > 10;
+  const folded = foldable && phase === "pick" && !enemyOpen;
   viewRef.current = {
     board,
     validTargets,
@@ -840,6 +843,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     classIcon: (u: Unit) => ARCHETYPES[UNITS[u.key]?.archetype]?.icon,
     promoteIn: squireToGo,
     battle: phase === "battle",
+    folded,
     gained: phase === "pick" || phase === "augment" || phase === "event" ? gainedTags : undefined,
   };
 
@@ -2311,8 +2315,6 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
    * made twice as tall and shifted up (CSS, `.app--fold`), so drawing, hit
    * tests and effects are unchanged.
    */
-  const foldable = !challenge && !tutorial && capacityOf(board, PLAYER) + capacityOf(board, ENEMY) > 10;
-  const folded = foldable && phase === "pick" && !enemyOpen;
   const shopOpen = goldBar && phase === "pick" && buildTab === "shop";
   const openShop = () => {
     const h = document.querySelector<HTMLElement>(".app .hand")?.offsetHeight ?? 0;

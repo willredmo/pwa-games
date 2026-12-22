@@ -82,15 +82,28 @@ export function setBattleView(on: boolean): void {
   battleTarget = on;
 }
 function stepBattleView(now: number): void {
-  const dt = battleLast < 0 ? 0 : Math.max(0, now - battleLast);
+  const first = battleLast < 0;
+  const dt = first ? 0 : Math.max(0, now - battleLast);
   battleLast = now;
-  if (prefersReducedMotion()) {
+  if (prefersReducedMotion() || first) {
     battleT = battleTarget ? 1 : 0;
+    midT = midTarget ? 1 : 0;
     return;
   }
   const k = Math.min(1, dt / BATTLE_VIEW_MS);
   battleT = battleTarget ? Math.min(1, battleT + k) : Math.max(0, battleT - k);
+  midT = midTarget ? Math.min(1, midT + k) : Math.max(0, midT - k);
 }
+/**
+ * The shared middle row (the two front units side by side), 0 (each front in
+ * its own row) .. 1, eased like the battle view. On in battle and while
+ * building (the user's call, 2026-12-21: "before battle show the units in
+ * front left and right"); off only while the enemy row is folded away, since
+ * the fold cuts the board through its middle.
+ */
+let midTarget = true;
+let midT = 1;
+const midView = () => easeInOutSine(midT);
 /** The eased battle-view amount the caps interpolate by. */
 const battleView = () => easeInOutSine(battleT);
 
@@ -183,6 +196,8 @@ export interface RenderState {
    * (the only one that fights) and dim the queue behind it.
    */
   battle?: boolean;
+  /** The enemy row is folded into a strip (Game's `.app--fold`): no shared middle row. */
+  folded?: boolean;
   /**
    * Units that gained permanent stats since the last fight began (Veteran,
    * Fortify, a choose-a-unit upgrade), by id, with what they gained
@@ -210,7 +225,7 @@ interface Layout {
   /** The band the two front units stand in: its top and height (two rows while picking, MID_ROWS in battle). */
   bandTop: number;
   bandH: number;
-  /** Battle view, eased 0..1 (`battleView`). */
+  /** The shared middle row, eased 0..1 (`midView`). */
   b: number;
 }
 
@@ -228,12 +243,12 @@ function layout(canvas: HTMLCanvasElement, board: Board): Layout | null {
   const ch = canvas.clientHeight;
   if (cw <= 0 || ch <= 0) return null;
   const rows = board.depth * 2;
-  const b = battleView();
-  const rowH = ch / (rows + (MID_ROWS - 2) * b);
-  const laneCap = MAX_LANE_W + (MAX_LANE_W_BATTLE - MAX_LANE_W) * b;
+  const m = midView();
+  const rowH = ch / (rows + (MID_ROWS - 2) * m);
+  const laneCap = MAX_LANE_W + (MAX_LANE_W_BATTLE - MAX_LANE_W) * battleView();
   const laneW = Math.min(cw / board.lanes, laneCap, rowH * MAX_LANE_ASPECT);
-  const bandH = rowH * (2 + (MID_ROWS - 2) * b);
-  return { ox: (cw - laneW * board.lanes) / 2, oy: 0, laneW, rowH, rows, bandTop: (board.depth - 1) * rowH, bandH, b };
+  const bandH = rowH * (2 + (MID_ROWS - 2) * m);
+  return { ox: (cw - laneW * board.lanes) / 2, oy: 0, laneW, rowH, rows, bandTop: (board.depth - 1) * rowH, bandH, b: m };
 }
 
 interface Rect {
@@ -596,6 +611,7 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
   if (!ctx) return;
   const { board } = state;
   battleTarget = !!state.battle;
+  midTarget = !!state.battle || !state.folded;
   stepBattleView(state.time ?? performance.now());
   const l = layout(canvas, board);
   if (!l) return;

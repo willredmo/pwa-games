@@ -1430,7 +1430,11 @@ is the fallback while the art loads (and still draws Kawaii and Bloody details, 
   front units share one middle row** (the user's call, 2026-12-21): `MID_ROWS` 2.6 queue
   rows tall, yours in the left half facing right, the enemy's in the right half facing
   left, drawn stacked (`drawUnitStacked`: name and level on top, a bigger character,
-  stats and bars under it), and they lunge sideways (`sideways` in `CharacterOpts`).
+  stats and bars under it), and they lunge sideways (`sideways` in `CharacterOpts`). **Also while building**
+  (the user's call, same day): the middle row has its own eased amount (`midT`/`midView`,
+  `Layout.b`), on in battle and while building, off only while the enemy row is folded
+  (`RenderState.folded`; the fold cuts the board through its middle). The battle view now
+  only lifts the size caps.
   All geometry goes through `slotRect(l, side, lane, spot)` (drawing, taps, `cellCenter`,
   `unitCenter`), which eases the front slot between its own row and its half with the
   battle view in two stages (narrow to the half, then grow tall, so the two boxes never
@@ -1454,6 +1458,9 @@ is the fallback while the art loads (and still draws Kawaii and Bloody details, 
 - Not yet: blood wounds and the Kawaii pink/bow on chibi units; the design page's CSS
   effects (slash trails, the coins and rings drawn around an ability).
   `onChibiReady` redraws still portraits and the dev sheet once art arrives.
+- **Hover and long-press cards** show the unit large at the top (`PORTRAIT_PX` 104 in
+  UnitInfo.tsx, on a soft glow in its side's colour); a hover card in the screen's lower
+  half opens above the pointer.
 - **Safari:** the parts are SVG images (with SVG filters) drawn onto a canvas. Checked
   in Chromium only (no WebKit installed): check on a phone before the live site.
 
