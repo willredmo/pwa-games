@@ -139,7 +139,7 @@ function prepare(key: string, side: Side, mastered: boolean): void {
 
 // --- Motion: the design page's keyframe tracks ---------------------------------
 type Track = [number, number][];
-type Moves = Partial<Record<"W" | "O" | "WX" | "WY" | "X" | "Y" | "R" | "S" | "SX" | "SY" | "A" | "LR" | "LL" | "LY" | "J" | "GX" | "GY" | "GR" | "OGX" | "OGY" | "OGR", Track>> & {
+type Moves = Partial<Record<"W" | "O" | "WX" | "WY" | "X" | "Y" | "R" | "S" | "SX" | "SY" | "A" | "LR" | "LL" | "LY" | "J" | "GX" | "GY" | "GR" | "GA" | "OGX" | "OGY" | "OGR", Track>> & {
   /** The pivot the body turns and scales about (feet by default). */
   C?: number;
   /** The weapon arm's shoulder for this move, when it isn't the usual one. */
@@ -175,7 +175,8 @@ const LUNGE = 12;
 interface Rig {
   W: number; O: number; WX: number; WY: number; LR: number; LL: number; LY: number;
   wpiv: [number, number]; op: [number, number];
-  gear: [number, number, number]; ogear: [number, number, number];
+  /** Dropped gear: x, y, turn, and optionally its opacity (gear that breaks). */
+  gear: [number, number, number, number?]; ogear: [number, number, number];
 }
 const rad = (d: number) => (d * Math.PI) / 180;
 
@@ -242,6 +243,7 @@ function drawParts(ctx: CanvasRenderingContext2D, R: Ready, order: string[], P: 
           ctx.rotate(rad(g[2]));
           ctx.translate(-hp[0], -hp[1]);
         }
+        if (k === "weapon" && P.gear[3] !== undefined && P.gear[3] < 1) ctx.globalAlpha *= P.gear[3];
       }
       if (k === "legL") ctx.translate(P.LL, P.LY);
       if (k === "legR") ctx.translate(P.LR, P.LY);
@@ -250,6 +252,90 @@ function drawParts(ctx: CanvasRenderingContext2D, R: Ready, order: string[], P: 
     }
     if (arm && limbsToo && L?.hand && L.hand[4]) drawHand(ctx, L, k, P);
   }
+}
+
+/** Where the Medic's dropped potion lands, in art units (anim.py's Medic death track). */
+const POTION_AT: [number, number] = [46, 50];
+const POTION_BREAKS = 0.4;
+const SHARDS: [number, number, number][] = [[-20, -16, -220], [-9, -26, 160], [5, -30, -140], [17, -20, 200], [24, -8, -180], [-25, -4, 140]];
+const DROPS: [number, number, number][] = [[-14, -12, 2.2], [12, -14, 2], [-4, -18, 1.8], [20, -6, 1.6]];
+
+/** The Medic's potion shatters where it lands and spills into a puddle (the design page's
+ *  dMe-* effects, drawn here in art space). `u` is the death track's time, 0-1. */
+function potionSpill(ctx: CanvasRenderingContext2D, u: number, alpha: number) {
+  const since = u - POTION_BREAKS;
+  if (since < 0) return;
+  const [lx, ly] = POTION_AT;
+  const ink = "#1f5e3a";
+  ctx.save();
+  // The puddle spreads on the ground, then fades with the body.
+  const grow = easeOutCubic(clamp01(since / 0.15));
+  const fade = 1 - clamp01((u - 0.8) / 0.12);
+  if (grow > 0 && fade > 0) {
+    ctx.globalAlpha = alpha * 0.85 * fade;
+    ctx.fillStyle = "#4fd17a";
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.ellipse(lx, 57, 22 * grow, 5.2 * Math.max(0.4, grow), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#d9ffe4";
+    ctx.beginPath();
+    ctx.ellipse(lx - 6 * grow, 56, 7.5 * grow, 1.7 * grow, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (const x of [-14, 3, 12]) {   // glass left lying in it
+      ctx.beginPath();
+      ctx.moveTo(lx + x * grow, 57);
+      ctx.lineTo(lx + x * grow + 2, 53);
+      ctx.lineTo(lx + x * grow + 4, 56);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  // A flash on impact.
+  if (since < 0.08) {
+    const f = since / 0.08;
+    ctx.globalAlpha = alpha * 0.9 * (1 - f);
+    ctx.fillStyle = "#e9ffe9";
+    ctx.beginPath();
+    ctx.arc(lx, ly, 6 + 14 * f, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Glass shards and green drops thrown out, falling back.
+  if (since < 0.18) {
+    const f = since / 0.18;
+    const out = easeOutCubic(clamp01(f / 0.45));
+    ctx.globalAlpha = alpha * (f < 0.45 ? 1 : 1 - (f - 0.45) / 0.55);
+    for (const [dx, dy, r] of SHARDS) {
+      ctx.save();
+      ctx.translate(lx + dx * (out + 0.4 * f), ly + dy * out + 20 * f * f);
+      ctx.rotate(rad(r * f));
+      ctx.fillStyle = "#d9ffe4";
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(3, -6);
+      ctx.lineTo(6, -1);
+      ctx.lineTo(4, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.fillStyle = "#4fd17a";
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 0.7;
+    for (const [dx, dy, rr] of DROPS) {
+      ctx.beginPath();
+      ctx.arc(lx + dx * (out + 0.3 * f), ly + dy * out + 16 * f * f, rr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 export interface ChibiOpts {
@@ -421,7 +507,7 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
     S *= at(m.S, u, 1); SX *= at(m.SX, u, 1); SY *= at(m.SY, u, 1); A *= at(m.A, u, 1);
     P.W += at(m.W, u); P.O += at(m.O, u); P.WX += at(m.WX, u); P.WY += at(m.WY, u);
     P.LR += at(m.LR, u); P.LL += at(m.LL, u); P.LY += at(m.LY, u);
-    P.gear = [at(m.GX, u), at(m.GY, u), at(m.GR, u)];
+    P.gear = [at(m.GX, u), at(m.GY, u), at(m.GR, u), at(m.GA, u, 1)];
     P.ogear = [at(m.OGX, u), at(m.OGY, u), at(m.OGR, u)];
     X += at(m.J, u) * Math.sin((u * 2400) / 18);
   }
@@ -437,6 +523,7 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
   const order = unit.order ?? ORDER;
 
   ctx.save();
+  const baseAlpha = ctx.globalAlpha;
   ctx.globalAlpha *= A;
   // Side by side the swing itself reads; only a small step toward the opponent.
   if (o.sideways) ctx.translate(o.cx + hopX + lunge * 0.25 * k * s, o.cy);
@@ -457,6 +544,7 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
     ctx.fill();
     ctx.restore();
   }
+  if (o.pose === "dying" && !o.kawaii && o.key === "medic") potionSpill(ctx, u, baseAlpha);
   const C = m.C ?? 55;
   ctx.translate(X, Y);
   ctx.translate(0, C);

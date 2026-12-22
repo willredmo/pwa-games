@@ -172,16 +172,31 @@ def die_fx(unit):
     if unit == 'Striker':   # launched spinning out of the fight: a hit flash and speed lines
         return ('<g class="hitflash"><path d="M100 70l8 -16l2 14l14 -4l-10 12l12 8l-16 0l-2 14l-6 -14l-14 4l10 -12z" fill="#fff6c8" stroke="#ffb02e" stroke-width="2"/></g>'
                 + '<g class="speed">' + ''.join(f'<path d="M{x} {y}h-30" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/>' for x, y in ((150, 60), (156, 76), (146, 92))) + '</g>', '')
-    if unit == 'Berserker': # rages (steam), then crashes face-first; the axe flies
+    if unit == 'Lancer':    # the lance slips and clatters to the ground; he sinks to his knees and slumps
+        clang = anim_el('dLa-clang', ''.join(f'<path d="{d}" stroke="#fff6c8" stroke-width="2" stroke-linecap="round"/>' for d in ('M150 118l6 -6', 'M154 128h8', 'M118 116l-4 -6')),
+                        '0%,39%{opacity:0;transform:scale(.6)}41%{opacity:1;transform:scale(1)}50%,100%{opacity:0;transform:scale(1.3)}')
+        dust = anim_el('dLa-dust', puff(80, 138, .6), '0%,46%{opacity:0;transform:scale(.3)}52%{opacity:.85}70%,100%{opacity:0;transform:scale(1.3) translateY(-6px)}')
+        return (clang + dust, '')
+    if unit == 'Berserker': # rages (steam), then crashes face-first; the axe tumbles away
         return ('<g class="steam">' + ''.join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="#ff7a5a" opacity=".55"/>' for x, y, r in ((52, 26, 7), (66, 16, 9), (96, 18, 8), (108, 28, 6))) + '</g>' + puff(110, 130, .9), '')
     if unit == 'Skirmisher':  # gone in a smoke bomb
         return ('<g class="bomb">' + ''.join(f'<circle cx="{80+dx}" cy="{96+dy}" r="{r}" fill="#5a6378" opacity=".9"/>' for dx, dy, r in ((-16, 6, 22), (14, 2, 24), (0, -18, 20), (-26, -14, 14), (26, -14, 15), (0, 22, 18))) + '</g>'
                 + ''.join(f'<text class="spark s{k}" x="{x}" y="{y}" font-size="14" fill="#c8b0ff">✦</text>' for k, (x, y) in enumerate(((42, 60), (116, 56), (36, 120), (122, 124)))), '')
     if unit == 'Herald':    # faints backwards: dust where she lands
         return (anim_el('dHe-puff', puff(66, 138, .7), '0%,58%{opacity:0;transform:scale(.3)}64%{opacity:.9}84%,100%{opacity:0;transform:scale(1.4) translateY(-8px)}'), '')
-    if unit == 'Medic':     # her potion spills into a green puddle
-        return ('', anim_el('dMe-pool', '<ellipse cx="118" cy="146" rx="24" ry="6" fill="#4fd17a" opacity=".75"/><ellipse cx="112" cy="145" rx="8" ry="2" fill="#d9ffe4" opacity=".7"/>',
-                            '0%,40%{opacity:0;transform:scale(.1,.3)}52%{opacity:1;transform:scale(1,1)}86%{opacity:.8}96%,100%{opacity:0;transform:scale(1.15,1)}'))
+    if unit == 'Medic':     # she drops her potion to the right (it shatters and spills), then faints backwards
+        lx, ly = 129, 137   # where it lands (art 46, 50); the puddle spreads on the ground below
+        flash = anim_el('dMe-fl', f'<circle cx="{lx}" cy="{ly}" r="12" fill="#e9ffe9"/>', '0%,39.5%{opacity:0;transform:scale(.3)}41%{opacity:.95;transform:scale(1)}48%,100%{opacity:0;transform:scale(1.7)}')
+        shards = ''.join(anim_el(f'dMe-s{k}', f'<path d="M{lx} {ly}l3 -6l3 5l-2 3z" fill="#d9ffe4" stroke="#1f5e3a" stroke-width=".8"/>',
+                                 f'0%,39.5%{{opacity:0;transform:translate(0,0) rotate(0)}}40.5%{{opacity:1}}48%{{opacity:1;transform:translate({dx}px,{dy}px) rotate({r//2}deg)}}58%,100%{{opacity:0;transform:translate({dx*1.4:.0f}px,{dy+20}px) rotate({r}deg)}}')
+                         for k, (dx, dy, r) in enumerate(((-20, -16, -220), (-9, -26, 160), (5, -30, -140), (17, -20, 200), (24, -8, -180), (-25, -4, 140))))
+        drops = ''.join(anim_el(f'dMe-d{k}', f'<circle cx="{lx}" cy="{ly}" r="{rr}" fill="#4fd17a" stroke="#1f5e3a" stroke-width=".7"/>',
+                                f'0%,40%{{opacity:0;transform:translate(0,0)}}41%{{opacity:1}}47%{{transform:translate({dx}px,{dy}px)}}54%,100%{{opacity:0;transform:translate({dx*1.3:.0f}px,{dy+16}px)}}')
+                        for k, (dx, dy, rr) in enumerate(((-14, -12, 2.2), (12, -14, 2), (-4, -18, 1.8), (20, -6, 1.6))))
+        pool = anim_el('dMe-pool', f'<ellipse cx="{lx}" cy="145" rx="23" ry="5.5" fill="#4fd17a" opacity=".8" stroke="#1f5e3a" stroke-width=".8"/><ellipse cx="{lx-6}" cy="144" rx="8" ry="1.8" fill="#d9ffe4" opacity=".75"/>'
+                       + ''.join(f'<path d="M{lx+x} 145l2 -4l2 3z" fill="#d9ffe4" stroke="#1f5e3a" stroke-width=".6"/>' for x in (-14, 3, 12)),
+                       '0%,40.5%{opacity:0;transform:scale(.1,.4)}55%{opacity:1;transform:scale(1,1)}80%{opacity:1;transform:scale(1.08,1)}92%,100%{opacity:0;transform:scale(1.1,1)}')
+        return (flash + shards + drops, pool)
     if unit == 'Warden':    # the crystal shatters; he fades into blue sparks
         shards = ''.join(anim_el(f'dWa-s{k}', f'<path d="M114 22l3 -6l3 6l-3 3z" fill="#bff3ff" stroke="#0d2a3a" stroke-width=".8"/>',
                                  f'0%,36%{{opacity:0;transform:translate(0,0) rotate(0)}}40%{{opacity:1}}62%,100%{{opacity:0;transform:translate({dx}px,{dy}px) rotate({r}deg)}}')
@@ -378,15 +393,15 @@ const DIE = {
   Squire:    { C: 20, X: [[.20,0],[.46,14],[.999,14]], Y: [[.20,0],[.31,-40],[.46,-4],[.50,-12],[.54,-4],[.999,-4]], S: [[.20,1],[.46,.9],[.999,.9]], R: [[.20,0],[.46,-450],[.999,-450]], A: [[.82,1],[.94,0],[.999,0]], W: [[.22,0],[.36,-70],[.999,-70]], O: [[.22,0],[.36,50],[.999,50]] },
   Knight:    { Y: [[.20,0],[.32,8],[.56,8],[.88,-30],[.999,-30]], SY: [[.20,1],[.32,.86],[.999,.86]], R: [[.32,0],[.40,4],[.999,4]], P: [30, 22], W: [[.22,0],[.32,166],[.999,166]], WY: [[.22,0],[.32,-14],[.999,-14]], O: [[.30,0],[.40,-20],[.999,-20]], A: [[.56,1],[.88,0],[.999,0]] },
   Sentinel:  { J: [[.18,0],[.22,2.5],[.50,2.5],[.54,0]], SY: [[.24,1],[.40,.8],[.56,.4],[.999,.4]], SX: [[.40,1],[.56,1.15],[.999,1.15]], A: [[.52,1],[.66,0],[.999,0]] },
-  Striker:   { X: [[.18,0],[.24,-4],[.50,-100],[.999,-100]], Y: [[.24,0],[.36,-46],[.50,-20],[.999,-20]], R: [[.24,0],[.50,-540],[.999,-540]], S: [[.24,1],[.50,.6],[.999,.6]], A: [[.40,1],[.50,0],[.999,0]], W: [[.24,0],[.30,-60],[.999,-60]] },
-  Berserker: { J: [[.18,0],[.20,3],[.42,3],[.44,0]], SY: [[.18,1],[.30,1.06],[.42,1.06],[.46,1]], R: [[.44,0],[.58,84],[.999,84]], X: [[.44,0],[.58,-40],[.999,-40]], S: [[.44,1],[.58,.74],[.999,.74]], A: [[.68,1],[.80,0],[.999,0]], W: [[.18,0],[.24,-70],[.42,-70],[.60,240],[.999,240]], WX: [[.44,0],[.60,30],[.999,30]], WY: [[.44,0],[.52,-30],[.60,10],[.999,10]], O: [[.18,0],[.24,50],[.42,50],[.50,0]] },
-  Lancer:    { SY: [[.24,1],[.34,.8],[.999,.8]], Y: [[.24,0],[.34,6],[.999,6]], R: [[.34,0],[.52,-66],[.999,-66]], X: [[.34,0],[.52,18],[.999,18]], S: [[.34,1],[.52,.78],[.999,.78]], A: [[.62,1],[.74,0],[.999,0]], W: [[.24,0],[.44,80],[.999,80]], WX: [[.24,0],[.44,6],[.999,6]] },
+  Striker:   { X: [[.18,0],[.24,-4],[.62,-100],[.999,-100]], Y: [[.24,0],[.40,-46],[.62,-20],[.999,-20]], R: [[.24,0],[.62,-360],[.999,-360]], S: [[.24,1],[.62,.6],[.999,.6]], A: [[.52,1],[.64,0],[.999,0]], W: [[.24,0],[.30,-60],[.999,-60]] },
+  Berserker: { J: [[.18,0],[.20,3],[.42,3],[.44,0]], SY: [[.18,1],[.30,1.06],[.42,1.06],[.46,1]], R: [[.44,0],[.58,84],[.999,84]], X: [[.44,0],[.58,-40],[.999,-40]], S: [[.44,1],[.58,.74],[.999,.74]], A: [[.68,1],[.80,0],[.999,0]], W: [[.18,0],[.24,-70],[.42,-70],[.60,110],[.999,110]], WX: [[.44,0],[.60,30],[.999,30]], WY: [[.44,0],[.52,-30],[.60,10],[.999,10]], O: [[.18,0],[.24,50],[.42,50],[.50,0]] },
+  Lancer:    { X: [[.18,0],[.24,-6],[.34,0],[.999,0]], R: [[.18,0],[.24,-8],[.34,0],[.50,12],[.56,9],[.62,12],[.999,12]], W: [[.20,0],[.36,30],[.999,30]], O: [[.30,0],[.48,24],[.999,24]], GX: [[.24,0],[.40,10],[.999,10]], GY: [[.24,0],[.36,22],[.40,30],[.43,26],[.46,30],[.999,30]], GR: [[.24,0],[.40,52],[.43,47],[.46,52],[.50,42],[.999,42]], Y: [[.30,0],[.48,16],[.999,16]], SY: [[.30,1],[.48,.78],[.999,.78]], A: [[.74,1],[.86,0],[.999,0]] },
   Skirmisher:{ S: [[.26,1],[.30,1.1],[.34,.1],[.999,.1]], A: [[.30,1],[.34,0],[.999,0]] },
 };
 __ABIL__
 Object.assign(DIE, {
   Herald:  { O: [[.16,0],[.26,150],[.999,150]], W: [[.20,0],[.42,70],[.999,70]], R: [[.30,0],[.58,-84],[.61,-79],[.64,-84],[.999,-84]], X: [[.30,0],[.58,44],[.999,44]], S: [[.30,1],[.58,.8],[.999,.8]], A: [[.76,1],[.88,0],[.999,0]] },
-  Medic:   { SY: [[.18,1],[.34,.86],[.999,.86]], Y: [[.18,0],[.34,7],[.999,7]], W: [[.18,0],[.32,96],[.999,96]], GY: [[.30,0],[.42,18],[.999,18]], GR: [[.30,0],[.42,84],[.999,84]], R: [[.34,0],[.56,8],[.999,8]], A: [[.70,1],[.84,0],[.999,0]] },
+  Medic:   { SY: [[.18,1],[.34,.86],[.42,.86],[.58,1],[.999,1]], Y: [[.18,0],[.34,7],[.42,7],[.60,0],[.999,0]], W: [[.18,0],[.30,30],[.999,30]], GX: [[.22,0],[.30,4],[.40,15.5],[.999,15.5]], GY: [[.22,0],[.30,-40],[.40,-10.3],[.999,-10.3]], GR: [[.22,0],[.30,40],[.40,460],[.999,460]], GA: [[.40,1],[.405,0],[.999,0]], R: [[.34,0],[.40,2],[.44,0],[.62,-84],[.65,-78],[.68,-84],[.999,-84]], X: [[.44,0],[.62,34],[.999,34]], O: [[.44,0],[.58,140],[.999,140]], A: [[.80,1],[.92,0],[.999,0]] },
   Warden:  { J: [[.16,0],[.20,1.5],[.40,1.5],[.42,0]], Y: [[.40,0],[.84,-36],[.999,-36]], S: [[.40,1],[.84,.6],[.999,.6]], A: [[.42,1],[.84,0],[.999,0]] },
   Acolyte: { Y: [[.18,0],[.82,-64],[.999,-64]], A: [[.40,1],[.82,0],[.999,0]], O: [[.12,0],[.22,-12],[.999,-12]], W: [[.12,0],[.22,-24],[.999,-24]], R: [[.18,0],[.82,-6],[.999,-6]] },
   Archer:  { W: [[.16,0],[.30,-30],[.44,70],[.999,70]], WX: [[.16,0],[.30,4],[.999,4]], Y: [[.30,0],[.58,-12],[.999,-12]], O: [[.30,0],[.40,-40],[.999,-40]], R: [[.30,0],[.58,-84],[.61,-79],[.64,-84],[.999,-84]], X: [[.30,0],[.58,44],[.999,44]], S: [[.30,1],[.58,.8],[.999,.8]], A: [[.78,1],[.90,0],[.999,0]] },
@@ -472,6 +487,7 @@ function drawUnit(ctx, set, alpha, P, limbs) {
         // dropped gear: falls away from the hand, which stays on the arm
         const g = k === 'weapon' ? P.gear : P.ogear, hp = L && L.hand ? L.hand : [0, 0];
         if (g[0] || g[1] || g[2]) { ctx.translate(hp[0] + g[0], hp[1] + g[1]); ctx.rotate(rad(g[2])); ctx.translate(-hp[0], -hp[1]); }
+        if (g[3] !== undefined && g[3] < 1) ctx.globalAlpha = alpha * g[3];   // gear that breaks (the Medic's potion)
       }
       if (k === 'legL') ctx.translate(P.LL, P.LY);
       if (k === 'legR') ctx.translate(P.LR, P.LY);
@@ -511,7 +527,7 @@ function frame(now) {
     const m = r.kind === 'attack' ? ATTACK[r.style] : r.kind === 'die' ? (DIE[r.unit] || MOVES.die) : r.kind === 'ability' ? ABIL[r.unit] : MOVES[r.kind] || {};
     let X = at(m.X, t), Y = at(m.Y, t), R = at(m.R, t), S = at(m.S, t, 1), SX = at(m.SX, t, 1), SY = at(m.SY, t, 1), A = at(m.A, t, 1);
     const P = { W: at(m.W, t), O: at(m.O, t), WX: at(m.WX, t), WY: at(m.WY, t), LR: at(m.LR, t), LL: at(m.LL, t), LY: at(m.LY, t), wpiv: m.P || r.wp, op: r.op, poke: 0,
-      gear: [at(m.GX, t), at(m.GY, t), at(m.GR, t)], ogear: [at(m.OGX, t), at(m.OGY, t), at(m.OGR, t)] };
+      gear: [at(m.GX, t), at(m.GY, t), at(m.GR, t), at(m.GA, t, 1)], ogear: [at(m.OGX, t), at(m.OGY, t), at(m.OGR, t)] };
     X += at(m.J, t) * Math.sin(t * 2400 / 18);
     if (r.kind === 'idle') { Y = -2 * (.5 - .5 * Math.cos(2 * Math.PI * t)); P.W = 3 * Math.sin(2 * Math.PI * t); P.O = -2 * Math.sin(2 * Math.PI * t); }
     if (r.kind === 'attack' && r.unit === 'Lancer') P.poke = at([[.42,0],[.45,1],[.50,0],[.54,0],[.57,1],[.62,0]], t);

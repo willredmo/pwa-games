@@ -1455,6 +1455,9 @@ is the fallback while the art loads (and still draws Kawaii and Bloody details, 
   Hoard (Hoarders after the payouts, while holding 4+ gold), Gilded (a Golden golem
   levelled with gold). Not posed: abilities that ride on an attack, a dodge or a death
   (Overflow, Impale, Riposte, Evasion, Armour, Bodyguard, Pass the torch, Last rally).
+- **Gear that breaks:** a death track's `GA` fades the dropped weapon (`gear[3]`). The Medic
+  drops her potion to her right; at `POTION_BREAKS` it vanishes and `potionSpill` (chibi.ts)
+  draws the flash, glass shards, drops and the puddle in art space, matching anim.html's `dMe-*`.
 - Not yet: blood wounds and the Kawaii pink/bow on chibi units; the design page's CSS
   effects (slash trails, the coins and rings drawn around an ability).
   `onChibiReady` redraws still portraits and the dev sheet once art arrives.
