@@ -1,5 +1,6 @@
 import { levelOf } from "../engine/units";
 import type { AugmentState } from "./augments";
+import { LOAN } from "./commanders";
 
 // The gold economy: every match since 2026-12-03 (the user's call; it was a
 // match setting, MatchRules.economy, and pick-2 the default). Each side earns
@@ -106,6 +107,8 @@ export interface Econ {
   interestPer?: number;
   /** War bonds: rounds still to be paid `BOND_GOLD`. */
   bonds?: number;
+  /** A Banker's Loan: rounds still to repay `LOAN.repay`. */
+  loan?: number;
   /** Last reserves: gold waiting for the next income, and that it's been used. */
   reserves?: number;
   reservesUsed?: boolean;
@@ -157,7 +160,10 @@ export const catchUpGap = (startHp: number) => Math.round(startHp * ECON.lossGap
 
 /** What a side will earn next round, as things stand (a round lost while well behind adds `lossGold`; Trade gold and levies too). Never below 0. */
 export const earnings = (e: Econ) =>
-  Math.max(0, ECON.income + e.incomes + interestOf(e.gold, e.guild, e) + (e.lossBonus ?? 0) + upgradeGold(e) + (e.trade ?? 0) - (e.taxed ?? 0));
+  Math.max(0, ECON.income + e.incomes + interestOf(e.gold, e.guild, e) + (e.lossBonus ?? 0) + upgradeGold(e) + (e.trade ?? 0) - (e.taxed ?? 0) - loanDue(e));
+
+/** What a Banker's Loan takes from this payday. */
+export const loanDue = (e: Econ) => ((e.loan ?? 0) > 0 ? LOAN.repay : 0);
 
 /** What War bonds, Last reserves, the Scavenger and Gold mines pay next round. */
 export const upgradeGold = (e: Econ) => ((e.bonds ?? 0) > 0 ? BOND_GOLD : 0) + (e.reserves ?? 0) + (e.salvaged ?? 0) + (e.mine ?? 0);
@@ -222,18 +228,21 @@ export interface Earned {
   /** Trade units' gold, and what the enemy's levy took. */
   trade: number;
   taxed: number;
+  /** A Banker's Loan being repaid. */
+  loan: number;
   total: number;
 }
 
 /** A new round's gold, interest on what was kept included. Returns the breakdown. */
 export function earnRound(state: AugmentState): Earned {
   const e = econOf(state);
-  const paid: Earned = { held: e.gold, per: interestStep(e), most: ECON.interestCap + (e.guild ? 1 : 0) + (e.interestUp ?? 0), base: ECON.income, income: e.incomes, interest: interestOf(e.gold, e.guild, e), lost: e.lossBonus ?? 0, upgrades: upgradeGold(e), trade: e.trade ?? 0, taxed: e.taxed ?? 0, total: earnings(e) };
+  const paid: Earned = { held: e.gold, per: interestStep(e), most: ECON.interestCap + (e.guild ? 1 : 0) + (e.interestUp ?? 0), base: ECON.income, income: e.incomes, interest: interestOf(e.gold, e.guild, e), lost: e.lossBonus ?? 0, upgrades: upgradeGold(e), trade: e.trade ?? 0, taxed: e.taxed ?? 0, loan: loanDue(e), total: earnings(e) };
   // No limit on gold held (the user's call, 2026-12-03; it was 30, then 40).
   // Interest stops at `interestCap`, so saving still tops out.
   e.gold += paid.total;
   e.lossBonus = 0;
   if (e.bonds) e.bonds--;
+  if (e.loan) e.loan--;
   e.reserves = 0;
   e.salvaged = 0;
   e.dealReady = !!e.bargain;

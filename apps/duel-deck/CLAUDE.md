@@ -1558,6 +1558,43 @@ behind on health first (a tie is a coin toss from the seed).
   leaves one running), with its own rules. Run `firebase emulators:exec` on another
   port with a copy of `database.rules.json`, and check the rules it loaded.
 
+### Commanders 2.0: a rule, a power, a portrait (2026-12-22, the user's call; `PROTOCOL` 38)
+"They are just upgrades ... the commander should have an ability and special rule change. Also design
+characters for commanders instead of just an emoji." Supersedes the effects in the section below (the
+choice, the seed deal, the setting and telemetry are unchanged).
+- **Rules** (the `description`), applied where each rule lives: Captain front +2/+4 and back unit −1⚔
+  (`applyAugments`); Quartermaster 5th slot, `QUARTERMASTER_HAND` 4 cards (`rollOffer`); Banker interest
+  per 5 up to +3, no catch-up gold (`settleRound`); Drillmaster merges `DRILL_PAST_CAP` 2 past the cap
+  (`SideMods.pastCap`, read by `mergeCapFor`; Mastery still at the cap); Chaplain Support +2, Sanctuary at
+  `CHAPLAIN_SANCTUARY` 4 (`chaplainSanctuary` in refreshForRound), Attack units −1⚔; Scavenger sells for
+  level + 1, a lost round pays `SALVAGE_GOLD` 1 (`econ.salvaged`); Gambler 2 free rerolls, no freezing
+  (Game's freeze button); Strategist upgrades every `STRATEGIST_EVERY` 4 rounds (`isAugmentRound`), one
+  rarity higher (`rollRarity(seed, tier, state)`: **pass the side's own state** wherever a rarity is
+  rolled, the CPU's included).
+- **Powers** (`Commander.power`, `usePower`): ready from `POWER_FROM` 3, then `POWER_COOLDOWN` 5 rounds
+  after each use (`AugmentState.powerAt`, `powerReadyAt`). "now" powers happen as fired: Loan (`econ.loan`,
+  repaid by `earnRound`), Double time (`levelUp` on `drillTarget`), Resupply (`AugmentState.supply`, which
+  `rollOffer` deals from, plus Bargain's `dealReady` for the free card). "round" powers set
+  `AugmentState.powerOn`, read by the fight and cleared by `settleRound`: Broadside (front `firstStrike` +
+  `openingBonus` = its attack), Miracle (`traits.miracle`: combat stands a falling unit back up on a third,
+  once a round, `AttackEvent.revived`, played as a rebirth), Loot (1 a kill, up to `LOOT_MAX` 2), All in
+  (`SideMods.allIn` doubles `hpLoss`), Ambush (refreshForRound: the other side's class bonus off, and
+  `applyAugments(..., ambushed)` skips upgrades on its front). `powerAt`/`powerOn` travel in the commit.
+- **CPU:** `aiUsePower` at the start of `aiEconomyCommit` (so a Resupply decides its cards): fires when
+  ready, a Loan only under 9 gold, All in only while not behind on health. Netcheck fires powers at random.
+- **UI:** `PowerButton` in the HUD row (portrait, the power's icon, rounds left or ON; glows when ready),
+  `PowerPanel` (rule, power, Use; it clears the undo history), a banner when the enemy's fires
+  (`playRound`). The choice cards show the portrait (`AugmentPanel`'s `art`/`extra`); the Codex, the
+  upgrades panel (enemy in red), the side panels and the Gauntlet's pick show rule and power.
+- **Portraits:** `design/guard/commanders.py` draws them (the Strategist is G2, the young prodigy
+  with a beret, chess clock and board, picked from five Grandmaster takes); `python3
+  design/guard/commander_export.py` writes `src/ui/commander-art.json` (yours and the enemy's colours,
+  ~200 KB, its own chunk); `ui/CommanderPortrait.tsx` shows one as an `<img>` (the icon until it loads).
+- **`pnpm lab --commanders`** (1500 each, no commander 35%): Scavenger 63 (before Loot was capped at 2),
+  Drillmaster 56, Quartermaster 56, Captain 55, Strategist 50, Chaplain 45.5, Banker 44 (57 saving 12
+  gold), Gambler 38. Banker and Gambler stay `cpu: false`. First tries: Scavenger paying per fallen unit
+  and 2 a kill 97%, Double time at 2 levels 72%, Captain's back −2 46%.
+
 ### Commanders (2026-12-17, roadmap step 5; `PROTOCOL` 33)
 `game/commanders.ts`: eight, 1 of 3 picked before round 1, held as `AugmentState.commander`
 (saved, sent in the commit by `unpackCommit`, swapped in pass and play).

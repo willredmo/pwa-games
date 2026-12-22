@@ -1490,3 +1490,92 @@ button.econ-bar__gold:hover { border-color: #e2b24a; }
 .run-go { position: sticky; bottom: 0; }
 .run-quit { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.5rem; font-size: 0.84rem; }
 .run-quit__yes { color: #ff8577; }
+
+/* Commanders 2.0 (2026-12-22): drawn portraits, a rule and a power. */
+.cmd-portrait { display: block; object-fit: contain; flex: none; }
+.cmd-portrait--icon { display: grid; place-items: center; line-height: 1; }
+.aug-card__art {
+  display: grid;
+  place-items: end center;
+  width: clamp(4rem, 21vw, 6rem);
+  height: clamp(4.9rem, 25.6vw, 7.3rem);
+  margin-bottom: 0.1rem;
+  border-radius: 40% 40% 12px 12px;
+  background: radial-gradient(circle at 50% 60%, rgba(255, 255, 255, 0.16), transparent 70%);
+}
+.aug-card__art .cmd-portrait { width: 100% !important; height: 100% !important; }
+.aug-card__power {
+  display: block;
+  margin-top: 0.35rem;
+  padding: 0.3rem 0.35rem;
+  border-radius: 8px;
+  background: rgba(240, 180, 41, 0.1);
+  border: 1px solid rgba(240, 180, 41, 0.35);
+  font-size: clamp(0.6rem, 2.6vw, 0.78rem);
+  line-height: 1.3;
+  color: #f3e6bf;
+}
+.aug-card__power b { color: #ffd666; }
+.commander-card__face { width: 46px; height: 56px; }
+.commander-card__power { color: #f3e6bf; }
+.commander-card__power b { color: #ffd666; }
+.commander-card__power em { color: #9fe39f; font-style: normal; font-weight: 700; }
+
+.power-btn { display: inline-flex; align-items: center; gap: 0.2rem; position: relative; }
+.power-btn__face { width: 20px; height: 24px; margin: -4px 0; }
+.power-btn__icon { font-size: 0.9rem; }
+.power-btn__n {
+  min-width: 1.1rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: #3a3552;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.1rem;
+}
+.power-btn--on .power-btn__n { background: #2f6d3a; color: #c9f5c9; }
+.power-btn--ready { border-color: #f0b429; color: #ffe08a; box-shadow: 0 0 10px rgba(240, 180, 41, 0.45); }
+@media (prefers-reduced-motion: no-preference) {
+  .power-btn--ready::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: inherit;
+    border: 2px solid #f0b429;
+    opacity: 0;
+    animation: power-ready 1.8s ease-out infinite;
+    pointer-events: none;
+  }
+}
+@keyframes power-ready {
+  0% { opacity: 0.8; transform: scale(0.96); }
+  100% { opacity: 0; transform: scale(1.12); }
+}
+.power-panel { max-width: 26rem; }
+.power-panel__head { display: flex; gap: 0.8rem; align-items: center; text-align: left; }
+.power-panel__head h2 { margin: 0.05rem 0 0.2rem; }
+.power-panel__face {
+  width: 84px;
+  height: 102px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 60%, rgba(255, 255, 255, 0.14), transparent 70%);
+}
+.power-panel__who { color: #e7c46c; font-weight: 800; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.power-panel__rule { margin: 0; color: var(--muted); font-size: 0.85rem; line-height: 1.35; }
+.power-panel__power {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.8rem 0 0.2rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: 12px;
+  text-align: left;
+  background: rgba(240, 180, 41, 0.08);
+  border: 1px solid rgba(240, 180, 41, 0.3);
+}
+.power-panel__power strong { color: #ffd666; }
+.power-panel__power small { color: var(--muted); }
+.power-panel__power--ready { border-color: #f0b429; box-shadow: 0 0 14px rgba(240, 180, 41, 0.3); }
+.run-option__face { width: 44px; height: 54px; }
+.run-option__power { color: #f3e6bf !important; }
+.run-option__power b { color: #ffd666; }

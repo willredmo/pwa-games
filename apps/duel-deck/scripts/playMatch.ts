@@ -19,7 +19,7 @@ export function playMatch(m: SavedMatch, bot: Difficulty) {
   const upgrades = board.rules?.upgrades !== false;
   for (let round = 1; round <= 80; round++) {
     const c = cloneBoard(board);
-    const rarity = rollRarity(m.seed!, upgradeTier(round));
+    const rarityOf = (side: Side) => rollRarity(m.seed!, upgradeTier(round), aug[side]);
     // Round 1's gold is already in both purses.
     if (round > 1) for (const s of SIDES) earnRound(aug[s]);
     if (isEventRound(round)) {
@@ -32,10 +32,10 @@ export function playMatch(m: SavedMatch, bot: Difficulty) {
       }
     }
     const had = { player: structuredClone(aug.player), enemy: structuredClone(aug.enemy) };
-    for (const s of SIDES) if (upgrades && isAugmentRound(round, aug[s])) aiTakeAugment(c, s, aug[s], rarity, skill[s], had[s === "player" ? "enemy" : "player"]);
+    for (const s of SIDES) if (upgrades && isAugmentRound(round, aug[s])) aiTakeAugment(c, s, aug[s], rarityOf(s), skill[s], had[s === "player" ? "enemy" : "player"]);
     refreshForRound(c, aug.player, aug.enemy);
     const scout = cloneBoard(c);
-    for (const s of SIDES) aiEconomyCommit(c, s, aug[s], round, { difficulty: skill[s], oppAug: aug[s === "player" ? "enemy" : "player"], scout }, upgrades ? rarity : undefined);
+    for (const s of SIDES) aiEconomyCommit(c, s, aug[s], round, { difficulty: skill[s], oppAug: aug[s === "player" ? "enemy" : "player"], scout }, upgrades ? rarityOf(s) : undefined);
     refreshForRound(c, aug.player, aug.enemy);
     const res = resolveRound(c);
     for (const s of SIDES) settleRound(res, s, aug[s], c);

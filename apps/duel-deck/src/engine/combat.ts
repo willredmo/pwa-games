@@ -209,6 +209,12 @@ function strike(
   const blocked = raw - damage;
   const hpBefore = target.hp;
   target.hp -= damage;
+  // Miracle: a fall leaves it standing on a share of its health, once a round.
+  let revived = 0;
+  if (target.traits?.miracle && hpBefore > 0 && target.hp <= 0 && !round.endured.has(target.id)) {
+    round.endured.add(target.id);
+    revived = Math.max(1, Math.ceil(target.maxHp * target.traits.miracle));
+  }
 
   round.damageDealt[attacker.side] += damage;
   if (!ctx.reflecting) dealt.set(attacker.id, (dealt.get(attacker.id) ?? 0) + damage);
@@ -218,6 +224,7 @@ function strike(
     round.wounded.set(target.id, Math.max(wound, round.wounded.get(target.id) ?? 0));
   }
   ctx.total += damage;
+  if (revived) target.hp = revived;
   if (hpBefore > 0 && target.hp <= 0) round.kills[attacker.side]++;
 
   const ev: AttackEvent = { type: "attack", lane, attacker: attacker.id, target: target.id, damage };
@@ -226,6 +233,10 @@ function strike(
   if (opening > 0) ev.opening = opening;
   if (shieldLeft !== undefined) ev.shieldLeft = shieldLeft;
   if (endured) ev.endured = true;
+  if (revived) {
+    ev.revived = revived;
+    ev.endured = true; // played back as a rebirth
+  }
   events.push(ev);
 
   // Cleave: only a main blow carries overkill on (not thorns / last breath),
@@ -743,6 +754,8 @@ export function resolveRound(input: Board, opts?: { tickCap?: number }): RoundRe
     bounty = Math.max(0, input.mods?.[roundWinner]?.bounty ?? 0);
     survivorDamage = survivors.reduce((sum, u) => sum + Math.max(0, u.atk), 0);
     hpLoss = survivorDamage + bounty;
+    // All in (a Gambler's power, either side's): the loser takes double.
+    if (input.mods?.player?.allIn || input.mods?.enemy?.allIn) hpLoss *= 2;
     const loser = otherSide(roundWinner);
     board.hp[loser] = Math.max(0, board.hp[loser] - hpLoss);
   }

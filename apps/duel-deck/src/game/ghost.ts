@@ -120,12 +120,12 @@ export function cpuGhost(rating: number): Ghost {
         takeEvent(id, deal, c, s, aug[s], startHpOf(c, s));
       }
     }
-    const rarity = rollRarity(seed, upgradeTier(round));
+    const rarityOf = (s: Side) => rollRarity(seed, upgradeTier(round), aug[s]);
     const had = { player: structuredClone(aug.player), enemy: structuredClone(aug.enemy) };
-    for (const s of ["player", "enemy"] as Side[]) if (isAugmentRound(round, aug[s])) aiTakeAugment(c, s, aug[s], rarity, skill[s], had[s === "player" ? "enemy" : "player"]);
+    for (const s of ["player", "enemy"] as Side[]) if (isAugmentRound(round, aug[s])) aiTakeAugment(c, s, aug[s], rarityOf(s), skill[s], had[s === "player" ? "enemy" : "player"]);
     refreshForRound(c, aug.player, aug.enemy);
     const scout = cloneBoard(c);
-    for (const s of ["player", "enemy"] as Side[]) aiEconomyCommit(c, s, aug[s], round, { difficulty: skill[s], oppAug: aug[s === "player" ? "enemy" : "player"], scout }, rarity);
+    for (const s of ["player", "enemy"] as Side[]) aiEconomyCommit(c, s, aug[s], round, { difficulty: skill[s], oppAug: aug[s === "player" ? "enemy" : "player"], scout }, rarityOf(s));
     refreshForRound(c, aug.player, aug.enemy);
     rounds.push(recordCommit(c, "player", round, aug.player));
     const res = resolveRound(c);

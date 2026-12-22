@@ -7,7 +7,7 @@
 // Also checks the level cap survives the round's board clone, and fails if
 // an offered upgrade has no check here.
 
-import { canMerge, capacityOf, cloneBoard, insertUnit, levelCapOf, makeUnit, mergeGain, occupants, sideUnits, upgradeUnit } from "../src/engine/board";
+import { canMerge, capacityOf, cloneBoard, mergeCapFor, insertUnit, levelCapOf, makeUnit, mergeGain, occupants, sideUnits, upgradeUnit } from "../src/engine/board";
 import { resolveRound } from "../src/engine/combat";
 import { readFileSync } from "node:fs";
 import { CHALLENGE_UPGRADES, CH_PICKS, POOL_UNITS, POOL_UPGRADES, dailyChallenge, foeOf, pastDays, startChallenge } from "../src/game/challenge";
@@ -51,7 +51,7 @@ import {
 import { settleRound, settleTrade } from "../src/game/roundEnd";
 import { ECON, affordable, cardPrice, payCard, earnRound, earnings, econOf, incomeCost, interestOf, levelCost, slotCost, sellValue, LEVY_CAP, TRADE_GOLD_CAP, merchantGold } from "../src/game/economy";
 import { EVENTS, EVENT_BOOST, EVENT_GOLD, EVENT_PROMOTE, dealEvent, eventTaken, isEventRound, nextEventRound, takeEvent, type EventDeal } from "../src/game/events";
-import { BANKER_PER, CAPTAIN, CHAPLAIN_BONUS, CHAPLAIN_RELAY, COMMANDERS, SCAVENGER_KILLS, STRATEGIST_GOLD, dealCommanders, getCommander, takeCommander } from "../src/game/commanders";
+import { BANKER_PER, CAPTAIN, CHAPLAIN_ATTACK, CHAPLAIN_BONUS, CHAPLAIN_RELAY, COMMANDERS, DRILL_PAST_CAP, POWER_COOLDOWN, POWER_FROM, QUARTERMASTER_HAND, DOUBLE_TIME, dealCommanders, getCommander, powerReady, takeCommander, usePower } from "../src/game/commanders";
 import { joinRows, mirrorBoard, mirrorFight } from "../src/game/hotseat";
 import { BOSSES, FIGHTS, FOES, MAX_SCORE, REWARD_LEVELS, RUN_HP, SPOILS_CARDS, TIERS, canKeep, choicesFor, endFight, getFoe, isBoss, newRun, runScore, runXp, spoilsFor, startFight, takeSpoils, tiersOpen } from "../src/game/gauntlet";
 import { BUCKLER_HP, PLUME, PURSE_GOLD, RELICS, WHETTED_ATK } from "../src/game/relics";
@@ -1444,38 +1444,96 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   const under = (id: string, r = row) => setup(r, ["guard"], [], { aug: led(id) });
   const relay = (s: Setup) => s.p[1].traits?.relay ?? 0;
 
+  const on = (id: string) => ({ ...led(id), powerOn: true });
   const cap = under("captain").p;
-  check("captain", "only the front unit gains +1/+2", cap[0].atk - bare.p[0].atk === CAPTAIN.atk && cap[0].maxHp - bare.p[0].maxHp === CAPTAIN.hp && cap.slice(1).every((u, i) => u.atk === bare.p[i + 1].atk && u.maxHp === bare.p[i + 1].maxHp));
+  const last = row.length - 1;
+  check("captain", "front +2/+4, back unit −2 attack, the rest unchanged", cap[0].atk - bare.p[0].atk === CAPTAIN.atk && cap[0].maxHp - bare.p[0].maxHp === CAPTAIN.hp && cap[last].atk === Math.max(0, bare.p[last].atk - CAPTAIN.rear) && cap.slice(1, last).every((u, i) => u.atk === bare.p[i + 1].atk && u.maxHp === bare.p[i + 1].maxHp));
+  const bs = setup(row, ["guard"], [], { aug: on("captain") }).p[0];
+  check("captain", "Broadside: front strikes first, its first blow doubled", !!bs.traits?.firstStrike && bs.traits?.openingBonus === bs.atk);
 
-  const ch = under("chaplain").p;
-  const gain = (i: number, k: "rally" | "mend" | "barrier") => (ch[i].traits?.[k] ?? 0) - (bare.p[i].traits?.[k] ?? 0);
-  check("chaplain", "Rally, Mend and Barrier 2 stronger, Beacons ×0.2, Lifebond gives 2 more", gain(1, "rally") === CHAPLAIN_BONUS && gain(2, "mend") === CHAPLAIN_BONUS && gain(3, "barrier") === CHAPLAIN_BONUS && relay(under("chaplain", ["guard", "beacon"])) - relay(setup(["guard", "beacon"], ["guard"])) === CHAPLAIN_RELAY && ch[4].maxHp - bare.p[4].maxHp === CHAPLAIN_BONUS * 2 && ch[0].maxHp === bare.p[0].maxHp, ch.map((u) => u.traits));
+  const three: U[] = ["guard", "herald", "medic", "warden", "striker"];
+  const ch = setup(three, ["guard"], [], { aug: led("chaplain") }).p;
+  const plain = setup(three, ["guard"]).p;
+  const gain = (i: number, k: "rally" | "mend" | "barrier") => (ch[i].traits?.[k] ?? 0) - (plain[i].traits?.[k] ?? 0);
+  check("chaplain", "Rally, Mend and Barrier 2 stronger, Beacons ×0.2, Attack units −1", gain(1, "rally") === CHAPLAIN_BONUS && gain(2, "mend") === CHAPLAIN_BONUS && gain(3, "barrier") === CHAPLAIN_BONUS && relay(under("chaplain", ["guard", "beacon"])) - relay(setup(["guard", "beacon"], ["guard"])) === CHAPLAIN_RELAY && ch[4].atk === plain[4].atk - CHAPLAIN_ATTACK && ch[0].atk === plain[0].atk, ch.map((u) => u.traits));
+  const sanct = under("chaplain").p;
+  check("chaplain", "Sanctuary with 4 Support units", sanct[1].auras.includes("syn-support") && !bare.p[1].auras.includes("syn-support"));
+  const mir = setup(["guard"], ["berserker", "berserker", "berserker"], [], { aug: on("chaplain") });
+  const mirEv = resolveRound(mir.board).ticks.flatMap((t) => t.events).filter((e): e is AttackEvent => e.type === "attack" && !!e.revived);
+  check("chaplain", "Miracle: a fall stands back up once, on a third", mirEv.length === 1 && mirEv[0].revived === Math.ceil(mir.p[0].maxHp / 3), mirEv);
 
   const qm = led("quartermaster");
   check("quartermaster", "5 slots to start, and the next costs what a 6th does", qm.econ!.slots === ECON.startSlots + 1 && slotCost(qm.econ!) === ECON.slot + ECON.slotStep);
+  check("quartermaster", "a hand of 4", rollOffer(5, qm).length === QUARTERMASTER_HAND && rollOffer(5).length === 5);
+  const qb = setup(["archer", "golem"], ["guard"], [], { aug: led("quartermaster") });
+  const early = usePower(qb.pAug, qb.board, PLAYER, POWER_FROM - 1);
+  const fired = usePower(qb.pAug, qb.board, PLAYER, POWER_FROM);
+  const hand = rollOffer(5, qb.pAug);
+  check("quartermaster", "Resupply: 5 cards of the row's types, the first free, from round 3", !early && fired && hand.length === 5 && hand.every((k) => k === "archer" || k === "golem") && cardPrice(qb.pAug.econ!) === cardPrice(createAugmentState().econ ?? econOf(createAugmentState())) - 1, hand);
+  check("commanders", "a power is ready again 5 rounds later", !powerReady(qb.pAug, POWER_FROM + POWER_COOLDOWN - 1) && powerReady(qb.pAug, POWER_FROM + POWER_COOLDOWN));
+
   const bk = led("banker").econ!;
   const ints = [BANKER_PER - 1, BANKER_PER, BANKER_PER * 3, 99].map((g) => interestOf(g, false, bk));
   check("banker", "+1 per 5 gold, up to +3", ints.join() === "0,1,3,3", ints);
   const both = led("banker");
   takeAugment(both, "compound-interest", []);
   check("banker", "adds to Compound interest: per 4, up to +6", interestOf(99, false, both.econ!) === 6 && interestOf(4, false, both.econ!) === 1);
-  check("drillmaster", "merges give 58%, and 68% with Fusion", mergeRatioFor(led("drillmaster")) === 0.58 && Math.abs(mergeRatioFor({ ...led("drillmaster"), active: ["fusion"] }) - 0.68) < 1e-9);
+  const loan = led("banker");
+  const g0 = loan.econ!.gold;
+  usePower(loan, newBoard(), PLAYER, POWER_FROM);
+  const pays = Array.from({ length: 6 }, () => earnRound(loan).loan);
+  check("banker", "Loan: +10 now, then 2 less for 5 rounds", loan.econ!.gold > g0 && pays.join() === "2,2,2,2,2,0", pays);
+  const lostBig = (id?: string) => {
+    const s = setup(["guard"], ["berserker", "berserker", "berserker"], [], id ? { aug: led(id) } : {});
+    settleRound({ ...resolveRound(s.board), lead: 999 }, PLAYER, s.pAug, s.board);
+    return s.pAug.econ!.lossBonus ?? 0;
+  };
+  check("banker", "no catch-up gold", lostBig("banker") === 0 && lostBig() === ECON.lossGold);
+
+  const dm = setup(["guard", "guard", "striker"], ["guard"], [], { aug: led("drillmaster") });
+  check("drillmaster", "merges 2 levels past the cap", mergeCapFor(dm.board, PLAYER) === levelCapOf(dm.board) - 1 + DRILL_PAST_CAP && mergeCapFor(dm.board, ENEMY) === levelCapOf(dm.board) - 1);
+  dm.p[0].merges = 3;
+  dm.p[1].merges = 1;
+  usePower(dm.pAug, dm.board, PLAYER, POWER_FROM);
+  check("drillmaster", "Double time: the lowest-level unit, front-most on a tie, gains its levels", dm.p[2].merges === DOUBLE_TIME && dm.p[1].merges === 1 && dm.p[0].merges === 3, dm.p.map((u) => u.merges));
+
   check("gambler", "one more free reroll", unitRerollsFor(led("gambler")) === UNIT_REROLLS + 1);
+  const loss = (aug?: Partial<AugmentState>) => resolveRound(setup(["berserker", "berserker", "berserker"], ["squire"], [], aug ? { aug } : {}).board).hpLoss;
+  check("gambler", "All in: the round's loser takes double", loss(on("gambler")) === 2 * loss() && loss() > 0, [loss(), loss(on("gambler"))]);
 
   const st = led("strategist");
-  const when = [1, 2, 3, 4, 5, 6, 9].filter((r) => isAugmentRound(r, st));
-  check("strategist", "upgrades in rounds 2, 6, 9 and 2 gold", when.join() === "2,6,9" && nextAugmentRound(1, st) === 2 && nextAugmentRound(2, st) === 6 && nextAugmentRound(1) === 3 && st.econ!.gold === STRATEGIST_GOLD, when);
-
-  const paidAfter = (foes: number) => {
-    const s = setup(["berserker"], ["guard"], [], { aug: led("scavenger") });
-    settleRound({ ...resolveRound(s.board), kills: { player: foes, enemy: 0 } }, PLAYER, s.pAug, s.board);
-    const first = earnRound(s.pAug).upgrades;
-    return [first, earnRound(s.pAug).upgrades].join();
+  const when = Array.from({ length: 12 }, (_, i) => i + 1).filter((r) => isAugmentRound(r, st));
+  check("strategist", "upgrades every 4 rounds", when.join() === "4,8,12" && nextAugmentRound(1, st) === 4 && nextAugmentRound(1) === 3, when);
+  const up = Array.from({ length: 300 }, (_, i) => [rollRarity(`r${i}`, 2), rollRarity(`r${i}`, 2, st)]);
+  const rank = (r: string) => ["silver", "gold", "prismatic"].indexOf(r);
+  check("strategist", "choices one rarity higher", up.every(([a, b]) => rank(b) === Math.min(2, rank(a) + 1)));
+  const amb = (pow: boolean) => {
+    const b = newBoard();
+    b.mods = { player: { capacity: 5 }, enemy: { capacity: 5 } };
+    (["guard", "bulwark", "guard", "bulwark", "guard"] as U[]).forEach((u, i) => insertUnit(b, PLAYER, 0, i, mk(u, PLAYER)));
+    insertUnit(b, ENEMY, 0, 0, mk("guard", ENEMY));
+    const pAug = createAugmentState();
+    econOf(pAug).slots = 5;
+    takeAugment(pAug, "champion", []);
+    const eAug = { ...led("strategist"), powerOn: pow };
+    refreshForRound(b, pAug, eAug);
+    return occupants(b, PLAYER, 0);
   };
-  check("scavenger", "1 gold after defeating 6, once; none for 5", paidAfter(SCAVENGER_KILLS) === "1,0" && paidAfter(SCAVENGER_KILLS - 1) === "0,0", [paidAfter(6), paidAfter(5)]);
+  const [ambOff, ambOn] = [amb(false), amb(true)];
+  check("strategist", "Ambush: the enemy's class bonus off, no upgrades on its front", ambOff[0].auras.includes("champion") && ambOff[1].auras.includes("syn-defense") && !ambOn[0].auras.includes("champion") && !ambOn[1].auras.some((a) => a.startsWith("syn-")), [ambOff[1].auras, ambOn[1].auras]);
+
+  const salvage = (aug: Partial<AugmentState>, kills: number) => {
+    const s = setup(["squire", "squire"], ["bulwark", "bulwark", "bulwark"], [], { aug });
+    const res = resolveRound(s.board);
+    settleRound({ ...res, kills: { player: kills, enemy: 0 } }, PLAYER, s.pAug, s.board);
+    return [res.roundWinner, earnRound(s.pAug).upgrades].join();
+  };
+  check("scavenger", "a lost round pays 1; Loot 1 an enemy defeated", salvage(led("scavenger"), 0) === "enemy,1" && salvage(on("scavenger"), 5) === "enemy,3", [salvage(led("scavenger"), 0), salvage(on("scavenger"), 1)]);
   const sv = led("scavenger").econ!;
   const worst = Array.from({ length: 15 }, (_, m) => sellValue(m, sv) - ECON.unit * (m + 1));
   check("scavenger", "sells for its levels plus 1, never more than the cards cost", sellValue(0, sv) === 2 && sellValue(4, sv) === 6 && sellValue(4) === 4 && worst.every((x) => x <= 0), worst);
+  const sentPow = unpackCommit(JSON.parse(JSON.stringify(packCommit(3, [[]], { ...on("captain"), powerAt: 3 }))), ENEMY, 1).aug;
+  check("commanders", "a power arrives with an online commit, and lasts one round", sentPow.powerOn === true && sentPow.powerAt === 3 && (settleRound(resolveRound(bare.board), PLAYER, sentPow, bare.board), !sentPow.powerOn));
 
   const a = dealCommanders("seed", "p1");
   check("commanders", "three different, the same after a reload", new Set(a.map((c) => c.id)).size === 3 && dealCommanders("seed", "p1").map((c) => c.id).join() === a.map((c) => c.id).join());

@@ -1,6 +1,6 @@
 import type { Econ } from "./economy";
 import { BUCKLER_HP, PLUME, WHETTED_ATK, getRelic } from "./relics";
-import { CAPTAIN, CHAPLAIN_BONUS, CHAPLAIN_RELAY, DRILLMASTER_RATIO } from "./commanders";
+import { CAPTAIN, CHAPLAIN_ATTACK, CHAPLAIN_BONUS, CHAPLAIN_RELAY, MIRACLE_SHARE, powerOn } from "./commanders";
 import type { Archetype, AuraDetail, SideMods, Side, Unit, UnitTraits } from "../engine/types";
 import { KNIGHT_LEVEL, MAX_LEVEL, SYNERGIES, UNITS, UNIT_KEYS, innateTraits, isMastered } from "../engine/units";
 import { firstEmptySpot, levelCapOf, makeUnit, mergeGain, place, sideUnits } from "../engine/board";
@@ -57,13 +57,20 @@ export function hash01(s: string): number {
  * online duel, the saved match against the CPU), `tier` is which upgrade
  * choice this is (1 = the first), so each choice rolls afresh.
  */
-export function rollRarity(seed: string, tier: number): Rarity {
+export function rollRarity(seed: string, tier: number, state?: AugmentState): Rarity {
   let r = hash01(`${seed}:${tier}`);
-  for (let i = 0; i < RARITIES.length; i++) {
-    r -= RARITY_ODDS[i];
-    if (r < 0) return RARITIES[i];
+  let i = RARITIES.length - 1;
+  for (let k = 0; k < RARITIES.length; k++) {
+    r -= RARITY_ODDS[k];
+    if (r < 0) {
+      i = k;
+      break;
+    }
   }
-  return "silver";
+  if (r >= 0) i = 0;
+  // A Strategist's choices are one rarity higher (prismatic stays prismatic).
+  if (state?.commander === "strategist") i = Math.min(RARITIES.length - 1, i + 1);
+  return RARITIES[i];
 }
 
 /** A fresh seed for a CPU match's upgrade rarities. */
@@ -174,6 +181,12 @@ export interface AugmentState {
   lost?: boolean;
   /** The commander picked before round 1 (game/commanders.ts); absent without one. */
   commander?: string;
+  /** The round its power was last fired (`usePower`). */
+  powerAt?: number;
+  /** A round-long power is on for the coming fight; cleared by `settleRound`. */
+  powerOn?: boolean;
+  /** Resupply: this round's cards come from these unit types (local: offers are never sent). */
+  supply?: string[];
   /** The last round event taken, and its round (game/events.ts). */
   event?: { r: number; id: string };
   /** Relics won in a Gauntlet run (game/relics.ts). */
@@ -1788,6 +1801,8 @@ export function applyAugments(
   startHp = 200,
   /** The match's level cap, where abilities take their Mastery form. */
   levelCap = MAX_LEVEL,
+  /** Ambush (the enemy Strategist's power): upgrades do nothing for the front unit this round. */
+  ambushed = false,
 ): void {
   const ctx: AugmentContext = {
     units,
@@ -1814,7 +1829,7 @@ export function applyAugments(
     // Innate keywords first (the Knight's armour), so augments add to them
     // rather than the per-round rebuild wiping them out.
     const traits: UnitTraits = innateTraits(unit.key, unit.merges, levelCap);
-    for (const def of defs) {
+    for (const def of ambushed && index === 0 ? [] : defs) {
       const d = def.effect?.(unit, index, ctx) ?? {};
       atk += d.atk ?? 0;
       hp += d.hp ?? 0;
@@ -1889,6 +1904,22 @@ export function applyAugments(
     front.hp = front.maxHp;
     front.auras.push("cmd-captain");
     front.auraDetails!.push({ id: "cmd-captain", label: "⚓ Captain", atk: CAPTAIN.atk, hp: CAPTAIN.hp });
+    const rear = units.length > 1 ? units[units.length - 1] : undefined;
+    if (rear) {
+      const cut = Math.min(rear.atk, CAPTAIN.rear);
+      rear.atk -= cut;
+      rear.auras.push("cmd-captain");
+      rear.auraDetails!.push({ id: "cmd-captain", label: "⚓ Captain (back)", atk: -cut, hp: 0 });
+    }
+  }
+  if (state.commander === "chaplain") {
+    for (const u of units) {
+      if (UNITS[u.key]?.archetype !== "attack") continue;
+      const cut = Math.min(u.atk, CHAPLAIN_ATTACK);
+      u.atk -= cut;
+      u.auras.push("cmd-chaplain");
+      u.auraDetails!.push({ id: "cmd-chaplain", label: "⛪ Chaplain", atk: -cut, hp: 0 });
+    }
   }
   // Before Banner of hope and the doublings, which then count it too.
   if (state.commander === "chaplain") {
@@ -2000,6 +2031,22 @@ export function applyAugments(
     }
   }
 
+  // Commander powers fired for this round (last: Broadside reads the finished attack).
+  if (powerOn(state, "captain") && units[0]) {
+    const front = units[0];
+    const gained: UnitTraits = { firstStrike: true, openingBonus: front.atk };
+    mergeTraits(front.traits!, gained);
+    front.auras.push("pow-captain");
+    front.auraDetails = [...(front.auraDetails ?? []), { id: "pow-captain", label: "💥 Broadside", atk: 0, hp: 0, traits: gained }];
+  }
+  if (powerOn(state, "chaplain")) {
+    for (const u of units) {
+      u.traits!.miracle = MIRACLE_SHARE;
+      u.auras.push("pow-chaplain");
+      u.auraDetails = [...(u.auraDetails ?? []), { id: "pow-chaplain", label: "✨ Miracle", atk: 0, hp: 0 }];
+    }
+  }
+
   // Herald's Rally, Acolyte's Lifebond and Warden's Barrier happen in combat
   // as the round opens (`openingBuffs` in combat.ts), so the board shows
   // every unit at its own stats while picking.
@@ -2102,7 +2149,7 @@ export function sideModsFor(state: AugmentState): SideMods {
 
 /** Share of an absorbed unit's stats a merge grants (Fusion raises it). */
 export function mergeRatioFor(state: AugmentState): number {
-  return (hasAugment(state, "fusion") ? 0.6 : 0.5) + (state.commander === "drillmaster" ? DRILLMASTER_RATIO : 0);
+  return hasAugment(state, "fusion") ? 0.6 : 0.5;
 }
 
 /**

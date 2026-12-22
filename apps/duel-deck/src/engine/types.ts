@@ -199,6 +199,8 @@ export interface UnitTraits {
   wound?: number;
   /** The first blow each round that would kill it leaves it on 1 health instead (Sanctuary). */
   endure?: boolean;
+  /** Miracle (a Chaplain's power): a fall leaves it standing with this share of its health, once a round. */
+  miracle?: number;
 }
 
 /** A unit's innate ability, for display. Mechanics live in its `traits`. */
@@ -223,6 +225,10 @@ export interface SideMods {
   holdout?: number;
   /** Ascendant: this side's units have no level cap. */
   uncapped?: boolean;
+  /** Drillmaster: merges may go this many levels past the cap. */
+  pastCap?: number;
+  /** All in (a Gambler's power): the round's loser takes double damage. */
+  allIn?: boolean;
 }
 
 /**
@@ -272,6 +278,8 @@ export interface AttackEvent {
   shieldLeft?: number;
   /** The blow would have killed the target, but it endured on 1 health (Phoenix, Undying, Vanguard's vow). */
   endured?: true;
+  /** It fell, and a Miracle stood it back up on this much health. */
+  revived?: number;
 }
 /** A death-triggered buff landing on an ally, for the rest of the round. */
 export interface BuffEvent {

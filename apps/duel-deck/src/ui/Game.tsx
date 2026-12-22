@@ -86,7 +86,9 @@ import { RoundBanner, type BannerTone } from "./RoundBanner";
 import { PatchNotes } from "./PatchNotes";
 import { PassCover } from "./PassCover";
 import { EVENT_SECONDS, aiEvent, dealEvent, eventCard, eventTaken, isEventRound, nextEventRound, takeEvent, type EventDeal } from "../game/events";
-import { aiCommander, dealCommanders, getCommander, takeCommander } from "../game/commanders";
+import { aiCommander, dealCommanders, getCommander, powerReadyAt, powerUsable, takeCommander, usePower } from "../game/commanders";
+import { CommanderPortrait } from "./CommanderPortrait";
+import { PowerButton, PowerPanel } from "./CommanderPower";
 import { emptySeat, joinRows, mirrorBoard, mirrorFight, otherSeat, type Hotseat } from "../game/hotseat";
 import { UnitPortrait } from "./UnitPortrait";
 import { OfferInfo, UnitInfo, type Dock } from "./UnitInfo";
@@ -338,7 +340,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const [upgradeSeed] = useState(() =>
     online ? `${online.code}:${matchOf(online)}` : tutorial ? "tutorial" : (saved?.seed ?? newUpgradeSeed()),
   );
-  const rarityFor = (r: number) => rollRarity(upgradeSeed, upgradeTier(r));
+  const rarityFor = (r: number, state?: AugmentState) => rollRarity(upgradeSeed, upgradeTier(r), state ?? playerAug.current);
   /** Round events are on (the setting; never in the tutorial). */
   const eventsOn = rules.events !== false && !tutorial;
   /** This round's event, or the last one's (game/events.ts). */
@@ -442,6 +444,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const aiTrace = useRef<AiTrace>({});
   const aiPicks = useRef<string[]>([]);
   const [showAugments, setShowAugments] = useState(false);
+  /** The commander sheet: yours (with its power) or the enemy's. */
+  const [powerOpen, setPowerOpen] = useState<"mine" | "foe" | null>(null);
   /** Augment offer temporarily hidden so the player can inspect the board. */
   const [peeking, setPeeking] = useState(false);
   /**
@@ -905,7 +909,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       // The CPU chooses when you do. When only it has a choice (a Strategist on
       // either side moves the first one), it takes it as the round opens.
       if (rules.upgrades && !due && !online && !hot.current && !ghost && isAugmentRound(roundNum, enemyAug.current)) {
-        aiTakeAugment(next, ENEMY, enemyAug.current, rarityFor(roundNum), difficultyRef.current, playerAug.current, aiTrace.current, cpuAllowed());
+        aiTakeAugment(next, ENEMY, enemyAug.current, rarityFor(roundNum, enemyAug.current), difficultyRef.current, playerAug.current, aiTrace.current, cpuAllowed());
         refreshForRound(next, playerAug.current, enemyAug.current);
       }
       const augs = due
@@ -1032,7 +1036,11 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     setFrames(buildFrames(committed, res.ticks, res.opening));
     setSelected(null);
     setPhase("battle");
-  }, []);
+    // The other side's commander power, shown as the round it changes begins.
+    const foe = enemyAug.current;
+    const fc = getCommander(foe.commander);
+    if (fc && foe.powerAt === roundRef.current) showBanner(`${fc.power.icon} ${fc.power.name}`, "lose", `Enemy ${fc.name}: ${fc.power.description}`);
+  }, [showBanner]);
 
   /**
    * Both sides have committed: build the round and play it. Each device does
@@ -1117,7 +1125,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       };
       const gold = committed.rules?.economy === true;
       const aiPicked = gold
-        ? aiEconomyCommit(committed, ENEMY, enemyAug.current, roundRef.current, aiOpts, rules.upgrades ? rarityFor(roundRef.current) : undefined)
+        ? aiEconomyCommit(committed, ENEMY, enemyAug.current, roundRef.current, aiOpts, rules.upgrades ? rarityFor(roundRef.current, enemyAug.current) : undefined)
         : aiCommit(committed, ENEMY, enemyAug.current, aiOpts);
       aiPicks.current = aiPicked;
       enemyAug.current.drill = gold ? 0 : drillFor(committed, ENEMY, PICK_COUNT - aiPicked.length);
@@ -1763,8 +1771,32 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   };
 
   /** Freeze or unfreeze an untaken offer card. Saved at once, so a reload keeps it. */
+  /** Fire your commander's power (it can't be undone: the undo history ends here). */
+  const firePower = () => {
+    const st = playerAug.current;
+    const next = cloneBoard(board);
+    if (phase !== "pick" || !usePower(st, next, PLAYER, round)) return;
+    const c = getCommander(st.commander)!;
+    sfx("upgrade");
+    setHistory([]);
+    setSelected(null);
+    if (st.supply) {
+      // Resupply: a new hand from the row's types (frozen cards stay).
+      const fresh = rollOffer(OFFER_COUNT, st);
+      setOffer(fresh.map((k, i) => (frozen.includes(i) && offer[i] ? offer[i] : k)));
+      setUsedOffers([]);
+    }
+    setBoard(refreshed(next));
+    setPicksLeft(affordable(econOf(st)));
+    setEconTick((n) => n + 1);
+    setPowerOpen(null);
+    showBanner(`${c.power.icon} ${c.power.name}`, "win", c.power.description);
+  };
+
   const toggleFreeze = (i: number) => {
     if (phase !== "pick" || usedOffers.includes(i)) return;
+    // A Gambler's house rules: no freezing.
+    if (playerAug.current.commander === "gambler" && !frozen.includes(i)) return;
     const next = frozen.includes(i) ? frozen.filter((x) => x !== i) : [...frozen, i];
     setFrozen(next);
     if (lastSave.current) save({ ...lastSave.current, frozen: next });
@@ -1812,7 +1844,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     // commit, so there's nothing to do here but take ours.
     const enemyHad = enemyAug.current.active.length;
     // A bought upgrade is this side's alone: the CPU buys its own with gold.
-    if (!online && !hot.current && !ghost && !bought && isAugmentRound(round, enemyAug.current)) aiTakeAugment(next, ENEMY, enemyAug.current, rarityFor(round), difficultyRef.current, playerHad, aiTrace.current, cpuAllowed());
+    if (!online && !hot.current && !ghost && !bought && isAugmentRound(round, enemyAug.current)) aiTakeAugment(next, ENEMY, enemyAug.current, rarityFor(round, enemyAug.current), difficultyRef.current, playerHad, aiTrace.current, cpuAllowed());
     matchLog.augment(round, {
       o: augOffers.map((a) => a.id),
       t: id,
@@ -2350,13 +2382,42 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             }}
           />
         )}
+        {powerOpen && getCommander((powerOpen === "mine" ? playerAug : enemyAug).current.commander) && (
+          <PowerPanel
+            id={(powerOpen === "mine" ? playerAug : enemyAug).current.commander!}
+            foe={powerOpen === "foe"}
+            readyIn={powerReadyAt((powerOpen === "mine" ? playerAug : enemyAug).current) - round}
+            used={(powerOpen === "mine" ? playerAug : enemyAug).current.powerAt === round}
+            blocked={
+              phase !== "pick"
+                ? "Use it while building"
+                : powerOpen === "mine" && !powerUsable(playerAug.current, board, PLAYER, round) && powerReadyAt(playerAug.current) <= round
+                  ? "Place a unit first"
+                  : undefined
+            }
+            onUse={firePower}
+            onClose={() => setPowerOpen(null)}
+          />
+        )}
         {choosingCommander && (
           <AugmentPanel
             key="commander"
             title="Choose your commander"
             prompt="Tap a commander to choose it"
             tags={Object.fromEntries(myCommanders.map((c) => [c.id, c.tag]))}
-            hint={ghost ? "A perk for the whole match. The ghost brings the one it played with." : online || hot.current ? "A perk for the whole match. Your opponent sees yours when you first battle." : "A perk for the whole match. The computer picks one too."}
+            art={Object.fromEntries(myCommanders.map((c) => [c.id, <CommanderPortrait id={c.id} icon={c.icon} size={92} />]))}
+            extra={Object.fromEntries(
+              myCommanders.map((c) => [
+                c.id,
+                <span className="aug-card__power">
+                  <b>
+                    {c.power.icon} {c.power.name}
+                  </b>{" "}
+                  {c.power.description}
+                </span>,
+              ]),
+            )}
+            hint={`A rule for the whole match, and a power you fire from round 3 (again 5 rounds after each use). ${ghost ? "The ghost brings the one it played with." : online || hot.current ? "Your opponent sees yours when you first battle." : "The computer picks one too."}`}
             hideRerolls
             round={round}
             offers={myCommanders.map((c) => ({ ...c, category: "strategy" as const, rarity: "gold" as const }))}
@@ -2674,6 +2735,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         >
           ↶<span className="hud__wide-only"> Undo</span>
         </button>
+        {getCommander(playerAug.current.commander) && (
+          <PowerButton
+            id={playerAug.current.commander!}
+            readyIn={powerReadyAt(playerAug.current) - round}
+            on={playerAug.current.powerAt === round}
+            onOpen={() => setPowerOpen("mine")}
+          />
+        )}
         <button className="ghost-btn" onClick={() => setShowAugments(true)} title="Commander and upgrades: yours / the enemy's">
           {getCommander(playerAug.current.commander) && <span aria-label={`Commander: ${getCommander(playerAug.current.commander)!.name}`}>{getCommander(playerAug.current.commander)!.icon} </span>}
           <span className="hud__long">Upgrades </span>
@@ -2874,7 +2943,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                   </span>
                 )}
               </button>
-              {!taken && (
+              {!taken && (isFrozen || playerAug.current.commander !== "gambler") && (
                 <button
                   className={`freeze-btn${isFrozen ? " freeze-btn--on" : ""}`}
                   onClick={() => toggleFreeze(i)}

@@ -23,7 +23,7 @@ import { ENEMY, LEVEL_CAP_OPTIONS, PLAYER, chargeNewUpgrades, newBoard, refreshF
 import { OFFERED_AUGMENTS as AUGMENTS, aiTarget, applyTarget, createAugmentState, takeAugment, type AugmentState } from "../src/game/augments";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
 import { buyHeal, earnRound, econOf, slotCost } from "../src/game/economy";
-import { COMMANDERS, takeCommander } from "../src/game/commanders";
+import { COMMANDERS, takeCommander, usePower } from "../src/game/commanders";
 import { dealEvent, isEventRound, takeEvent } from "../src/game/events";
 import { newUpgradeSeed } from "../src/game/augments";
 import { packCommit, unpackCommit, type Commit } from "../src/online/room";
@@ -98,6 +98,7 @@ let rounds = 0;
 let events = 0;
 /** Rounds with a row past the board's starting 5 slots, so the check is known to cover them. */
 let bigRows = 0;
+let powered = 0;
 
 for (let m = 0; m < MATCHES; m++) {
   const aAug = createAugmentState();
@@ -183,6 +184,19 @@ for (let m = 0; m < MATCHES; m++) {
       bRow = land(bAug, ib, bRow, cap);
     }
 
+    // Commander powers, fired now and then (levels land on the row, the rest rides on the state).
+    const fire = (aug: AugmentState, row: Unit[], v: View) => {
+      if (Math.random() > 0.5) return row;
+      const b = newBoard({ levelCap: cap });
+      b.hp = { player: v.mine, enemy: v.theirs };
+      writeLane(b, PLAYER, 0, row);
+      usePower(aug, b, PLAYER, round);
+      return occupants(b, PLAYER, 0);
+    };
+    aRow = fire(aAug, aRow, viewA);
+    bRow = fire(bAug, bRow, viewB);
+    if (aAug.powerOn || bAug.powerOn) powered++;
+
     if (economy) {
       econOf(aAug).pool = viewA.mine;
       econOf(bAug).pool = viewB.mine;
@@ -240,5 +254,5 @@ for (let m = 0; m < MATCHES; m++) {
   }
 }
 
-console.log(`${desyncs} desync${desyncs === 1 ? "" : "s"} across ${rounds} online rounds in ${MATCHES} matches (${bigRows} with 6+ unit rows, ${events} events)`);
+console.log(`${desyncs} desync${desyncs === 1 ? "" : "s"} across ${rounds} online rounds in ${MATCHES} matches (${bigRows} with 6+ unit rows, ${events} events, ${powered} with a power on)`);
 if (desyncs > 0) process.exit(1);

@@ -1,4 +1,4 @@
-import { GAMBLER_REROLLS, STRATEGIST_ROUND } from "./commanders";
+import { CHAPLAIN_SANCTUARY, DRILL_PAST_CAP, GAMBLER_REROLLS, QUARTERMASTER_HAND, STRATEGIST_EVERY, aiUsePower, powerOn } from "./commanders";
 import {
   capacityOf,
   createBoard,
@@ -95,8 +95,7 @@ export function unitRerollsFor(state: AugmentState): number {
 
 /** Whether this side chooses an upgrade this round: every 3rd, with Strategist's first brought forward. */
 export function isAugmentRound(round: number, state?: AugmentState): boolean {
-  if (state?.commander === "strategist" && round <= AUGMENT_EVERY) return round === STRATEGIST_ROUND;
-  return round % AUGMENT_EVERY === 0;
+  return round % (state?.commander === "strategist" ? STRATEGIST_EVERY : AUGMENT_EVERY) === 0;
 }
 
 /** The next round after this one with an upgrade choice for this side. */
@@ -247,8 +246,15 @@ export function startHpOf(board: Board, side?: Side): number {
  * the unit types the player has unlocked (progression); the CPU draws from all.
  */
 export function rollOffer(count = OFFER_COUNT, state?: AugmentState, keys: readonly string[] = OFFER_KEYS): string[] {
-  const pool = keys.length > 0 ? keys : OFFER_KEYS;
-  const weights = pool.map((k) => offerWeight(k, state));
+  // Quartermaster: a smaller hand, except a Resupply's, which is all types already on the row.
+  const supply = state?.supply?.filter((k) => keys.includes(k) || OFFER_KEYS.includes(k));
+  if (state?.commander === "quartermaster" && !supply?.length) count = Math.min(count, QUARTERMASTER_HAND);
+  let pool = supply?.length ? supply : keys.length > 0 ? keys : OFFER_KEYS;
+  let weights = pool.map((k) => offerWeight(k, state));
+  if (weights.every((w) => w <= 0)) {
+    pool = keys.length > 0 ? keys : OFFER_KEYS;
+    weights = pool.map((k) => offerWeight(k, state));
+  }
   const total = weights.reduce((a, b) => a + b, 0);
   return Array.from({ length: count }, () => {
     let r = Math.random() * total;
@@ -1007,6 +1013,8 @@ export function aiEconomyCommit(
   /** The rarity of a bought upgrade this round (the round's own); absent, none is bought. */
   upgradeRarity?: Rarity,
 ): string[] {
+  // Its commander's power first: a Resupply decides the cards it's dealt.
+  aiUsePower(state, board, side, round);
   const e = econOf(state);
   const difficulty = opts.difficulty ?? "normal";
   const startHp = startHpOf(board, side);
@@ -1457,7 +1465,12 @@ export function refreshForRound(
     if (mods.uncapped) return { ...mods, capacity: mods.capacity ?? 1 };
     // In a gold match the row's size is what's been paid for.
     const base = board.rules?.economy ? econOf(state).slots : DEPTH;
-    return { ...mods, capacity: (mods.capacity ?? base) + (board.earnedSlots![side] ?? 0) };
+    return {
+      ...mods,
+      capacity: (mods.capacity ?? base) + (board.earnedSlots![side] ?? 0),
+      ...(state.commander === "drillmaster" ? { pastCap: DRILL_PAST_CAP } : {}),
+      ...(powerOn(state, "gambler") ? { allIn: true } : {}),
+    };
   };
   board.mods = { player: withCapacity(playerAug, PLAYER), enemy: withCapacity(enemyAug, ENEMY) };
   // Ascendant: the row is one unit. Taking it trims the row to its best unit
@@ -1471,12 +1484,23 @@ export function refreshForRound(
   const pCap = board.mods.player!.capacity!;
   const eCap = board.mods.enemy!.capacity!;
   const { startHp, synergies } = rulesOf(board);
-  applyAugments(p, playerAug, board.hp.player, e.length, pCap, synergies ? (playerAug.forced ?? synergyOf(p, pCap)) : null, startHp, levelCapOf(board));
-  applyAugments(e, enemyAug, board.hp.enemy, p.length, eCap, synergies ? (enemyAug.forced ?? synergyOf(e, eCap)) : null, startHpOf(board, ENEMY), levelCapOf(board));
+  // Ambush (a Strategist's power) switches the other side's class bonus off.
+  const pAmbushed = powerOn(enemyAug, "strategist");
+  const eAmbushed = powerOn(playerAug, "strategist");
+  const synFor = (units: Unit[], state: AugmentState, cap: number, ambushed: boolean) =>
+    !synergies || ambushed ? null : state.forced ?? synergyOf(units, cap) ?? chaplainSanctuary(units, state);
+  applyAugments(p, playerAug, board.hp.player, e.length, pCap, synFor(p, playerAug, pCap, pAmbushed), startHp, levelCapOf(board), pAmbushed);
+  applyAugments(e, enemyAug, board.hp.enemy, p.length, eCap, synFor(e, enemyAug, eCap, eAmbushed), startHpOf(board, ENEMY), levelCapOf(board), eAmbushed);
   // Sabotage reaches across: each side's holds the other's front down. After
   // both sides are computed, since it acts on the opponent's finished stats.
   if (hasAugment(playerAug, "sabotage")) sabotage(e[0]);
   if (hasAugment(enemyAug, "sabotage")) sabotage(p[0]);
+}
+
+/** A Chaplain's row is a Sanctuary with 4 Support units. */
+function chaplainSanctuary(units: Unit[], state: AugmentState): Archetype | null {
+  if (state.commander !== "chaplain") return null;
+  return units.filter((u) => UNITS[u.key]?.archetype === "support").length >= CHAPLAIN_SANCTUARY ? "support" : null;
 }
 
 /** How much a unit is worth fighting alone: attack times health, from its base stats. */

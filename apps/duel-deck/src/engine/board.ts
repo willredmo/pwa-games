@@ -46,7 +46,7 @@ export function levelCapOf(board: Board): number {
 
 /** Most merges a unit on side may hold: one short of the level cap, unless Ascendant lifts it. */
 export function mergeCapFor(board: Board, side: Side): number {
-  return board.mods?.[side]?.uncapped ? Infinity : levelCapOf(board) - 1;
+  return board.mods?.[side]?.uncapped ? Infinity : levelCapOf(board) - 1 + (board.mods?.[side]?.pastCap ?? 0);
 }
 
 /**

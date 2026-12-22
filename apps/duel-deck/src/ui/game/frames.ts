@@ -80,6 +80,7 @@ export function applyEvent(board: Board, ev: BattleEvent): void {
   if (!u) return;
   if (ev.type === "attack") {
     u.hp -= ev.damage;
+    if (ev.revived) u.hp = ev.revived; // a Miracle stood it back up
     if (ev.shieldLeft !== undefined) u.shieldLeft = ev.shieldLeft;
   }
   else if (ev.type === "heal") u.hp += ev.amount;

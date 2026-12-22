@@ -4,7 +4,7 @@
 // side gets nothing for that choice; everything after is equal, so the win rate
 // is the upgrade's own (50% = worth nothing).
 //
-//   pnpm lab                              every upgrade, by rarity, against its band
+//   pnpm lab                              every upgrade, by rarityOf(s), against its band
 //   pnpm lab apotheosis,legion [--n=2000] just these
 //   pnpm lab --rarity=gold [--hp=1000] [--at=9]
 //   pnpm lab --commanders [--n=4000]      each commander against a random other
@@ -66,12 +66,12 @@ function play({ hp, grant, at = 3, seed, cmd, save, event }: Opts) {
   const raritySeed = newUpgradeSeed();
   for (let round = 1; round <= CAP; round++) {
     const c = cloneBoard(board);
-    const rarity = rollRarity(raritySeed, upgradeTier(round));
+    const rarityOf = (side: Side) => rollRarity(raritySeed, upgradeTier(round), aug[side]);
     for (const s of SIDES) {
       if (!isAugmentRound(round, aug[s])) continue;
       const only = grant && round === at;
       if (only && s === "enemy") continue;
-      const cards = only ? [] : offerAugments(aug[s], augmentOfferCount(aug[s]), rarity, { board: c, side: s });
+      const cards = only ? [] : offerAugments(aug[s], augmentOfferCount(aug[s]), rarityOf(s), { board: c, side: s });
       const id = only ? grant : cards[Math.floor(Math.random() * cards.length)]?.id;
       if (!id) continue;
       c.hp[s] = Math.max(1, c.hp[s] - takeAugment(aug[s], id, sideUnits(c, s), hp));
@@ -91,8 +91,8 @@ function play({ hp, grant, at = 3, seed, cmd, save, event }: Opts) {
     const purse = aug.player.econ!;
     const kept = save && round >= 4 ? Math.min(12, Math.max(0, purse.gold - 4)) : 0;
     purse.gold -= kept;
-    aiEconomyCommit(c, "player", aug.player, round, { difficulty: "normal", oppAug: aug.enemy, scout }, rarity);
-    aiEconomyCommit(c, "enemy", aug.enemy, round, { difficulty: "normal", oppAug: aug.player, scout }, rarity);
+    aiEconomyCommit(c, "player", aug.player, round, { difficulty: "normal", oppAug: aug.enemy, scout }, rarityOf("player"));
+    aiEconomyCommit(c, "enemy", aug.enemy, round, { difficulty: "normal", oppAug: aug.player, scout }, rarityOf("enemy"));
     purse.gold += kept;
     refreshForRound(c, aug.player, aug.enemy);
     const res = resolveRound(c);

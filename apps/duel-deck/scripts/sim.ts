@@ -107,10 +107,10 @@ for (let i = 0; i < N; i++) {
     r++;
     const c = cloneBoard(board);
     // Upgrade rounds open with the upgrade, before unit picks — as in the app.
-    // --aug=ai plays the app's AI upgrade turn (rarity, fit, rerolls); random
+    // --aug=ai plays the app's AI upgrade turn (rarityOf(s), fit, rerolls); random
     // mode picks blind, for unbiased per-augment win rates.
-    // Both sides are dealt the same rarity, as in the app.
-    const rarity = rollRarity(seed, upgradeTier(r));
+    // Both sides are dealt the same rarityOf(s), as in the app.
+    const rarityOf = (side: Side) => rollRarity(seed, upgradeTier(r), aug[side]);
     // Both choose against the other's upgrades as they were (simultaneous).
     const had = { player: structuredClone(aug.player), enemy: structuredClone(aug.enemy) };
     for (const s of SIDES) {
@@ -118,10 +118,10 @@ for (let i = 0; i < N; i++) {
       if (augMode === "ai") {
         Object.assign(HARD_TUNING, tunings[s]);
         const d = diff[s];
-        aiTakeAugment(c, s, aug[s], rarity, d === "human" ? "normal" : d, had[other(s)]);
+        aiTakeAugment(c, s, aug[s], rarityOf(s), d === "human" ? "normal" : d, had[other(s)]);
         continue;
       }
-      const ch = pickAug(offerAugments(aug[s], augmentOfferCount(aug[s]), rarity, { board: c, side: s }));
+      const ch = pickAug(offerAugments(aug[s], augmentOfferCount(aug[s]), rarityOf(s), { board: c, side: s }));
       if (ch) {
         const k = takeAugment(aug[s], ch.id, sideUnits(c, s), startHp ?? undefined);
         if (k) c.hp[s] = Math.max(1, c.hp[s] - k);
@@ -148,7 +148,7 @@ for (let i = 0; i < N; i++) {
       }
       for (const s of SIDES) {
         const d = level(s) ?? "normal";
-        aiEconomyCommit(c, s, aug[s], r, { difficulty: d, oppAug: aug[other(s)], scout, sinks: noSinks !== s && noSinks !== "both" }, rarity);
+        aiEconomyCommit(c, s, aug[s], r, { difficulty: d, oppAug: aug[other(s)], scout, sinks: noSinks !== s && noSinks !== "both" }, rarityOf(s));
         aug[s].drill = 0;
       }
     } else {

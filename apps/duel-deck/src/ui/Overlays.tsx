@@ -13,6 +13,7 @@ import { levelLabel, levelTier } from "../board/render";
 import type { Unit } from "../engine/types";
 import { AUGMENT_EVERY } from "../game/match";
 import { COMMANDERS, getCommander } from "../game/commanders";
+import { CommanderPortrait } from "./CommanderPortrait";
 import { getRelic } from "../game/relics";
 import { ECON, banCost, cardPrice, earnings, incomeCost, interestOf, levelCost, slotCost, healAmount, type Earned, type Econ, catchUpGap, upgradeGold, interestStep } from "../game/economy";
 import { mvpOf, roundsPlayed, type MatchStats, type UnitTally } from "../game/stats";
@@ -57,6 +58,9 @@ interface AugmentPanelProps {
   /** Commanders: their own title, and each card's tag (instead of an upgrade's category). */
   title?: string;
   tags?: Record<string, string>;
+  /** Commanders: a portrait in place of the icon, and a line after the description (the power). */
+  art?: Record<string, React.ReactNode>;
+  extra?: Record<string, React.ReactNode>;
   /** The button before a card is tapped, or (`busy`) what's being waited for, when nothing can be taken yet. */
   prompt?: string;
   busy?: string;
@@ -108,6 +112,8 @@ export function AugmentPanel({
   preview,
   title,
   tags,
+  art,
+  extra,
   prompt,
   busy,
   taken,
@@ -236,13 +242,14 @@ export function AugmentPanel({
                   >
                     <span className="aug-card__bg" aria-hidden="true" />
                     <span className="aug-card__inner">
-                      <span className="aug-card__icon" aria-hidden="true">
-                        {a.icon}
+                      <span className={art?.[a.id] ? "aug-card__art" : "aug-card__icon"} aria-hidden="true">
+                        {art?.[a.id] ?? a.icon}
                       </span>
                       <span className="aug-card__name">{a.name}</span>
                       <span className="aug-card__tag">{taken?.[a.id] ?? tags?.[a.id] ?? (a.target ? "Choose a unit" : CATEGORY_LABEL[a.category])}</span>
                       {a.repeatable && !onBack && <span className="aug-card__again">🔁 Can pick again</span>}
                       <span className="aug-card__desc">{a.description}</span>
+                      {extra?.[a.id]}
                     </span>
                     {selected === a.id && !picked && (
                       <span className="aug-card__check" aria-hidden="true">
@@ -446,7 +453,7 @@ export function AugmentsView({ player, enemy, onClose }: AugmentsViewProps) {
           <button className="close-btn" onClick={onClose} aria-label="Close">✕</button>
         </div>
 
-        {tab !== "all" && <CommanderCard id={current.commander} />}
+        {tab !== "all" && <CommanderCard id={current.commander} foe={tab === "enemy"} power={current.powerOn ? "on this round" : undefined} />}
         {tab !== "all" && current.relics?.map(getRelic).map((r) => r && (
           <div key={r.id} className="commander-card">
             <span className="commander-card__icon" aria-hidden="true">{r.icon}</span>
@@ -898,15 +905,22 @@ const augAnchor = (id: string) => `codex-aug-${id}`;
 const upgradesFor = (key: string) => AUGMENTS.filter((a) => !isGeneral(a.id) && (AFFECTS.get(a.id) ?? []).includes(key));
 
 /** One commander: yours or the enemy's in the upgrades panel, all of them in the Codex. */
-function CommanderCard({ id, tag }: { id?: string; tag?: boolean }) {
+function CommanderCard({ id, tag, foe, power }: { id?: string; tag?: boolean; foe?: boolean; power?: string }) {
   const c = getCommander(id);
   if (!c) return null;
   return (
     <div className="commander-card">
-      <span className="commander-card__icon" aria-hidden="true">{c.icon}</span>
+      <CommanderPortrait id={c.id} icon={c.icon} foe={foe} size={46} className="commander-card__face" />
       <span>
         <strong>{c.name}</strong> <small>{tag ? c.tag : "Commander"}</small>
         <span className="commander-card__text">{c.description}</span>
+        <span className="commander-card__text commander-card__power">
+          <b>
+            {c.power.icon} {c.power.name}
+          </b>{" "}
+          {c.power.description}
+          {power ? <em> · {power}</em> : null}
+        </span>
       </span>
     </div>
   );
@@ -964,7 +978,7 @@ export function CodexView({ onClose, initialTab = "units" }: { onClose: () => vo
           <CodexUnits onUnit={(k) => go("units", unitAnchor(k))} onAug={(id) => go("upgrades", augAnchor(id))} />
         ) : tab === "commanders" ? (
           <>
-            <p className="panel__hint">Before round 1, each player picks 1 of 3 commanders: a perk for the whole match.</p>
+            <p className="panel__hint">Before round 1, each player picks 1 of 3 commanders. Each bends a rule for the whole match and has a power you fire from round 3, then again 5 rounds after each use.</p>
             {COMMANDERS.map((c) => <CommanderCard key={c.id} id={c.id} tag />)}
           </>
         ) : (
@@ -1639,7 +1653,7 @@ export function HelpPanel({ onClose }: HelpPanelProps) {
         <h3>Getting stronger</h3>
         <ul className="rules">
           <li><strong>🏰 Gauntlet</strong>: eight short fights on one life. Your health carries over, and after each win you keep one unit and one upgrade.</li>
-          <li>Before round 1 you pick a <strong>commander</strong>: a perk for the whole match.</li>
+          <li>Before round 1 you pick a <strong>commander</strong>: a rule for the whole match, and a power you fire from round 3 (again 5 rounds after each use).</li>
           <li>About every 4th round there's an <strong>event</strong>: the same 3 offers for both players, one each, and whoever is behind on health picks first.</li>
           <li><strong>Merging</strong> adds half the card's stats and a level, the cheap way to grow. At the level cap (MAX, {MAX_LEVEL} unless the match settings change it) a unit's ability gets stronger, merging stops, and only gold levels take it further.</li>
           <li><strong>Upgrades</strong>: every {AUGMENT_EVERY} rounds, pick one that lasts the whole match.</li>

@@ -16,6 +16,9 @@ function CommanderLine({ state }: { state: AugmentState }) {
       <div className="side-upgrade side-upgrade--gold">
         <span className="side-upgrade__head"><span aria-hidden="true">{c.icon}</span> {c.name}</span>
         <span className="side-upgrade__desc">{c.description}</span>
+        <span className="side-upgrade__desc">
+          <b>{c.power.icon} {c.power.name}</b> {c.power.description}{state.powerOn ? " (on this round)" : ""}
+        </span>
       </div>
     </>
   );

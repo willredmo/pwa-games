@@ -48,11 +48,12 @@ efreshForRound compute (unit
 // 31 (2026-12-17): the balance release: catch-up gold, retuned upgrades, Tax collector and Hoarder.
 // 32 (2026-12-17): fourteen new upgrades (economy perks on the purse, Underdog's `lost`, shield breaking, Feint).
 // 33 (2026-12-17): commanders, picked before round 1 and sent on the upgrade state.
+// 38 (2026-12-22): commanders bend a rule and have a power (`powerAt`, `powerOn` on the upgrade state).
 // 34 (2026-12-17): round events, picked in turn (`events/<p>`).
 // 35 (2026-12-17): Tax collectors collect for you and take nothing from the enemy.
 // 36 (2026-12-21): the Archer, whose Volley shoots from second in line.
 // 37 (2026-12-21): the Archer's upgrades (Fletching, Broadhead arrows, Rain of arrows).
-export const PROTOCOL = 37;
+export const PROTOCOL = 38;
 
 export type Player = "p1" | "p2";
 export const otherPlayer = (p: Player): Player => (p === "p1" ? "p2" : "p1");
@@ -193,6 +194,8 @@ export function unpackCommit(
       drill: a.drill ?? 0,
       lost: a.lost ?? false,
       ...(a.commander ? { commander: a.commander } : {}),
+      ...(a.powerAt ? { powerAt: a.powerAt } : {}),
+      ...(a.powerOn ? { powerOn: true } : {}),
       ...(a.event ? { event: { ...a.event } } : {}),
       ...(a.feast ? { feast: true } : {}),
       // A gold match's purse: its bought slots size the sender's row here.

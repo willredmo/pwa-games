@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { getAugment, rarityOf } from "../game/augments";
 import { getCommander } from "../game/commanders";
+import { CommanderPortrait } from "./CommanderPortrait";
 import { ENEMY, UNLOCK_OPTIONS, type MatchRules, type Unlocks } from "../game/match";
 import {
   FIGHTS, REWARD_GOLD, REWARD_HEAL, REWARD_LEVELS, RUN_HP, START_ROWS, SWARM_HP, TIERS, TIER_NAME,
@@ -181,8 +182,8 @@ function PickCommander({ run, onRun }: { run: Gauntlet; onRun: (run: Gauntlet) =
       <div className="run-options" role="radiogroup" aria-label="Commander">
         {offers.map((c) => (
           <Option key={c.id} wide on={c.id === id} onPick={() => setId(c.id)}>
-            <span className="run-option__icon" aria-hidden="true">{c.icon}</span>
-            <span><strong>{c.name}</strong><small>{c.description}</small></span>
+            <CommanderPortrait id={c.id} icon={c.icon} size={44} className="run-option__face" />
+            <span><strong>{c.name}</strong><small>{c.description}</small><small className="run-option__power"><b>{c.power.icon} {c.power.name}</b> {c.power.description}</small></span>
           </Option>
         ))}
       </div>

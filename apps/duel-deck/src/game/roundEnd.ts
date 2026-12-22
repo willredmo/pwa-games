@@ -1,4 +1,4 @@
-import { SCAVENGER_KILLS } from "./commanders";
+import { LOOT_GOLD, LOOT_MAX, SALVAGE_GOLD, powerOn } from "./commanders";
 import type { Board, RoundResult, Side, Unit } from "../engine/types";
 import { countBerserkerDeaths, getAugment, hasAugment, type AugmentState } from "./augments";
 import { startHpOf } from "./match";
@@ -58,8 +58,13 @@ export function settleRound(
   const lost = !!result.roundWinner && result.roundWinner !== side;
   state.lost = lost; // Underdog
   state.feast = false;
+  const looting = powerOn(state, "scavenger");
+  // A commander's round-long power lasts the one fight; Resupply's hand one build.
+  state.powerOn = false;
+  delete state.supply;
   if (state.econ) {
-    state.econ.lossBonus = lost && (result.lead ?? 0) >= catchUpGap(startHpOf(result.board)) ? ECON.lossGold : 0;
+    // A Banker never gets catch-up gold.
+    state.econ.lossBonus = lost && state.commander !== "banker" && (result.lead ?? 0) >= catchUpGap(startHpOf(result.board)) ? ECON.lossGold : 0;
     // Last reserves: once, the first round that ends with the pool low.
     if (hasAugment(state, "last-reserves") && !state.econ.reservesUsed && result.board.hp[side] < startHpOf(result.board, side) * RESERVES_BELOW) {
       state.econ.reserves = RESERVES_GOLD;
@@ -71,7 +76,10 @@ export function settleRound(
     state.rally += countBerserkerDeaths(events, side);
   }
   state.kills = result.kills?.[side] ?? 0;
-  if (state.econ?.salvage) state.econ.salvaged = state.kills >= SCAVENGER_KILLS ? 1 : 0;
+  if (state.econ && state.commander === "scavenger") {
+    // Salvage: a lost round pays; Loot, each enemy defeated.
+    state.econ.salvaged = (lost ? SALVAGE_GOLD : 0) + (looting ? LOOT_GOLD * Math.min(LOOT_MAX, state.kills) : 0);
+  }
 
   if (hasAugment(state, "veteran")) {
     const fought = new Set<string>();
