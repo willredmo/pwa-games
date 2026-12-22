@@ -18,7 +18,7 @@ updates the patch notes, `CLAUDE.md` and (`pnpm guide`) the game guide.
 | 6 | 1.27.0 | Round events | M | live since 2026-12-17 |
 | 7 | 1.28.0 | Gauntlet run | L | live since 2026-12-17 |
 | 8 | 1.29.0 | Ghost duels | L | live 2026-12-17 |
-| 9 | 1.30.0 | Chibi unit art, animations, the Archer | L | in progress; on GitHub, not on the phone |
+| 9 | 1.30.0 | Chibi unit art, animations, the Archer | L | in progress; on the phone preview |
 | 10 | 2.0.0 | Menu and UI redesign | L | 4-9 |
 
 Why this order: Hard and the economy have to be right before anything is tuned
@@ -168,7 +168,7 @@ reads them through `game_export.py` → `src/board/chibi-art.json`. The other st
 stay on file for Gauntlet enemies and other modes. How it works: `CLAUDE.md`, "Chibi
 unit art in the game".
 
-Done (all on GitHub, commits 6643131 to fd822ad):
+Done (all on GitHub, commits 6643131 to e61132f):
 - [x] **All 20 units** in chibi, enemies mirrored and recoloured red, a gold
   **mastered look** for each.
 - [x] **Animations from the design page** (`anim.html`, a tab per class): each unit's
@@ -180,17 +180,25 @@ Done (all on GitHub, commits 6643131 to fd822ad):
   while building and in battle (separate rows only while the enemy row is folded).
 - [x] Bigger units on offer cards; a large picture on hover and long-press cards.
 - [x] Visual pass on a full match at phone size: transition, labels and numbers fixed.
+- [x] **Warden redrawn as a wizard** (look D: starry wide-brimmed hat, spellbook, moon robe;
+  `design/guard/warden_looks.py`), the hooded look read as a rabbi.
+- [x] **Animation review** of every unit's attack, ability and death; reworked deaths for
+  the Medic (potion shatters and spills, then she faints: the first design-page effect the
+  game draws, `potionSpill`), Lancer (lance clatters down, he kneels), Striker (one slower
+  spin) and Berserker (the axe turns half a turn).
+- [x] Title screen duel units ~1.6x bigger.
 
 Left before release:
 - [ ] **Phone test in Safari** (SVG images with filters drawn to a canvas: checked in
-  Chromium only). Then the phone preview, then live when the user says.
-- [ ] **A folded board** (more than 10 slots between the sides): check the fold and
-  the switch to the middle row when the enemy row opens.
-- [ ] **Styles on chibi units:** blood wounds (Bloody), pink and a bow (Kawaii).
-- [ ] **Enemy colour** for the Hoarder and Golden golem (little blue to turn red).
+  Chromium only). On the phone preview since 2026-12-21; live when the user says.
+- [x] **A folded board** (more than 10 slots between the sides): the fold, opening it
+  (the front slot eases into the middle row) and folding again all checked at 430x873.
+- [x] **Styles on chibi units:** blood wounds (Bloody), pink and a bow (Kawaii).
+- [x] **Enemy colour** for the Hoarder (coral red onesie) and Golden golem (rose gold).
 - [ ] The design page's extra effects (slash trails, coins, rings): decide which, if
   any, the game should draw.
-- [ ] Patch notes final pass, `pnpm guide` (the Archer is new), `CLAUDE.md`.
+- [ ] Patch notes final pass (updated 2026-12-21, check again at release), `pnpm guide`
+  (the Archer is new), `CLAUDE.md`.
 
 ## 10. Menu and UI redesign (2.0.0)
 

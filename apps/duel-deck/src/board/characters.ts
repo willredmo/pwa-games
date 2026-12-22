@@ -1447,7 +1447,7 @@ function drawWounds(ctx: CanvasRenderingContext2D, R: number, w: number, seed: n
 
 export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): void {
   // Units with chibi art (board/chibi.ts) draw that once it has loaded.
-  if (drawChibi(ctx, { ...o, mastered: o.mastered || o.masteredArt, kawaii: KAWAII })) return;
+  if (drawChibi(ctx, { ...o, mastered: o.mastered || o.masteredArt, kawaii: KAWAII, paintWounds: (c, w) => drawWounds(c, 30, w, o.seed) })) return;
   const { key, pose, t, time, seed } = o;
   const cute = KAWAII && o.side === "player";
   const P = o.side === "player" ? (cute ? KAWAII_PLAYER : PLAYER) : ENEMY;

@@ -48,8 +48,31 @@ const ENEMY_RECOLOUR: [string, string][] = [
   ["#7fc0ff", "#ffa898"],
   ["#2a6fc2", "#c2382a"],
 ];
-const recolour = (s: string, side: Side) =>
-  side === "player" ? s : ENEMY_RECOLOUR.reduce((t, [a, b]) => t.split(a).join(b), s);
+/** Units with little of the side's blue get more turned red: the Hoarder's pink onesie and piggy
+ *  bank go coral red; the Golden golem turns rose gold, its sapphire gem belly and eyes ruby. */
+const ENEMY_EXTRA: Record<string, [string, string][]> = {
+  hoarder: [["#ffb3c6", "#ff8f80"], ["#ff9ab4", "#ef6a5c"], ["#ffd3df", "#ffc4ba"], ["#c2577a", "#8c2720"]],
+  golem: [["#9fd0ff", "#ffaa9c"], ["#ffe27a", "#ffc29c"], ["#e9a91e", "#e0784c"], ["#a8700c", "#963c20"], ["#d9a441", "#d27650"], ["#c9941e", "#b85a3a"]],
+};
+/** Kawaii: the player's blues turn pink (the shape art's KAWAII_PLAYER). */
+const KAWAII_RECOLOUR: [string, string][] = [
+  ["#4b9cec", "#ff8fc8"],
+  ["#3a86d6", "#f06aae"],
+  ["#215a9e", "#b83a7e"],
+  ["#56a6f0", "#ff9fd0"],
+  ["#1f5596", "#a8346f"],
+  ["#1c4a84", "#8e2a5e"],
+  ["#8cc4f8", "#ffc4e2"],
+  ["#7fc0ff", "#ffbde0"],
+  ["#2a6fc2", "#d4489a"],
+];
+/** Which colouring a set is drawn in: the player's, the player's in Kawaii, or the enemy's. */
+type Look = Side | "cute";
+const recolour = (s: string, look: Look, key = "") => {
+  if (look === "player") return s;
+  const table = look === "cute" ? KAWAII_RECOLOUR : [...(ENEMY_EXTRA[key] ?? []), ...ENEMY_RECOLOUR];
+  return table.reduce((t, [a, b]) => t.split(a).join(b), s);
+};
 
 /** One rasterised part: full size (300 px for the 200-unit viewBox) and halvings. */
 type Mips = HTMLCanvasElement[];
@@ -119,18 +142,18 @@ function rasterise(svg: string): Promise<Mips> {
   });
 }
 
-const setId = (key: string, side: Side, mastered: boolean) => `${key}:${side}:${mastered ? "m" : "b"}`;
+const setId = (key: string, side: Look, mastered: boolean) => `${key}:${side}:${mastered ? "m" : "b"}`;
 
-function prepare(key: string, side: Side, mastered: boolean): void {
+function prepare(key: string, side: Look, mastered: boolean): void {
   const id = setId(key, side, mastered);
   const unit = ART?.units[key];
   const set = unit && (mastered ? unit.mastered : unit.base);
   if (!set || READY.has(id)) return;
   READY.set(id, "pending");
   const names = Object.keys(set).filter((k) => k !== "_limbs");
-  Promise.all(names.map((k) => rasterise(recolour(set[k], side))))
+  Promise.all(names.map((k) => rasterise(recolour(set[k], side, key))))
     .then((mips) => {
-      const limbs = JSON.parse(recolour(JSON.stringify(set._limbs ?? {}), side)) as Record<string, Limb>;
+      const limbs = JSON.parse(recolour(JSON.stringify(set._limbs ?? {}), side, key)) as Record<string, Limb>;
       READY.set(id, { parts: Object.fromEntries(names.map((k, i) => [k, mips[i]])), limbs });
       listeners.forEach((fn) => fn());
     })
@@ -218,7 +241,7 @@ function drawHand(ctx: CanvasRenderingContext2D, L: Limb | undefined, k: string,
 }
 
 /** The parts in order, each moved by the rig; `limbsToo` false for a flash pass. */
-function drawParts(ctx: CanvasRenderingContext2D, R: Ready, order: string[], P: Rig, mip: number, limbsToo: boolean): void {
+function drawParts(ctx: CanvasRenderingContext2D, R: Ready, order: string[], P: Rig, mip: number, limbsToo: boolean, afterBody?: (mips: Mips) => void): void {
   for (const k of order) {
     const mips = R.parts[k];
     const L = R.limbs[k];
@@ -251,7 +274,60 @@ function drawParts(ctx: CanvasRenderingContext2D, R: Ready, order: string[], P: 
       ctx.restore();
     }
     if (arm && limbsToo && L?.hand && L.hand[4]) drawHand(ctx, L, k, P);
+    if (k === "body" && mips && afterBody) afterBody(mips);
   }
+}
+
+/** A scratch canvas for wounds clipped to the body (reused; at most 300 px). */
+let scratch: HTMLCanvasElement | null = null;
+
+/** Bloody: wounds painted on the body part only (its own alpha is the mask), the body part's
+ *  size and place. `paint` draws them in art units around the chest. */
+function woundsOnBody(ctx: CanvasRenderingContext2D, body: Mips, mip: number, paint: (c: CanvasRenderingContext2D) => void) {
+  const im = body[Math.min(mip, body.length - 1)];
+  const w = im.width;
+  scratch ??= document.createElement("canvas");
+  if (scratch.width !== w) scratch.width = scratch.height = w;
+  const c = scratch.getContext("2d");
+  if (!c) return;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = "source-over";
+  c.globalAlpha = 1;
+  c.clearRect(0, 0, w, w);
+  c.setTransform(w / 200, 0, 0, w / 200, w / 2, (w * 110) / 200);
+  c.save();
+  c.translate(0, 14);   // mostly on the chest, below the face
+  paint(c);
+  c.restore();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = "destination-in";
+  c.drawImage(im, 0, 0, w, w);
+  ctx.drawImage(scratch, -100, -110, 200, 200);
+}
+
+/** Kawaii: a pink bow on the left of the head (the art's units; drawn over the whole unit). */
+function drawBow(ctx: CanvasRenderingContext2D, sway: number) {
+  ctx.save();
+  ctx.translate(-23, -44);
+  ctx.rotate(-0.4 + sway * 0.3);
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 1.4;
+  ctx.fillStyle = "#ff3d8b";
+  ctx.strokeStyle = "#1b1630";
+  for (const d of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(d * 8, -7, d * 10, 0);
+    ctx.quadraticCurveTo(d * 8, 7, 0, 0);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#ffb3d4";
+  ctx.beginPath();
+  ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** Where the Medic's dropped potion lands, in art units (anim.py's Medic death track). */
@@ -353,6 +429,10 @@ export interface ChibiOpts {
   kawaii?: boolean;
   /** The opponent is beside it (the battle's middle row): lunge sideways, not up or down. */
   sideways?: boolean;
+  /** Bloody: share of health lost (0..1). */
+  wounds?: number;
+  /** Paints wounds in art units (characters.ts owns the look); used with `wounds`. */
+  paintWounds?: (ctx: CanvasRenderingContext2D, w: number) => void;
 }
 
 /**
@@ -365,10 +445,12 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
   const unit = ART?.units[o.key];
   if (!unit) return false;
   const masteredLook = !!o.mastered && !!unit.mastered;
-  prepare(o.key, o.side, false);
-  if (masteredLook) prepare(o.key, o.side, true);
-  const want = READY.get(setId(o.key, o.side, masteredLook));
-  const R = want && want !== "pending" ? want : READY.get(setId(o.key, o.side, false));
+  // Kawaii dresses the player's units in pink (the mastered gold stays gold).
+  const look: Look = o.kawaii && o.side === "player" ? "cute" : o.side;
+  prepare(o.key, look, false);
+  if (masteredLook) prepare(o.key, look, true);
+  const want = READY.get(setId(o.key, look, masteredLook));
+  const R = want && want !== "pending" ? want : READY.get(setId(o.key, look, false));
   if (!R || R === "pending") return false;
 
   const { pose, t, time, seed } = o;
@@ -551,7 +633,10 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
   ctx.rotate(rad(Rot));
   ctx.scale(S * SX, S * SY);
   ctx.translate(0, -C);
-  drawParts(ctx, R, order, P, mip, true);
+  const w = o.wounds ?? 0;
+  const paint = o.paintWounds;
+  drawParts(ctx, R, order, P, mip, true, w > 0.02 && paint ? (body) => woundsOnBody(ctx, body, mip, (c) => paint(c, Math.min(1, w))) : undefined);
+  if (look === "cute") drawBow(ctx, Math.sin(time / 700 + seed) * 0.5);
   if (flash > 0.02) {
     // A hit flash: the parts again, added on top.
     ctx.globalCompositeOperation = "lighter";

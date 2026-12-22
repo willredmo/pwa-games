@@ -1458,7 +1458,13 @@ is the fallback while the art loads (and still draws Kawaii and Bloody details, 
 - **Gear that breaks:** a death track's `GA` fades the dropped weapon (`gear[3]`). The Medic
   drops her potion to her right; at `POTION_BREAKS` it vanishes and `potionSpill` (chibi.ts)
   draws the flash, glass shards, drops and the puddle in art space, matching anim.html's `dMe-*`.
-- Not yet: blood wounds and the Kawaii pink/bow on chibi units; the design page's CSS
+- **Styles:** Kawaii prepares the player's sets with `KAWAII_RECOLOUR` (blue to pink; a third
+  `Look`, "cute", beside the two sides) and draws a bow on the head (`drawBow`, art units).
+  Bloody's wounds (characters.ts `drawWounds`, passed in as `paintWounds`) are painted on a
+  scratch canvas masked by the body part's own alpha (`woundsOnBody`), right after the body.
+- **Enemy colour** for units with little blue (`ENEMY_EXTRA`): the Hoarder's onesie goes coral
+  red, the Golden golem rose gold with ruby gems.
+- Not yet: the design page's CSS
   effects (slash trails, the coins and rings drawn around an ability).
   `onChibiReady` redraws still portraits and the dev sheet once art arrives.
 - **Hover and long-press cards** show the unit large at the top (`PORTRAIT_PX` 104 in
