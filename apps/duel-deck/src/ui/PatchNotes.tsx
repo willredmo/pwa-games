@@ -19,9 +19,14 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
-    version: "1.30.0",
+    version: "1.30.1",
     date: "",
     draft: true,
+    notes: [],
+  },
+  {
+    version: "1.30.0",
+    date: "2026-12-21",
     notes: [
       "🏹 New attack unit, the Archer (3⚔ 3♥). Volley: from second in line she shoots over your front unit at the enemy front every exchange, for 75% of her attack. Anywhere else she fights like anyone else. Mastered, she shoots from any spot behind the front.",
       "Arrows can't be dodged and don't use up a Skirmisher's dodge, but a Sentinel's Retaliate answers each one.",
