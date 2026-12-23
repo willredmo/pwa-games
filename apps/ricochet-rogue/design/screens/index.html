@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ricochet Rogue looks</title>
+<meta name="claude:search" content="A gallery of 30 numbered visual themes for a portrait brick-breaker game, shown as iPhone screenshots. Filter by mood, tap a look to see it full size and step through them with arrows. Each look has a fixed ID to refer to it by.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f1efe9,#121216);--card:light-dark(#ffffff,#1c1c22);--ink:light-dark(#16161a,#f2f2f5);--sub:light-dark(#5d5d66,#a3a3ad);--line:light-dark(#dcd9d0,#2c2c35);--acc:#ff5a36}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Space Grotesk",system-ui,sans-serif;overflow-x:clip}
+header{max-width:1240px;margin:auto;padding:32px 16px 8px}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:0 0 8px}
+header p{margin:0;color:var(--sub);max-width:62ch}
+nav{max-width:1240px;margin:auto;padding:16px;display:flex;flex-wrap:wrap;gap:8px;position:sticky;top:0;background:var(--bg);z-index:2}
+nav button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+nav button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{max-width:1240px;margin:auto;padding:8px 16px 48px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:24px 16px}
+.look{all:unset;cursor:pointer;display:block}
+.look img{display:block;width:100%;aspect-ratio:393/852;object-fit:cover;border-radius:22px;box-shadow:0 0 0 1px var(--line),0 8px 24px #0003;background:#000;transition:transform .15s}
+@media(prefers-reduced-motion:no-preference){.look:hover img{transform:translateY(-3px)}}
+.cap{display:flex;gap:10px;align-items:baseline;margin-top:10px}
+.id{font-weight:700;font-size:22px;color:var(--acc);font-variant-numeric:tabular-nums}
+.name{font-weight:600}
+.tag{display:block;color:var(--sub);font-size:14px}
+dialog{border:0;padding:0;background:transparent;max-width:100vw;max-height:100vh;width:100vw;height:100dvh;color:#fff}
+dialog::backdrop{background:#000d}
+.box{height:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;padding:16px}
+.box figure{margin:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.box img{max-height:calc(100dvh - 110px);max-width:100%;border-radius:28px}
+.box figcaption{font-size:18px;text-align:center}
+.box figcaption b{color:var(--acc);font-size:24px;margin-right:8px}
+.nb{font:inherit;font-size:24px;width:48px;height:48px;border-radius:24px;border:0;background:#ffffff22;color:#fff;cursor:pointer}
+.x{position:absolute;top:16px;right:16px}
+small{display:block;max-width:1240px;margin:auto;padding:0 16px 32px;color:var(--sub);font-size:13px}
+</style></head><body>
+<header>
+<h1>Ricochet Rogue: 30 looks</h1>
+<p>Every whole-game style so far, with fixed IDs. Pick a few by number, for example "7, 16 and 24", or mix parts: "HUD from 26, bricks from 12".</p>
+</header>
+<nav id="f"></nav>
+<main id="g"></main>
+<small>Static mockups drawn on canvas at iPhone size (393×852). The numbers and layouts are sample content.</small>
+<dialog id="d"><div class="box">
+<button class="nb" id="pv" aria-label="Previous look">‹</button>
+<figure><img id="di" alt=""><figcaption id="dc"></figcaption></figure>
+<button class="nb" id="nx" aria-label="Next look">›</button>
+<button class="nb x" id="cl" aria-label="Close">×</button>
+</div></dialog>
+<script>
+{
+const L=[
+[1,'paper','Paper','Bloom','Simple'],[2,'neon','Neon','Orbit','Simple'],[3,'pixel','Pixel','Serpent','Simple'],[4,'candy','Candy','Hive','Happier'],[5,'dungeon','Dungeon','Fortress','Darker'],
+[6,'blueprint','Blueprint','Gearworks','Serious'],[7,'glass','Stained glass','Rose window','Unique'],[8,'deepsea','Deep sea','Jellyfish','Darker'],[9,'terminal','Terminal ASCII','Fortress','Unique'],[10,'origami','Origami','Crane','Unique'],
+[11,'watercolor','Watercolor','Bloom','Unique'],[12,'magma','Magma','Geode','Darker'],[13,'bauhaus','Bauhaus','Composition','Unique'],[14,'clay','Clay 3D','Hive','Happier'],[15,'sumi','Sumi-e','Koi pond','Unique'],
+[16,'crypt','Crypt','Skull','Darker'],[17,'eldritch','Eldritch','The eye','Darker'],[18,'noir','Noir','Night city','Darker'],[19,'scrapyard','Scrapyard','Gears','Darker'],[20,'sweet','Sweet shop','Donuts','Happier'],
+[21,'beach','Beach day','Sunny','Happier'],[22,'festival','Festival','Rainbow','Happier'],[23,'harvest','Harvest','Autumn leaves','Happier'],[24,'space','Ringworld','Planet','Space & micro'],[25,'micro','Petri','Living cell','Space & micro'],
+[26,'wargame','Wargame','Hex map','Serious'],[27,'dashboard','Dashboard','Charts','Serious'],[28,'astrolabe','Astrolabe','Orbit','Serious'],[29,'brutalist','Brutalist','Fortress','Serious'],[30,'tomb','The tomb','Pyramid','Serious']
+];
+const groups=['All','Simple','Unique','Darker','Happier','Space & micro','Serious'];
+const src=l=>`looks/${l[0]}-${l[1]}.png`, f=document.getElementById('f'), g=document.getElementById('g'), d=document.getElementById('d');
+let group='All', shown=L, cur=0;
+f.innerHTML=groups.map(x=>`<button aria-pressed="${x==='All'}">${x}</button>`).join('');
+function draw(){
+  shown=group==='All'?L:L.filter(l=>l[4]===group);
+  g.innerHTML=shown.map((l,i)=>`<button class="look" data-i="${i}" id="look-${l[0]}"><img loading="lazy" src="${src(l)}" alt="Look ${l[0]}: ${l[2]}, ${l[3]} stage"><span class="cap"><span class="id">#${l[0]}</span><span><span class="name">${l[2]}</span><span class="tag">${l[3]} · ${l[4]}</span></span></span></button>`).join('');
+}
+function open(i){
+  cur=(i+shown.length)%shown.length; const l=shown[cur];
+  document.getElementById('di').src=src(l); document.getElementById('di').alt=`Look ${l[0]}`;
+  document.getElementById('dc').innerHTML=`<b>#${l[0]}</b>${l[2]} · ${l[3]}`;
+  if(!d.open) d.showModal(); history.replaceState(null,'','#look-'+l[0]);
+}
+function close(){ d.close(); }
+d.addEventListener('close',()=>history.replaceState(null,'',location.pathname+location.search));
+f.addEventListener('click',e=>{const b=e.target.closest('button'); if(!b)return; group=b.textContent; f.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b)); draw();});
+g.addEventListener('click',e=>{const b=e.target.closest('.look'); if(b) open(+b.dataset.i);});
+document.getElementById('pv').onclick=()=>open(cur-1);
+document.getElementById('nx').onclick=()=>open(cur+1);
+document.getElementById('cl').onclick=close;
+d.addEventListener('click',e=>{if(e.target.classList.contains('box'))close();});
+addEventListener('keydown',e=>{if(!d.open)return; if(e.key==='ArrowLeft')open(cur-1); if(e.key==='ArrowRight')open(cur+1);});
+draw();
+const m=location.hash.match(/^#look-(\d+)$/); if(m){const i=L.findIndex(l=>l[0]===+m[1]); if(i>=0) open(i);}
+}
+</script>
+</body></html>
