@@ -68,10 +68,10 @@ export const UNIT_LORE: Record<string, UnitLore> = {
   herald: {
     title: "Voice of the Row",
     story:
-      "Heralds are stars because they were cut to be seen from far away. A Herald has " +
-      "never won a fight and doesn't plan to start. It stands at the back of the queue with " +
-      "its banner up and shouts the name of the unit ahead of it until that unit believes it. " +
-      "Put a Herald in front and it simply waves the flag at the enemy, which helps nobody.",
+      "Heralds were chosen to be heard from far away. A Herald has never won a fight and " +
+      "doesn't plan to start. She stands at the back of the queue, puts a trumpet to her " +
+      "lips and plays three notes for the unit ahead of her until that unit believes them. " +
+      "Put a Herald in front and she simply plays at the enemy, which helps nobody.",
   },
   guard: {
     title: "The Square Oath",

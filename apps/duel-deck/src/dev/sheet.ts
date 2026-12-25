@@ -49,7 +49,7 @@ function row(title: string) {
   return r;
 }
 
-for (const key of params.has("compact") || params.has("one") || params.has("looks") || params.has("all") ? [] : units) {
+for (const key of params.has("compact") || params.has("one") || params.has("looks") || params.has("all") || params.has("strip") ? [] : units) {
   let r = row(`${key}: levels, by size`);
   for (const px of [18, 24, 40, 56, 72, 96, 128, 196]) cell(r, `${px}px`, px, { key });
   r = row(`${key}: each level at 160px`);
@@ -90,7 +90,15 @@ if (params.has("all")) {
   const all = params.get("units") ? units : ["guard", "bulwark", "squire", "knight", "sentinel", "striker", "berserker", "lancer", "skirmisher", "archer", "herald", "medic", "warden", "acolyte", "beacon", "merchant", "hoarder", "bounty", "taxman", "golem"];
   const side = params.has("enemy") ? "enemy" : "player";
   const r = row("");
-  for (const key of all) cell(r, key, Number(params.get("px") ?? 170), { key, side, mastered: params.has("mastered"), merges: params.has("mastered") ? 9 : 0 });
+  for (const key of all) cell(r, key, Number(params.get("px") ?? 170), { key, side, pose: (params.get("pose") ?? "idle") as Pose, t: params.has("t") ? Number(params.get("t")) : undefined, mastered: params.has("mastered"), merges: params.has("mastered") ? 9 : 0 });
+}
+
+// ?strip=attack: each unit's pose, frame by frame.
+if (params.has("strip")) {
+  for (const key of units) {
+    const r = row(`${key}: ${params.get("strip")}`);
+    for (let i = 0; i < 12; i++) cell(r, `${Math.round((i / 11) * 100)}%`, Number(params.get("px") ?? 130), { key, pose: params.get("strip") as Pose, t: i / 11, mastered: params.has("mastered"), side: params.has("enemy") ? "enemy" : "player" });
+  }
 }
 
 // ?one: the class sheet as one canvas (fits a 1200x900 window, for a screenshot).

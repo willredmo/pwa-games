@@ -1346,6 +1346,10 @@ Portrait from a drawing's size on screen; `CharacterOpts.detail` overrides it.
 ### Ghost duels (2026-12-17, roadmap step 8; no `PROTOCOL` change)
 `game/ghost.ts` (rules, `cpuGhost`), `online/ghosts.ts` (database, matching, rating),
 Game's `ghost` prop, save slot `duel-deck:ghost`.
+- **Herald** (2.0.2): a royal trumpeter, picked from `design/guard/herald_looks.py` (B, D, E, F there are unused designs;
+  the first Herald is `herald_banner` in support.py). Rally draws `fanfare` (chibi.ts) from the trumpet's bell on `NOTES`,
+  in step with her track in abilities.py. Her death's GX/GY/GR are sampled so the dropped trumpet lies still while she tips.
+- `design/sheet.html?strip=ability&units=herald&still` lays a pose out frame by frame.
 - **Recording:** `recordable` matches (standard settings, `standardRules`; not tutorial,
   challenge, pass and play or Gauntlet) push `recordCommit` in `commit()`, one per round,
   saved as `SavedMatch.record`; `shareGhost` at the end if sharing is on and 6+ rounds.

@@ -19,10 +19,17 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
-    version: "2.0.2",
+    version: "2.0.3",
     date: "",
     draft: true,
     notes: [],
+  },
+  {
+    version: "2.0.2",
+    date: "2026-12-25",
+    notes: [
+      "🎺 A new Herald: a royal trumpeter who plays a three-note fanfare when she rallies, with new mastered and defeat looks.",
+    ],
   },
   {
     version: "2.0.1",

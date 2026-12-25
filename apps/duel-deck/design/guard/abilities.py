@@ -113,10 +113,9 @@ def ability_fx(u):
         over = A('abSk-in', '<path d="M150 70Q120 92 140 120" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/>',
                  '0%,26%{opacity:0;transform:translateX(20px)}30%{opacity:1}40%{opacity:1;transform:translateX(-24px)}46%,100%{opacity:0;transform:translateX(-30px)}')
         over += pop('abSk-t', text(104, 46, 'MISS', '#ffffff', 18), 38, 80)
-    elif u == 'Herald':   # rallies: the unit in front gains attack
-        under = ''.join(A(f'abHe-w{i}', '<path d="M34 40Q20 58 34 76" stroke="#ffd85a" stroke-width="3" fill="none" stroke-linecap="round"/>'
-                                         '<path d="M116 52Q130 70 116 88" stroke="#ffd85a" stroke-width="3" fill="none" stroke-linecap="round"/>',
-                          f'0%,{32+i*7}%{{opacity:0;transform:scale(.6)}}{36+i*7}%{{opacity:1}}{56+i*7}%,100%{{opacity:0;transform:scale(1.7)}}') for i in range(3))
+    elif u == 'Herald':   # a three-note fanfare from the trumpet's bell: the unit in front gains attack
+        under = ''.join(A(f'abHe-w{i}', '<g transform="translate(146 58) rotate(-20)"><path d="M0 -9Q7 0 0 9M8 -14Q18 0 8 14" stroke="#ffd85a" stroke-width="3" fill="none" stroke-linecap="round"/></g>',
+                          f'0%,{32+i*12}%{{opacity:0;transform:scale(.6)}}{35+i*12}%{{opacity:1}}{46+i*12}%,100%{{opacity:0;transform:scale(1.4)}}') for i in range(3))
         over = A('abHe-go', text(110, 80, '+3', '#ffb35a') + sword(130, 74, .9),
                  '0%,48%{opacity:0;transform:translateX(0) scale(.6)}54%{opacity:1;transform:translateX(0) scale(1.15)}78%{opacity:1;transform:translateX(30px) scale(1)}88%,100%{opacity:0;transform:translateX(40px)}')
     elif u == 'Medic':    # mends the unit in front
@@ -202,7 +201,8 @@ const ABIL = {
   Lancer:    { W: [[.26,0],[.36,76],[.66,76],[.76,0]], WX: [[.36,0],[.40,-6],[.44,14],[.62,10],[.72,0]], X: [[.40,-2],[.44,6],[.66,4],[.76,0]], LR: [[.44,5],[.72,0]] },
   Skirmisher:{ X: [[.30,0],[.36,-22],[.62,-22],[.80,0]], Y: [[.30,0],[.33,-8],[.36,0]], R: [[.30,0],[.36,-8],[.62,-4],[.80,0]], GA: [[.30,0],[.33,.45],[.50,0]] },
   Archer:    { W: [[.16,0],[.28,-14],[.47,-14],[.50,-8],[.66,0]], WX: [[.28,6],[.47,6],[.49,-2],[.60,0]], WY: [[.16,0],[.28,-6],[.47,-6],[.60,0]], O: [[.16,0],[.28,-14],[.47,-16],[.50,-40],[.58,-40],[.70,0]], X: [[.28,-3],[.47,-3],[.50,-5],[.66,0]], Y: [[.16,0],[.28,-2],[.60,-2],[.70,0]] },
-  Herald:    { O: [[.14,0],[.26,40],[.70,40],[.84,0]], W: [[.26,0],[.36,-10],[.46,8],[.56,-6],[.70,0]], Y: [[.26,0],[.32,-2],[.70,-2],[.84,0]] },
+  // trumpet to her lips, fist up, three notes
+  Herald:    { W: [[.14,0],[.26,18],[.72,18],[.84,0]], WX: [[.14,0],[.26,-1],[.32,-1],[.35,2],[.40,-1],[.44,-1],[.47,2],[.52,-1],[.56,-1],[.60,3],[.72,-1],[.84,0]], WY: [[.14,0],[.26,-25],[.72,-25],[.84,0]], O: [[.14,0],[.28,95],[.70,95],[.84,0]], R: [[.14,0],[.24,3],[.32,0],[.36,-5],[.41,0],[.44,0],[.48,-5],[.53,0],[.56,0],[.61,-8],[.70,-6],[.82,0]], SY: [[.18,1],[.28,1.05],[.35,.97],[.42,1.04],[.47,.97],[.54,1.05],[.60,.95],[.72,1]], Y: [[.32,0],[.35,-3],[.41,0],[.44,0],[.47,-3],[.53,0],[.56,0],[.60,-6],[.70,0]] },
   Medic:     { W: [[.14,0],[.26,-40],[.62,-40],[.76,0]], WY: [[.14,0],[.26,-14],[.62,-14],[.76,0]], Y: [[.26,0],[.32,-3],[.40,0]] },
   Warden:    { W: [[.16,0],[.30,26],[.80,26],[.92,0]], WX: [[.16,0],[.30,8],[.80,8],[.92,0]], X: [[.16,0],[.30,3],[.80,3],[.92,0]], R: [[.16,0],[.30,4],[.80,4],[.92,0]] },
   Acolyte:   { A: [[.30,1],[.42,.72],[.80,.72],[.94,1]], S: [[.30,1],[.42,.95],[.80,.95],[.94,1]], O: [[.14,0],[.26,-10],[.80,-10],[.92,0]] },

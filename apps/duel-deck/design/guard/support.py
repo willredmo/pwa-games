@@ -58,8 +58,8 @@ def star(cx, cy, r, fill, sw=1.2):
 
 
 # ----------------------------------------------------------------- Herald ----
-def herald():
-    """She rallies the row: a blonde ponytail, a blue cap with a white feather, a tabard with a
+def herald_banner():
+    """The first Herald, kept as a design: a blonde ponytail, a blue cap with a white feather, a tabard with a
     gold star, a star banner in one hand and a gold war horn in the other."""
     p = 'he'
     s = sgrads(p, 'blonde') + ground(30)
@@ -90,6 +90,30 @@ def herald():
           f'<ellipse cx="-41.5" cy="-1.5" rx="7.8" ry="4.4" fill="none" stroke="{I}" stroke-width="1.2" transform="rotate(-8 -41.5 -1.5)"/>'
           f'<path d="M-34 3Q-31 14 -18 18" stroke="#ffe7a0" stroke-width="1.3" fill="none" opacity=".85"/>'
           f'<path d="M-27 6L-24 10M-32 10L-29 14" stroke="#6b3a0c" stroke-width="1.4"/></g>')
+    return s
+
+
+def herald():
+    """She rallies the row: a royal trumpeter (the user's pick of herald_looks.py, 2026-12-25). A neat brown
+    bob, a blue beret with a red feather, a red cape, a long gold trumpet with a star banner under it."""
+    p = 'he'
+    # the cape and trumpet have gradients of their own, so mastering can change just those
+    own = lg(f'{p}-cape', [(0, '#ff6b6b'), (1, '#c22f3a')], 1, 1) + lg(f'{p}-horn', [(0, '#ffe58a'), (1, '#c99a22')], 0, 1)
+    s = sgrads(p, 'brown')[:-7] + own + '</defs>' + ground(30)
+    s += mark('back') + f'<path d="M-18 2Q-34 26 -28 48Q0 54 28 48Q34 26 18 2Z" fill="url(#{p}-cape)" {SW}/>'
+    s += mark('body') + legs(p, -15, 3, 12, '#2a3550', '#f4f7fb')
+    s += dress(p, 'tun', '#e9c25a')
+    # quartered tabard
+    s += (f'<path d="M-13 3H13L12 40H-12Z" fill="url(#{p}-cloth)" stroke="{I}" stroke-width="1.3"/><path d="M0 3H13L12.500 21H0ZM-12.500 21H0V40H-12Z" fill="url(#{p}-red)"/>' + star(0, 21, 6.500, f'url(#{p}-gold)'))
+    s += hair_back(p, -8) + fface(p, '#5e3a1c') + bangs(p)
+    s += (f'<path d="M-27 -35Q-36 -52 -12 -57Q16 -64 31 -50Q36 -42 26 -35Q0 -44 -27 -35Z" fill="url(#{p}-blue)" {SW}/>'
+          f'<path d="M-27 -35Q0 -45 26 -35" stroke="#e9c25a" stroke-width="3" fill="none"/>'
+          f'<path d="M-17 -50Q-24 -66 -40 -64Q-35 -60 -37 -55Q-30 -55 -29 -50Q-24 -49 -20 -44Z" fill="url(#{p}-red)" {SW}/>' + star(-17, -46, 4.600, f'url(#{p}-gold)', 1))
+    # the trumpet held up and out, banner under it
+    s += mark('weapon') + (f'<g transform="translate(24 14) rotate(-38)"><path d="M-3 2H27V24L20 19L12 25L4 19L-3 24Z" fill="url(#{p}-blue)" {SW}/><path d="M-1.500 5H25.500" stroke="#e9c25a" stroke-width="1.8"/>' + star(12, 12.500, 5, f'url(#{p}-gold)', 1)
+                           + f'<path d="M-15 -2.200H34Q41 -3 46 -10V10Q41 3 34 2.200H-15Z" fill="url(#{p}-horn)" {SW}/><ellipse cx="46" rx="3.200" ry="10.500" fill="#6b3a0c" stroke="{I}" stroke-width="1.6"/><path d="M-13 -.8H33" stroke="#fff6cf" stroke-width="1.2"/><rect x="-18" y="-3.200" width="4" height="6.400" rx="1.500" fill="url(#{p}-horn)" stroke="{I}" stroke-width="1.2"/></g>')
+    s += arm(16, 8, 25, 13) + hand(p, 25, 13)
+    s += mark('off') + arm(-16, 8, -26, 24) + hand(p, -26, 24)
     return s
 
 
@@ -211,7 +235,7 @@ def beacon():
     return s
 
 
-UNITS = [("Herald", "Ponytail, feathered cap, star banner, war horn", herald),
+UNITS = [("Herald", "Royal trumpeter: brown bob, beret, long gold trumpet with a banner", herald),
          ("Medic", "Nurse's cap, red-cross apron, potion, satchel", medic),
          ("Warden", "Old wizard: starry hat, long beard, spellbook, ward-crystal staff", warden),
          ("Acolyte", "Silver hair, veil and circlet, heart-crystal staff", acolyte),

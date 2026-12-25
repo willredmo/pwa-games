@@ -20,10 +20,10 @@ const GRAINS: Record<string, [number, number, number, string]> = {
 };
 const OF: Record<string, keyof typeof GRAINS> = {
   steel: "metal", plate: "metal", rim: "metal", helm: "metal", bl: "metal",
-  tun: "cloth", blue: "cloth", cloth: "cloth", red: "cloth", ink: "cloth", sh: "metal",
+  tun: "cloth", blue: "cloth", cloth: "cloth", red: "cloth", cape: "cloth", ink: "cloth", sh: "metal",
   plume: "hair", bplume: "hair", hair: "hair",
   wood: "wood", leather: "leather", stone: "stone",
-  gold: "gold", brass: "gold", aurum: "metal", paper: "paper",
+  gold: "gold", brass: "gold", aurum: "metal", horn: "gold", paper: "paper",
 };
 
 /** Flat fills that are a material too: the Hoarder's plush. */

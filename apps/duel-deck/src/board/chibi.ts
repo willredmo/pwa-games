@@ -398,6 +398,39 @@ function woundsOnBody(ctx: CanvasRenderingContext2D, body: Mips, mip: number, pa
   ctx.drawImage(scratch, -100, -110, 200, 200);
 }
 
+/** The Herald's trumpet: its bell at rest, the way it points, and when its three notes sound (abilities.py). */
+const BELL: [number, number] = [60.2, -14.3];
+const BELL_ANGLE = -38;
+const NOTES = [0.32, 0.44, 0.56];
+
+/** The fanfare: each note leaves the bell as two arcs that widen and fade. */
+function fanfare(ctx: CanvasRenderingContext2D, u: number, P: Rig) {
+  const [x, y] = limbAt("weapon", P, BELL[0], BELL[1]);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rad(BELL_ANGLE + P.W));
+  ctx.lineCap = "round";
+  const a0 = ctx.globalAlpha;
+  NOTES.forEach((at0, i) => {
+    const f = (u - at0) / (i === 2 ? 0.2 : 0.14);
+    if (f <= 0 || f >= 1) return;
+    for (const lag of [0, 0.22]) {
+      const g = clamp01((f - lag) / (1 - lag));
+      if (g <= 0) continue;
+      const r = 9 + 17 * easeOutCubic(g);
+      ctx.globalAlpha = a0 * (1 - g);
+      for (const [c, w] of [["#1b1630", 5], ["#ffe27a", 2.8]] as [string, number][]) {
+        ctx.strokeStyle = c;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.arc(-4, 0, r, -0.75, 0.75);
+        ctx.stroke();
+      }
+    }
+  });
+  ctx.restore();
+}
+
 /** Where the Medic's dropped potion lands, in art units (anim.py's Medic death track). */
 const POTION_AT: [number, number] = [46, 50];
 const POTION_BREAKS = 0.4;
@@ -796,6 +829,7 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
       if (lostArm) drawDrip(ctx, time, seed + 3, unit.op[0], unit.op[1] + 4, w);
     }
   }
+  if (pose === "ability" && o.key === "herald") fanfare(ctx, u, P);
   if (pose === "attack" && TRAIL_UNITS.has(o.key)) {
     const tip = tipOf(o.key, R.parts.weapon, P.wpiv);
     if (tip) drawTrail(ctx, m, u, P.wpiv, tip);
