@@ -11,7 +11,11 @@
 .app .icon { width: 1em; height: 1em; vertical-align: -0.13em; }
 html:not([data-look="kawaii"]) .app.app--build::before,
 html:not([data-look="kawaii"]) .app.app--battle::before {
-  background: linear-gradient(#3a2038, #2a1e3c 45%, #1a1d3e);
+  /* Paving stones, darker toward the edges. */
+  background:
+    radial-gradient(120% 75% at 50% 45%, transparent 45%, rgba(10, 6, 22, 0.5)),
+    url("./paving.svg") 50% 0 / 200px,
+    linear-gradient(#3a2038, #2a1e3c 45%, #1a1d3e);
 }
 
 /* Header: ☰, you on the left, them on the right, the round between. */

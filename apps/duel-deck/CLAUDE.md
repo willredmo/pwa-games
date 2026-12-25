@@ -1589,6 +1589,11 @@ camp, 430 × 520 units scaled to the width, standing on the scene's bottom edge 
   length (100 / 200 / 300, any custom health under Change), and one line of rules that opens
   `MatchSettings`. It warns when a match would be replaced.
 - The campfire units' shadows (`Shadow` in CampScene) are cast away from the fire.
+- The fire is `ui/Campfire.tsx`, in its own SVG layer over the scenery and the glow, so its loops don't repaint them.
+- **Textures** (`board/texture.ts`): each material (the gradient name's last part: steel, tun, wood, hair...) gets a
+  neutral grain laid over it when a part is rasterised, before recolouring, so it costs nothing per frame. A new
+  unit's gradients should use those names; add new ones to `OF`. Compare with `design/sheet.html?all&still` and
+  `&plain`. The match page's paving is `ui/paving.svg`, the rows' weave is `weave` in render.ts.
 
 ### Build screen (2.0.0, direction A; 2026-12-24; no `PROTOCOL` change)
 `ui/build.css` (header, strip, gold line, cards, buttons; its `.app …` selectors outrank App.css, which

@@ -624,6 +624,29 @@ function drawKawaiiDecor(ctx: CanvasRenderingContext2D, x: number, y: number, w:
   ctx.globalAlpha = 1;
 }
 
+let weaveFill: CanvasPattern | string | undefined;
+/** The rows' banner cloth: a fine crossed thread, made once and drawn over their colour. */
+function weave(ctx: CanvasRenderingContext2D): CanvasPattern | string {
+  if (weaveFill) return weaveFill;
+  const k = 3; // drawn at 3x, so it stays sharp on a phone
+  const c = document.createElement("canvas");
+  c.width = c.height = 6 * k;
+  const g = c.getContext("2d")!;
+  g.scale(k, k);
+  g.fillStyle = "rgba(255, 255, 255, 0.045)";
+  g.fillRect(0, 0.5, 3, 1);
+  g.fillRect(3, 3.5, 3, 1);
+  g.fillStyle = "rgba(8, 4, 20, 0.12)";
+  g.fillRect(0, 2, 6, 0.8);
+  g.fillRect(0, 5, 6, 0.8);
+  g.fillStyle = "rgba(8, 4, 20, 0.08)";
+  g.fillRect(2.6, 0, 0.8, 6);
+  g.fillRect(5.6, 0, 0.8, 6);
+  const p = ctx.createPattern(c, "repeat");
+  p?.setTransform(new DOMMatrix([1 / k, 0, 0, 1 / k, 0, 0]));
+  return (weaveFill = p ?? "transparent");
+}
+
 export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -733,6 +756,10 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
       if (cute) ctx.fillStyle = empty ? "rgba(255, 143, 200, 0.07)" : side === "player" ? "rgba(122, 62, 128, 0.94)" : "rgba(96, 44, 82, 0.94)";
       else ctx.fillStyle = empty ? "rgba(74, 48, 88, 0.32)" : spot === 0 ? COLORS.front[side] : COLORS.row[side];
       ctx.fill();
+      if (!cute && !empty) {
+        ctx.fillStyle = weave(ctx);
+        ctx.fill();
+      }
       if (empty && (spot > 0 || side === "player")) {
         const k = h * contentScale(h);
         ctx.font = `600 ${Math.round(Math.max(11, Math.min(17, (spot === 0 ? l.rowH : k) * 0.34)))}px ${FONT}`;

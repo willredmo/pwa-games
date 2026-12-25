@@ -19,10 +19,18 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
-    version: "2.0.1",
+    version: "2.0.2",
     date: "",
     draft: true,
     notes: [],
+  },
+  {
+    version: "2.0.1",
+    date: "2026-12-25",
+    notes: [
+      "🔥 A proper campfire on the home screen: layered flames, embers, sparks and smoke, with more detail on the tents, hills and ground.",
+      "🧵 Every unit has texture: brushed steel, woven cloth, wood grain, strands of hair, cracked stone. Matches are fought on paving stones.",
+    ],
   },
   {
     version: "2.0.0",

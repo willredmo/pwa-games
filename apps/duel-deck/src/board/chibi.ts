@@ -1,4 +1,5 @@
 import type { Side } from "../engine/types";
+import { textured } from "./texture";
 import { cuteSide, bloodySide } from "./looks";
 import { idleMotion } from "../game/graphics";
 import { drawCuteEars, drawCuteFace, drawDrip, drawPool, drawStump, paintWeaponBlood, paintWorn, type CuteState } from "./chibiStyles";
@@ -160,7 +161,7 @@ function prepare(key: string, side: Look, mastered: boolean): void {
   if (!set || READY.has(id)) return;
   READY.set(id, "pending");
   const names = Object.keys(set).filter((k) => k !== "_limbs");
-  Promise.all(names.map((k) => rasterise(recolour(set[k], side, key))))
+  Promise.all(names.map((k) => rasterise(recolour(textured(set[k]), side, key))))
     .then((mips) => {
       const limbs = JSON.parse(recolour(JSON.stringify(set._limbs ?? {}), side, key)) as Record<string, Limb>;
       READY.set(id, { parts: Object.fromEntries(names.map((k, i) => [k, mips[i]])), limbs });

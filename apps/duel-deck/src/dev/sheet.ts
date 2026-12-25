@@ -3,11 +3,13 @@
 import { Detail, drawCharacter } from "../board/characters";
 import { setFoeLook, setMyLook } from "../board/looks";
 import { onChibiReady, preloadChibi } from "../board/chibi";
+import { setTextures } from "../board/texture";
 import type { Pose } from "../board/anim";
 
 const params = new URLSearchParams(location.search);
 const units = (params.get("units") ?? "guard").split(",");
 const still = params.has("still");
+setTextures(!params.has("plain"));
 const root = document.getElementById("root")!;
 const draws: ((t: number) => void)[] = [];
 
@@ -47,7 +49,7 @@ function row(title: string) {
   return r;
 }
 
-for (const key of params.has("compact") || params.has("one") || params.has("looks") ? [] : units) {
+for (const key of params.has("compact") || params.has("one") || params.has("looks") || params.has("all") ? [] : units) {
   let r = row(`${key}: levels, by size`);
   for (const px of [18, 24, 40, 56, 72, 96, 128, 196]) cell(r, `${px}px`, px, { key });
   r = row(`${key}: each level at 160px`);
@@ -81,6 +83,14 @@ if (params.has("looks")) {
     const e = row(`${look}: enemy side (an online opponent's), board size`);
     for (const key of all) cell(e, key, 44, { key, look, side: "enemy", pose });
   }
+}
+
+// ?all: every unit in its normal look, big (?px=), for judging textures.
+if (params.has("all")) {
+  const all = params.get("units") ? units : ["guard", "bulwark", "squire", "knight", "sentinel", "striker", "berserker", "lancer", "skirmisher", "archer", "herald", "medic", "warden", "acolyte", "beacon", "merchant", "hoarder", "bounty", "taxman", "golem"];
+  const side = params.has("enemy") ? "enemy" : "player";
+  const r = row("");
+  for (const key of all) cell(r, key, Number(params.get("px") ?? 170), { key, side, mastered: params.has("mastered"), merges: params.has("mastered") ? 9 : 0 });
 }
 
 // ?one: the class sheet as one canvas (fits a 1200x900 window, for a screenshot).
