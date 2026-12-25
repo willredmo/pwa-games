@@ -93,7 +93,7 @@ const STEPS: Step[] = [
       <>
         Only the two <strong>front units</strong> fight. When one falls, the next in line steps up. The side still standing
         wins the round, and each of its survivors hits the loser's <strong>HP</strong> for its attack. Tap{" "}
-        <strong>▶ 1×</strong> to speed battles up.
+        <strong>Speed</strong> to speed battles up.
       </>
     ),
     until: (s) => s.phase === "pick" && s.round >= 2,

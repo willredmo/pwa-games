@@ -54,6 +54,8 @@ export interface MatchStats {
   healed: number;
   streak: number;
   bestStreak: number;
+  /** Both pools after each round, yours first: the result screen's health lines. Absent in older saves. */
+  pools?: [number, number][];
   /** Your units, by id. */
   units: Record<string, UnitTally>;
   /** The opponent's units, by id, for the result screen's enemy tab. Absent in older saves. */
@@ -78,6 +80,7 @@ export function emptyStats(): MatchStats {
     healed: 0,
     streak: 0,
     bestStreak: 0,
+    pools: [],
     units: {},
     foes: {},
   };
@@ -116,6 +119,8 @@ export function recordRound(
     stats.streak = 0;
   }
   stats.healed += healed;
+  // Only from round one on: a match saved by an older version has no start to draw from.
+  if (stats.pools && stats.pools.length === roundsPlayed(stats) - 1) stats.pools.push([Math.max(0, result.board.hp[side]), Math.max(0, result.board.hp[foeSide])]);
   const round = roundsPlayed(stats);
   const foes = (stats.foes ??= {});
 
@@ -212,4 +217,24 @@ export function mvpOf(stats: MatchStats): UnitTally | null {
     if (!best || t.damage > best.damage || (t.damage === best.damage && t.kills > best.kills)) best = t;
   }
   return best && best.damage > 0 ? best : null;
+}
+
+/** The round that decided a match, for the winner. */
+export interface Turn {
+  round: number;
+  /** "lead": the winner went ahead here and stayed ahead. "swing": they led throughout, and this was the biggest gain. */
+  kind: "lead" | "swing";
+}
+
+/** The round that turned the match: the last one that put the winner ahead (as shares of full health), else the biggest swing. */
+export function turningRound(pools: [number, number][], start: [number, number], won: boolean): Turn | null {
+  if (pools.length < 2) return null;
+  const lead = pools.map(([me, foe]) => (me / start[0] - foe / start[1]) * (won ? 1 : -1));
+  if (lead[lead.length - 1] <= 0) return null;
+  let i = lead.length - 1;
+  while (i > 0 && lead[i - 1] > 0) i--;
+  // Ahead from the first blow: nothing turned, so name the biggest gain.
+  if (i > 0 && lead.slice(0, i).some((l) => l < 0)) return { round: i + 1, kind: "lead" };
+  const gain = lead.map((l, k) => l - (k ? lead[k - 1] : 0));
+  return { round: gain.indexOf(Math.max(...gain)) + 1, kind: "swing" };
 }

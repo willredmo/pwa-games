@@ -1,3 +1,4 @@
+import "./commanders.css";
 import { useEffect, useState } from "react";
 
 // A commander's drawn portrait (design/guard/commanders.py → commander_export.py →

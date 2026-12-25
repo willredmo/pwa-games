@@ -14,6 +14,7 @@ import "./firebase";
 import { makeUnit } from "../engine/board";
 import type { Side, Unit } from "../engine/types";
 import type { AugmentState, Grant } from "../game/augments";
+import { dropCommander } from "../game/commanders";
 
 // Online play: two devices share a room in Firebase Realtime Database at
 // rooms/duel-deck/<CODE>.
@@ -53,7 +54,8 @@ efreshForRound compute (unit
 // 35 (2026-12-17): Tax collectors collect for you and take nothing from the enemy.
 // 36 (2026-12-21): the Archer, whose Volley shoots from second in line.
 // 37 (2026-12-21): the Archer's upgrades (Fletching, Broadhead arrows, Rain of arrows).
-export const PROTOCOL = 38;
+// 39 (2026-12-24): commanders switched off (`commandersOn`).
+export const PROTOCOL = 39;
 
 export type Player = "p1" | "p2";
 export const otherPlayer = (p: Player): Player => (p === "p1" ? "p2" : "p1");
@@ -184,25 +186,24 @@ export function unpackCommit(
     }),
   );
   const a = c.aug ?? ({} as Partial<AugmentState>);
-  return {
-    lanes,
-    aug: {
-      active: a.active ?? [],
-      momentum: a.momentum ?? 0,
-      rally: a.rally ?? 0,
-      kills: a.kills ?? 0,
-      drill: a.drill ?? 0,
-      lost: a.lost ?? false,
-      ...(a.commander ? { commander: a.commander } : {}),
-      ...(a.powerAt ? { powerAt: a.powerAt } : {}),
-      ...(a.powerOn ? { powerOn: true } : {}),
-      ...(a.event ? { event: { ...a.event } } : {}),
-      ...(a.feast ? { feast: true } : {}),
-      // A gold match's purse: its bought slots size the sender's row here.
-      ...(a.econ ? { econ: { ...a.econ } } : {}),
-      grants,
-    },
+  const aug: AugmentState = {
+    active: a.active ?? [],
+    momentum: a.momentum ?? 0,
+    rally: a.rally ?? 0,
+    kills: a.kills ?? 0,
+    drill: a.drill ?? 0,
+    lost: a.lost ?? false,
+    ...(a.commander ? { commander: a.commander } : {}),
+    ...(a.powerAt ? { powerAt: a.powerAt } : {}),
+    ...(a.powerOn ? { powerOn: true } : {}),
+    ...(a.event ? { event: { ...a.event } } : {}),
+    ...(a.feast ? { feast: true } : {}),
+    // A gold match's purse: its bought slots size the sender's row here.
+    ...(a.econ ? { econ: { ...a.econ } } : {}),
+    grants,
   };
+  dropCommander(aug);
+  return { lanes, aug };
 }
 
 // --- Rooms ----------------------------------------------------------------

@@ -1,3 +1,4 @@
+import { liveOf } from "../game/describe";
 import { Coin } from "./Coin";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -20,7 +21,6 @@ import { resolveRound } from "../engine/combat";
 import { ARCHETYPES, OFFER_KEYS, SYNERGIES, UNITS, isMastered, levelOf, synergyOf } from "../engine/units";
 import type { Archetype, Board, RoundResult, Side, Unit } from "../engine/types";
 import {
-  AUGMENT_EVERY,
   augmentOfferCount,
   ENEMY,
   OFFER_COUNT,
@@ -73,11 +73,16 @@ const auraIcon = (id: string) =>
   (id.startsWith("rel-") ? getRelic(id.slice(4))?.icon : undefined) ??
   (id.startsWith("cmd-") ? getCommander(id.slice(4))?.icon : undefined) ??
   (id === "herald" ? "📯" : id === "warden" ? "🔰" : id === "acolyte" ? "💞" : id === "drill" ? "🎯" : id === "train" ? "🏋️" : id.startsWith("syn-") ? (SYNERGIES[id.slice(4) as Archetype]?.icon ?? "✦") : "✦");
-import { cellCenter, pixelToCell, unitCenter, type Cell } from "../board/render";
+import { cellCenter, onNextSlot, pixelToCell, unitCenter, type Cell } from "../board/render";
 import { POSE_MS, prefersReducedMotion, type Pose, type PoseState } from "../board/anim";
 import { FxLayer, type FxKind } from "../board/fx";
-import { setBattleView } from "../board/render";
+import { levelLabel, setBattleView } from "../board/render";
 import { HpBar } from "./HpBar";
+import { aiCommander, commandersOn, dealCommanders, getCommander, powerReadyAt, powerUsable, takeCommander, usePower } from "../game/commanders";
+import { CommanderPortrait } from "./CommanderPortrait";
+import { PowerButton, PowerPanel } from "./CommanderPower";
+import { Icon } from "./icons";
+import "./build.css";
 import { EmoteBar } from "./EmoteBar";
 import { Tutorial } from "./Tutorial";
 import { HP_BAR_BLAST_MS, HpBarBlast } from "./HpBarBlast";
@@ -86,9 +91,6 @@ import { RoundBanner, type BannerTone } from "./RoundBanner";
 import { PatchNotes } from "./PatchNotes";
 import { PassCover } from "./PassCover";
 import { EVENT_SECONDS, aiEvent, dealEvent, eventCard, eventTaken, isEventRound, nextEventRound, takeEvent, type EventDeal } from "../game/events";
-import { aiCommander, dealCommanders, getCommander, powerReadyAt, powerUsable, takeCommander, usePower } from "../game/commanders";
-import { CommanderPortrait } from "./CommanderPortrait";
-import { PowerButton, PowerPanel } from "./CommanderPower";
 import { emptySeat, joinRows, mirrorBoard, mirrorFight, otherSeat, type Hotseat } from "../game/hotseat";
 import { UnitPortrait } from "./UnitPortrait";
 import { OfferInfo, UnitInfo, type Dock } from "./UnitInfo";
@@ -340,6 +342,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const [upgradeSeed] = useState(() =>
     online ? `${online.code}:${matchOf(online)}` : tutorial ? "tutorial" : (saved?.seed ?? newUpgradeSeed()),
   );
+  // Pass `state` while mounting: `playerAug` isn't set up yet there.
   const rarityFor = (r: number, state?: AugmentState) => rollRarity(upgradeSeed, upgradeTier(r), state ?? playerAug.current);
   /** Round events are on (the setting; never in the tutorial). */
   const eventsOn = rules.events !== false && !tutorial;
@@ -380,14 +383,13 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   });
   /** The win's slow-motion HP-bar explosion is playing (and the bar stays gone). */
   const [barBlast, setBarBlast] = useState(false);
-  /** Commanders: this match has them (the setting; never in the tutorial, nor chosen in a Gauntlet fight). */
-  const commandersOn = rules.commanders !== false && !tutorial && !gauntlet;
   /** This match is recorded to share as a ghost: a finished match of your own, on standard settings. */
   const recordable = !tutorial && !hotseat && !gauntlet && standardRules(board);
   /** A ghost duel's rating before and after, once it's over. */
   const ghostRated = useRef<{ from: number; to: number } | null>(null);
-  /** Round 1 opens on the commander choice, in the same phase as an upgrade's. */
-  const commanderDue = (roundNum: number, state?: AugmentState) => commandersOn && roundNum === 1 && !state?.commander;
+  /** Commanders (switched off, see game/commanders.ts): this match has them, chosen in round 1 in the upgrade choice's phase. */
+  const withCommanders = commandersOn() && rules.commanders !== false && !tutorial && !gauntlet;
+  const commanderDue = (roundNum: number, state?: AugmentState) => withCommanders && roundNum === 1 && !state?.commander;
   /** A resumed round still has an event to pick from (a pass-and-play one can need either player's). */
   const eventPending = !!saved?.event && saved.event.round === saved.round && (!eventTaken(saved.player, saved.round) || (!!hotseat && !eventTaken(saved.enemy, saved.round)));
   const [phase, setPhase] = useState<Phase>(eventPending ? "event" : saved?.augmentPending || commanderDue(saved?.round ?? 1, saved?.player) ? "augment" : "pick");
@@ -444,10 +446,10 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const aiTrace = useRef<AiTrace>({});
   const aiPicks = useRef<string[]>([]);
   const [showAugments, setShowAugments] = useState(false);
-  /** The commander sheet: yours (with its power) or the enemy's. */
-  const [powerOpen, setPowerOpen] = useState<"mine" | "foe" | null>(null);
   /** Augment offer temporarily hidden so the player can inspect the board. */
   const [peeking, setPeeking] = useState(false);
+  /** The commander sheet: yours (with its power) or the enemy's. */
+  const [powerOpen, setPowerOpen] = useState<"mine" | "foe" | null>(null);
   /**
    * Enemy AI difficulty: the title screen's choice for a fresh match, or
    * whatever a resumed one was saved with. Fixed for the match either way, so
@@ -459,7 +461,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const [xpAward, setXpAward] = useState<XpAward | null>(null);
   const [augOffers, setAugOffers] = useState<AugmentDef[]>(() =>
     saved?.augmentPending
-      ? offerAugments(saved.player, augmentOfferCount(saved.player), rarityFor(saved.round), { board: saved.board, side: PLAYER, allowed: playerAllowed() })
+      ? offerAugments(saved.player, augmentOfferCount(saved.player), rarityFor(saved.round, saved.player), { board: saved.board, side: PLAYER, allowed: playerAllowed() })
       : [],
   );
   /** The last round's one-line summary, in full and in a phone-width form. */
@@ -794,8 +796,12 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     return out;
   }, [gains]);
   // The enemy fold (see the comment where it renders): defined here because the board reads it.
-  const foldable = !tutorial && capacityOf(board, PLAYER) + capacityOf(board, ENEMY) > 10;
-  const folded = foldable && phase === "pick" && !enemyOpen;
+  const slotsMine = capacityOf(board, PLAYER);
+  const queueRows = sideUnits(board, ENEMY).length + slotsMine - 2 + (rules.economy && slotsMine < ECON.maxSlots ? 1 : 0);
+  const foldable = !tutorial && queueRows > (window.innerHeight < 740 ? 8 : 10);
+  const folded = foldable && phase === "pick" && !enemyOpen && sideUnits(board, ENEMY).length > 1;
+  const slotPurse = phase === "pick" ? playerAug.current.econ : undefined;
+  const slotPrice = slotPurse ? slotCost(slotPurse) : null;
   viewRef.current = {
     board,
     validTargets,
@@ -811,10 +817,10 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     selectedId: !drag && selected?.kind === "unit" ? selected.unitId : null,
     auraIcon,
     unitName: displayName,
-    classIcon: (u: Unit) => ARCHETYPES[UNITS[u.key]?.archetype]?.icon,
     promoteIn: squireToGo,
     battle: phase === "battle",
     folded,
+    nextSlot: slotPrice === null ? null : { cost: slotPrice, can: slotPurse!.gold >= slotPrice },
     gained: phase === "pick" || phase === "augment" || phase === "event" ? gainedTags : undefined,
   };
 
@@ -1602,6 +1608,15 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       return;
     }
     if (phase !== "pick") return;
+    // The "Open slot" row buys the slot, unless the tap is putting something down.
+    const canvas = canvasRef.current;
+    if (canvas && !selected && slotPrice !== null) {
+      const r = canvas.getBoundingClientRect();
+      if (onNextSlot(canvas, board, e.clientX - r.left, e.clientY - r.top)) {
+        buy(slotPrice, (p) => void p.slots++);
+        return;
+      }
+    }
     const cell = cellAt(e.clientX, e.clientY);
     if (!cell) {
       setSelected(null); // clicked off the board — put it back down
@@ -1770,7 +1785,6 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     setPhase("augment");
   };
 
-  /** Freeze or unfreeze an untaken offer card. Saved at once, so a reload keeps it. */
   /** Fire your commander's power (it can't be undone: the undo history ends here). */
   const firePower = () => {
     const st = playerAug.current;
@@ -1793,6 +1807,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     showBanner(`${c.power.icon} ${c.power.name}`, "win", c.power.description);
   };
 
+  /** Freeze or unfreeze an untaken offer card. Saved at once, so a reload keeps it. */
   const toggleFreeze = (i: number) => {
     if (phase !== "pick" || usedOffers.includes(i)) return;
     // A Gambler's house rules: no freezing.
@@ -1891,6 +1906,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     setEconTick((n) => n + 1);
   }
   showTheirEventRef.current = showTheirEvent;
+  /** Both sides as they stand, for texts that show what's happening now (game/describe.ts). */
+  const live = { player: liveOf(board, PLAYER, playerAug.current), enemy: liveOf(board, ENEMY, enemyAug.current) };
   const deal = phase === "event" ? eventRef.current : null;
   const eventSides: Side[] = deal ? (deal.first === PLAYER ? [PLAYER, ENEMY] : [ENEMY, PLAYER]) : [];
   /** Whose pick it is. */
@@ -2208,12 +2225,6 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const purse = rules.economy ? econOf(playerAug.current) : null;
   /** A gold match's bar holds the round's info and Reroll (feedback wx1592tf): no log row or pick row. */
   const goldBar = !!purse;
-  /**
-   * While building, a big board folds the enemy row into a strip of portraits
-   * so your row gets the height (the user's call, 2026-12-04). The canvas is
-   * made twice as tall and shifted up (CSS, `.app--fold`), so drawing, hit
-   * tests and effects are unchanged.
-   */
   const shopOpen = goldBar && phase === "pick" && buildTab === "shop";
   const openShop = () => {
     const h = document.querySelector<HTMLElement>(".app .hand")?.offsetHeight ?? 0;
@@ -2268,13 +2279,16 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
 
   // The pick count lives on the label right above the offer cards (`pickLabel`),
   // where the eye already is when choosing; the header just names the phase.
+  /** A side's name in the header: the CPU goes by its level. */
+  const sideLabel = (side: Side) =>
+    side === ENEMY && !online && !hot.current && !ghost && !gauntlet ? DIFFICULTY_LABEL[difficulty] : seatName(side);
   const phaseLabel =
     phase === "pick"
       ? "Build your row"
-      : choosingCommander
-        ? "Choose a commander"
         : phase === "event"
         ? "Event"
+        : choosingCommander
+        ? "Choose a commander"
         : phase === "augment"
         ? "Choose an upgrade"
         : phase === "battle"
@@ -2298,6 +2312,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       <SidePanels
         player={playerAug.current}
         enemy={enemyAug.current}
+        live={live}
         stats={statsRef.current}
         difficulty={hot.current ? seatName(ENEMY) : ghost ? seatName(ENEMY) : (gauntlet?.foe.name ?? DIFFICULTY_LABEL[difficulty])}
       />
@@ -2305,48 +2320,26 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         <button className="menu-btn" onClick={() => setShowMenu(true)} aria-label="Menu" title="Menu">
           ☰
         </button>
-        <h1>Duel Deck</h1>
-        <p className="app__subtitle">
-          Round {round} · {phaseLabel}
-          {playerAug.current.active.length > 0 &&
-            ` · ${playerAug.current.active.length} upgrade${playerAug.current.active.length === 1 ? "" : "s"}`}
-        </p>
-        {(
-          <span className="hdr-hp" aria-label={`Enemy ${Math.max(0, board.hp.enemy)} health, you ${Math.max(0, board.hp.player)}`}>
-            <span className="hdr-hp__foe">♥{Math.max(0, board.hp.enemy)}</span>
-            <span className="hdr-hp__me">♥{Math.max(0, board.hp.player)}</span>
+        <div className="duel-hd">
+          <HpBar side={PLAYER} label={sideLabel(PLAYER)} hp={Math.max(0, board.hp.player)} max={startHpOf(board)} />
+          <HpBar side={ENEMY} label={sideLabel(ENEMY)} hp={Math.max(0, board.hp.enemy)} max={startHpOf(board, ENEMY)} blown={barBlast} />
+          <span className="duel-hd__round" title={phaseLabel}>
+            Round {round}
+            {upgradeIn !== null && upgradeIn > 0 && phase !== "over" && (
+              <small className={upgradeIn === 1 ? "duel-hd__soon" : undefined}>⬆ {upgradeIn === 1 ? "next round" : <>in {upgradeIn}<span className="duel-hd__wide"> rounds</span></>}</small>
+            )}
           </span>
-        )}
-        {upgradeIn !== null && upgradeIn > 0 && phase !== "over" && (
-          <p
-            title={`Upgrade ${upgradeIn === 1 ? "next round" : `in ${upgradeIn} rounds`}`}
-            className={`next-upgrade${upgradeIn === 1 ? " next-upgrade--soon" : ""}`}
-          >
-            <span className="next-upgrade__pips" aria-hidden="true">
-              {Array.from({ length: AUGMENT_EVERY }, (_, i) => (
-                <span
-                  key={i}
-                  className={`next-upgrade__pip${i < AUGMENT_EVERY - upgradeIn ? " next-upgrade__pip--on" : ""}`}
-                />
-              ))}
-            </span>
-            ⬆<span className="hud__long"> Upgrade {upgradeIn === 1 ? "next round" : `in ${upgradeIn} rounds`}</span>
-            <span className="hud__short">{upgradeIn === 1 ? "next" : `in ${upgradeIn}`}</span>
-          </p>
-        )}
+        </div>
       </header>
-
-      {<HpBar side={ENEMY} label={seatName(ENEMY)} hp={Math.max(0, board.hp.enemy)} max={startHpOf(board, ENEMY)} blown={barBlast} />}
 
       <div className="app__stage" ref={stageRef}>
         {folded && (
-          <button className="enemy-strip" onClick={() => setEnemyOpen(true)} title="Show the enemy's row">
-            <span className="enemy-strip__label">{seatName(ENEMY)}</span>
+          <button className="enemy-strip" onClick={() => setEnemyOpen(true)} title="Show the enemy's queue">
             <span className="enemy-strip__units">
-              {sideUnits(board, ENEMY).map((u) => (
+              {sideUnits(board, ENEMY).slice(1).map((u) => (
                 <span key={u.id} className="enemy-strip__unit">
-                  <UnitPortrait unitKey={u.key} side="enemy" size={22} merges={u.merges} />
-                  <small>{levelOf(u.merges)}</small>
+                  <UnitPortrait unitKey={u.key} side="enemy" size={window.innerWidth < 390 ? 28 : 36} fill={0.62} merges={u.merges} />
+                  <small>{levelLabel(levelOf(u.merges), levelCapOf(board)).replace("Lv", "")}</small>
                 </span>
               ))}
             </span>
@@ -2380,6 +2373,50 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
               units: sideUnits(board, PLAYER).length,
               topLevel: Math.max(0, ...sideUnits(board, PLAYER).map((u) => levelOf(u.merges))),
             }}
+          />
+        )}
+        {deal && eventSide && (
+          <AugmentPanel
+            key={`event-${deal.round}-${hot.current ? eventSide : ""}`}
+            title={
+              hot.current ? `${seatName(eventSide)}${eventSide === deal.first ? " picks first" : ", your pick"}` : "Round event"
+            }
+            hint={
+              hot.current
+                ? `Both of you take one${eventSide !== deal.first ? "" : deal.tied ? ". You're level on health, so a coin toss chose who goes first" : ": whoever is behind on health goes first"}.`
+                : deal.first === PLAYER
+                  ? `Take one. ${deal.tied ? "You won the coin toss" : "You're behind"}, so you pick first. The enemy gets one of the others.`
+                  : eventSide === ENEMY
+                    ? `${deal.tied ? "The enemy won the coin toss" : "The enemy is behind"}, so it picks first. You're next.`
+                    : `${deal.tied ? "The enemy won the coin toss" : "The enemy is behind"}, so it picked first. Take one of the others.`
+            }
+            prompt={`Tap an offer to choose it${eventTimed ? ` · ${eventLeft}s` : ""}`}
+            busy={
+              !hot.current && eventSide === ENEMY
+                ? oppLeft
+                  ? "Your opponent left the match"
+                  : oppPresent
+                    ? "Your opponent is choosing…"
+                    : "Opponent disconnected, waiting…"
+                : undefined
+            }
+            taken={Object.fromEntries(
+              eventSides.flatMap((s) => {
+                const id = eventTaken((s === PLAYER ? playerAug : enemyAug).current, deal.round);
+                return id ? [[id, `${seatName(s)} took it`]] : [];
+              }),
+            )}
+            tags={Object.fromEntries(deal.ids.map((id) => [id, eventCard(id, deal).tag]))}
+            hideRerolls
+            round={round}
+            offers={deal.ids.map((id) => ({ ...eventCard(id, deal), id, category: "strategy" as const, rarity: "gold" as const }))}
+            onPick={onPickEvent}
+            peeking={peeking}
+            onPeek={() => setPeeking((p) => !p)}
+            rerollsLeft={[]}
+            onReroll={() => {}}
+            units={[]}
+            canTarget={() => false}
           />
         )}
         {powerOpen && getCommander((powerOpen === "mine" ? playerAug : enemyAug).current.commander) && (
@@ -2430,50 +2467,6 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             canTarget={() => false}
           />
         )}
-        {deal && eventSide && (
-          <AugmentPanel
-            key={`event-${deal.round}-${hot.current ? eventSide : ""}`}
-            title={
-              hot.current ? `${seatName(eventSide)}${eventSide === deal.first ? " picks first" : ", your pick"}` : "Round event"
-            }
-            hint={
-              hot.current
-                ? `Both of you take one${eventSide !== deal.first ? "" : deal.tied ? ". You're level on health, so a coin toss chose who goes first" : ": whoever is behind on health goes first"}.`
-                : deal.first === PLAYER
-                  ? `Take one. ${deal.tied ? "You won the coin toss" : "You're behind"}, so you pick first. The enemy gets one of the others.`
-                  : eventSide === ENEMY
-                    ? `${deal.tied ? "The enemy won the coin toss" : "The enemy is behind"}, so it picks first. You're next.`
-                    : `${deal.tied ? "The enemy won the coin toss" : "The enemy is behind"}, so it picked first. Take one of the others.`
-            }
-            prompt={`Tap an offer to choose it${eventTimed ? ` · ${eventLeft}s` : ""}`}
-            busy={
-              !hot.current && eventSide === ENEMY
-                ? oppLeft
-                  ? "Your opponent left the match"
-                  : oppPresent
-                    ? "Your opponent is choosing…"
-                    : "Opponent disconnected, waiting…"
-                : undefined
-            }
-            taken={Object.fromEntries(
-              eventSides.flatMap((s) => {
-                const id = eventTaken((s === PLAYER ? playerAug : enemyAug).current, deal.round);
-                return id ? [[id, `${seatName(s)} took it`]] : [];
-              }),
-            )}
-            tags={Object.fromEntries(deal.ids.map((id) => [id, eventCard(id, deal).tag]))}
-            hideRerolls
-            round={round}
-            offers={deal.ids.map((id) => ({ ...eventCard(id, deal), id, category: "strategy" as const, rarity: "gold" as const }))}
-            onPick={onPickEvent}
-            peeking={peeking}
-            onPeek={() => setPeeking((p) => !p)}
-            rerollsLeft={[]}
-            onReroll={() => {}}
-            units={[]}
-            canTarget={() => false}
-          />
-        )}
         {phase === "augment" && !choosingCommander && (
           <AugmentPanel
             round={round}
@@ -2495,7 +2488,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             }
             rerollsLeft={augRerolls}
             onReroll={rerollAugmentCard}
-            units={sideUnits(board, PLAYER)}
+            units={live.player.units}
+            live={live.player}
             canTarget={(id, u) => !!getAugment(id)?.target?.can(u, board, PLAYER)}
           />
         )}
@@ -2510,6 +2504,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             stats={flipResult ? hot.current!.other.stats : statsRef.current}
             hp={flipResult ? { player: result.board.hp.enemy, enemy: result.board.hp.player } : result.board.hp}
             startHp={startHpOf(result.board)}
+            foeStartHp={startHpOf(result.board, ENEMY)}
+            foeName={sideLabel(ENEMY)}
             upgrades={(flipResult ? enemyAug : playerAug).current.active}
             commander={(flipResult ? enemyAug : playerAug).current.commander}
             opponent={hot.current ? "pass and play" : online ? "online duel" : ghost ? `${seatName(ENEMY)}${ghostRated.current ? ` · rating ${ghostRated.current.from} → ${ghostRated.current.to}` : ""}` : gauntlet ? gauntlet.foe.name : `${DIFFICULTY_LABEL[difficulty]} AI`}
@@ -2670,12 +2666,11 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           <AugmentsView
             player={playerAug.current}
             enemy={enemyAug.current}
+            live={live}
             onClose={() => setShowAugments(false)}
           />
         )}
       </div>
-
-      {<HpBar side={PLAYER} label={seatName(PLAYER)} hp={Math.max(0, board.hp.player)} max={startHpOf(board)} />}
 
       {/* Always rendered: the board fills the space left over, so rows that came
           and went would resize it between phases. */}
@@ -2708,33 +2703,25 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           gets taller — its size is driven by leftover height, never width. */}
       <div className="app__controls">
       <div className="hud">
-        <button
-          className="primary-btn"
-          // Unspent picks are almost always a misclick, not a plan — ask first.
-          // (A maxed row's unspent picks aren't a misclick: they're Drill.)
-          onClick={() =>
-            picksLeft > 0 && !rowMaxed(board, PLAYER) && !rules.economy ? setConfirmCommit(true) : finishPicks(board)
-          }
-          disabled={phase !== "pick"}
-        >
-          {phase === "pick" && hot.current?.turn === 1 ? "✓ Done" : "⚔ Battle"}
-        </button>
-        <button
-          className={`ghost-btn${speed > 1 ? " ghost-btn--on" : ""}`}
-          onClick={cycleSpeed}
-          title={`Battle speed ${speed}× — click for ${SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]}×`}
-        >
-          {speed > 1 ? `⏩ ${speed}×` : "▶ 1×"}
-        </button>
-        <button
-          className="ghost-btn"
-          onClick={undo}
-          disabled={phase !== "pick" || history.length === 0}
-          title="Undo your last move this round (Ctrl/⌘+Z)"
-          aria-label="Undo"
-        >
-          ↶<span className="hud__wide-only"> Undo</span>
-        </button>
+        {phase === "battle" ? (
+          <button
+            className={`ghost-btn hud__speed${speed > 1 ? " ghost-btn--on" : ""}`}
+            onClick={cycleSpeed}
+            title={`Battle speed ${speed}× — click for ${SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]}×`}
+          >
+            <Icon name="play" /> Speed {speed}×
+          </button>
+        ) : (
+          <button
+            className="ghost-btn hud__undo"
+            onClick={undo}
+            disabled={phase !== "pick" || history.length === 0}
+            title="Undo your last move this round (Ctrl/⌘+Z)"
+            aria-label="Undo"
+          >
+            <Icon name="undo" />
+          </button>
+        )}
         {getCommander(playerAug.current.commander) && (
           <PowerButton
             id={playerAug.current.commander!}
@@ -2743,27 +2730,30 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             onOpen={() => setPowerOpen("mine")}
           />
         )}
-        <button className="ghost-btn" onClick={() => setShowAugments(true)} title="Commander and upgrades: yours / the enemy's">
-          {getCommander(playerAug.current.commander) && <span aria-label={`Commander: ${getCommander(playerAug.current.commander)!.name}`}>{getCommander(playerAug.current.commander)!.icon} </span>}
-          <span className="hud__long">Upgrades </span>
-          <span className="hud__short" aria-hidden="true">⬆ </span>
+        <button className="ghost-btn hud__ups" onClick={() => setShowAugments(true)} title="Upgrades: yours / the enemy's" aria-label={`Upgrades: you ${playerAug.current.active.length}, enemy ${enemyAug.current.active.length}`}>
+          <span aria-hidden="true">⬆ </span>
           {playerAug.current.active.length}/{enemyAug.current.active.length}
         </button>
+        {phase !== "battle" && (
+          <button
+            className="primary-btn"
+            // Unspent picks are almost always a misclick, not a plan — ask first.
+            // (A maxed row's unspent picks aren't a misclick: they're Drill.)
+            onClick={() =>
+              picksLeft > 0 && !rowMaxed(board, PLAYER) && !rules.economy ? setConfirmCommit(true) : finishPicks(board)
+            }
+            disabled={phase !== "pick"}
+          >
+            {phase === "pick" && hot.current?.turn === 1 ? "✓ Done" : <><Icon name="sword" /> Battle</>}
+          </button>
+        )}
       </div>
 
       {purse && phase === "pick" && (
         <div className="econ-bar econ-bar--match">
-          <span className="build-tabs" role="tablist">
-            <button role="tab" aria-selected={buildTab === "cards"} className={`build-tab${buildTab === "cards" ? " build-tab--on" : ""}`} onClick={() => setBuildTab("cards")}>
-              Cards
-            </button>
-            <button role="tab" aria-selected={buildTab === "shop"} className={`build-tab${buildTab === "shop" ? " build-tab--on" : ""}`} onClick={openShop}>
-              Shop
-            </button>
-          </span>
           <button className="econ-bar__gold" onClick={() => setGoldOpen("round")} title="Match info: the last round, gold, your row">
-            <Coin /> {purse.gold}
-            <small>+{earnings(purse)}</small>
+            <Coin /> <b>{purse.gold}</b>
+            <small>+{earnings(purse)}<span className="econ-bar__next"> next</span></small>
             {growthRows(gains).length > 0 && <span className="econ-bar__info econ-bar__info--new" aria-hidden="true">●</span>}
           </button>
           {synergyGoal && !sellable && (
@@ -2784,9 +2774,12 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             </>
           ) : (
             <span className="econ-bar__tip" title={`Cards cost ${cardPrice(purse)} gold each; you can buy ${picksLeft}`}>
-              {cardPrice(purse)}<Coin />/card{purse.recruit ? ` · 🌠+${purse.recruit} Lv` : ""}
+              {cardPrice(purse)}<Coin /> each{purse.recruit ? ` · 🌠+${purse.recruit} Lv` : ""}
             </span>
           )}
+          <button className={`econ-btn econ-bar__shop-btn${shopOpen ? " econ-bar__shop-btn--on" : ""}`} aria-expanded={shopOpen} onClick={() => (shopOpen ? setBuildTab("cards") : openShop())}>
+            {shopOpen ? "Cards" : "Shop"}
+          </button>
           <button
             className="econ-btn reroll-btn econ-bar__reroll"
             onClick={rerollOffer}
@@ -2798,7 +2791,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         </div>
       )}
       {shopOpen && purse && (
-        <div className="shop-grid" role="tabpanel" style={handH ? { height: handH } : undefined}>
+        <div className="shop-grid" style={handH ? { height: handH } : undefined}>
             {slotCost(purse) !== null && (
               <button className="econ-btn" disabled={purse.gold < slotCost(purse)!} onClick={() => buy(slotCost(purse)!, (e) => void e.slots++)} title={`Slot ${purse.slots + 1} of ${ECON.maxSlots}: each costs more than the last`}>
                 Slot {purse.slots + 1} <b>{slotCost(purse)}<Coin /></b>
@@ -2913,14 +2906,14 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                 >
                   {ARCHETYPES[u.archetype].icon}
                 </span>
-                <UnitPortrait unitKey={key} side="player" size={compact ? 60 : 72} fill={0.56} merges={0} />
+                <UnitPortrait unitKey={key} side="player" size={window.innerHeight < 700 ? 54 : compact ? 72 : 78} fill={0.62} merges={0} />
                 <span className="card__name">{kawaiiName(key, u.name)}</span>
                 {taken ? (
                   <span className="card__stats">taken</span>
                 ) : (
                   <span className="card__stats">
-                    <span className="stat stat--atk">⚔{u.atk}</span>
-                    <span className="stat stat--hp">♥{u.maxHp}</span>
+                    <span className="stat stat--atk"><Icon name="sword" />{u.atk}</span>
+                    <span className="stat stat--hp"><Icon name="heart" />{u.maxHp}</span>
                   </span>
                 )}
                 {purse?.tier === 2 && !taken && !mergeTargetFor(key) && <span className="card__merge">Lv2</span>}
@@ -2943,7 +2936,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                   </span>
                 )}
               </button>
-              {!taken && (isFrozen || playerAug.current.commander !== "gambler") && (
+              {!taken && (
                 <button
                   className={`freeze-btn${isFrozen ? " freeze-btn--on" : ""}`}
                   onClick={() => toggleFreeze(i)}
@@ -3011,11 +3004,11 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
 
       {/* A hovered offer card's unit: stats and its innate ability. */}
       {offerInfo && !drag && !selected && phase === "pick" && (
-        <OfferInfo unitKey={offerInfo.key} x={offerInfo.x} y={offerInfo.y} cap={levelCapOf(board)} />
+        <OfferInfo unitKey={offerInfo.key} live={live.player} x={offerInfo.x} y={offerInfo.y} cap={levelCapOf(board)} />
       )}
 
       {/* What's making a hovered unit's numbers what they are. */}
-      {info && !grab && <UnitInfo unit={info.unit} x={info.x} y={info.y} toKnight={squireToGo(info.unit)} cap={levelCapOf(board)} />}
+      {info && !grab && <UnitInfo unit={info.unit} live={live[info.unit.side]} x={info.x} y={info.y} toKnight={squireToGo(info.unit)} cap={levelCapOf(board)} />}
 
       {/* Picked up by a click or tap: its details, docked over the offer row
           and just above the hint (which carries the outcome warnings), so it
@@ -3023,15 +3016,15 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       {selected && !drag && phase === "pick" && !pinned && (() => {
         const dock = dockFor();
         if (!dock) return null;
-        if (selected.kind === "offer") return <OfferInfo unitKey={selected.key} dock={dock} />;
+        if (selected.kind === "offer") return <OfferInfo unitKey={selected.key} live={live.player} dock={dock} />;
         const unit = board.slots.player[selected.lane]?.[selected.from];
-        return unit && unit.id === selected.unitId ? <UnitInfo unit={unit} dock={dock} toKnight={squireToGo(unit)} cap={levelCapOf(board)} /> : null;
+        return unit && unit.id === selected.unitId ? <UnitInfo unit={unit} live={live[unit.side]} dock={dock} toKnight={squireToGo(unit)} cap={levelCapOf(board)} /> : null;
       })()}
 
       {/* Touch: the long-pressed (or tapped) unit or offer, until the next tap. */}
-      {pinnedUnit && pinned && <UnitInfo unit={pinnedUnit} x={pinned.x} y={pinned.y} pinned toKnight={squireToGo(pinnedUnit)} cap={levelCapOf(board)} />}
+      {pinnedUnit && pinned && <UnitInfo unit={pinnedUnit} live={live[pinnedUnit.side]} x={pinned.x} y={pinned.y} pinned toKnight={squireToGo(pinnedUnit)} cap={levelCapOf(board)} />}
       {pinned?.kind === "offer" && phase === "pick" && (
-        <OfferInfo unitKey={pinned.key} x={pinned.x} y={pinned.y} cap={levelCapOf(board)} />
+        <OfferInfo unitKey={pinned.key} live={live.player} x={pinned.x} y={pinned.y} cap={levelCapOf(board)} />
       )}
 
       {/* Ghost of the unit in hand, following the pointer. */}

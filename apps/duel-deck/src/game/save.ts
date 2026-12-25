@@ -4,6 +4,7 @@ import type { Commit } from "../online/room";
 import { reserveUnitIds } from "../engine/board";
 import type { Board } from "../engine/types";
 import type { AugmentState } from "./augments";
+import { dropCommander } from "./commanders";
 import type { Difficulty } from "./match";
 import type { MatchStats } from "./stats";
 import type { Hotseat } from "./hotseat";
@@ -64,6 +65,7 @@ export function loadMatch(kind: MatchKind = "cpu"): SavedMatch | null {
     if (s.version !== SAVE_VERSION || !s.board || !s.player || !s.enemy) return null;
     if (!Number.isInteger(s.round) || !Array.isArray(s.offer)) return null;
     if ((kind === "hotseat") !== !!s.hotseat || (kind === "ghost") !== !!s.ghost) return null;
+    for (const st of [s.player, s.enemy]) dropCommander(st);
     reserveUnitIds(s.board);
     if (s.hotseat?.locked) reserveUnitIds(s.hotseat.locked.board);
     return s;

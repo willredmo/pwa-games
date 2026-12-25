@@ -1,0 +1,288 @@
+/* The home screen and the new-match sheet (2.0.0, direction A: design/menu).
+   Dusk sky, deep plum panels, one gold button a screen. */
+.home {
+  --gold: #ffc24a;
+  --ink: #2b1708;
+  --panel: #2e2647;
+  --soft: #c3b8d6;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #1c1730;
+  color: #f6efe2;
+  font-family: "Avenir Next", system-ui, sans-serif;
+  font-weight: 600;
+}
+.home button { font-family: inherit; }
+.home__column {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  width: min(100%, 30rem);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The picture takes whatever the buttons leave, and is cut from the top. */
+.home__scene {
+  position: relative;
+  flex: 1 0 15rem;
+  overflow: hidden;
+  text-align: center;
+  background: linear-gradient(#2a1f52, #8a3f6b 42%, #ee8a56 72%);
+}
+.camp { position: absolute; left: 0; right: 0; bottom: 0; }
+.camp__land { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.camp__unit { position: absolute; }
+.camp__flame { transform-box: fill-box; transform-origin: 50% 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .camp__flame { animation: camp-flame 1.7s ease-in-out infinite; }
+  .camp__glow { animation: camp-glow 2.3s ease-in-out infinite; }
+}
+@keyframes camp-flame { 35% { transform: scale(1.06, 0.93); } 70% { transform: scale(0.95, 1.08); } }
+@keyframes camp-glow { 50% { opacity: 0.72; } }
+.home__top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  padding: max(0.8rem, env(safe-area-inset-top)) 14px 0;
+}
+.home__chip,
+.home__top .title-level {
+  position: relative;
+  inset: auto;
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: 1.25rem;
+  background: #120e22cc;
+  color: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.home__title {
+  position: relative;
+  z-index: 1;
+  margin: 1.6rem 0 0;
+  font-size: clamp(2.6rem, 13.5vw, 3.7rem);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  color: #fff3d6;
+  text-shadow: 0 4px 0 #7a3b2c;
+}
+.home .title__preview { position: relative; z-index: 1; margin-top: 0.7rem; }
+.home__dot { position: absolute; top: 0; right: 0; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--gold); }
+
+.home__main { display: flex; flex-direction: column; gap: 0.7rem; padding: 0 14px 0.9rem; position: relative; margin-top: -0.4rem; }
+.go-btn {
+  width: 100%;
+  min-height: 4.6rem;
+  padding: 0.7rem 1.25rem;
+  margin-bottom: 5px;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  text-align: left;
+  border: 0;
+  border-radius: 18px;
+  background: var(--gold);
+  color: var(--ink);
+  box-shadow: 0 5px 0 #b06f16;
+  cursor: pointer;
+}
+.go-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #b06f16; }
+.go-btn b { display: block; font-size: 1.45rem; font-weight: 800; line-height: 1.1; }
+.go-btn small { display: block; font-size: 0.9rem; font-weight: 600; color: #5b3410; }
+.go-btn--center { justify-content: center; min-height: 3.9rem; }
+.icon { width: 1.75rem; height: 1.75rem; flex: none; }
+
+.line-btn {
+  width: 100%;
+  min-height: 2.9rem;
+  padding: 0.5rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  border: 0;
+  border-radius: 14px;
+  background: #3b3160;
+  color: #f6efe2;
+  font-size: 0.98rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.line-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); font-weight: 600; font-size: 0.9rem; }
+.line-btn--center { justify-content: center; }
+.line-btn--tall { min-height: 3.6rem; }
+.line-btn:active, .mode-card:active { transform: scale(0.98); }
+
+.home__modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  min-height: 4.75rem;
+  padding: 0.6rem 0.85rem;
+  text-align: left;
+  border: 0;
+  border-radius: 18px;
+  background: var(--panel);
+  color: inherit;
+  cursor: pointer;
+}
+.mode-card b { display: block; position: relative; z-index: 1; font-size: 1.05rem; font-weight: 800; }
+.mode-card small { display: block; max-width: 6.4rem; margin-top: 0.15rem; font-size: 0.82rem; line-height: 1.25; font-weight: 600; color: var(--soft); }
+.mode-card__unit { position: absolute; right: -14px; top: 50%; margin-top: -49px; pointer-events: none; }
+.mode-card--wide { min-height: 6.4rem; padding: 1rem 1.1rem; }
+.mode-card--wide b { font-size: 1.3rem; }
+.mode-card--wide small { max-width: 12rem; font-size: 0.95rem; }
+.mode-card--wide .mode-card__unit { right: 6px; }
+.mode-card:disabled { opacity: 0.6; cursor: default; }
+
+.home__tabs {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 0.35rem 8px max(0.45rem, env(safe-area-inset-bottom));
+  background: #130f22;
+}
+.home__tab {
+  position: relative;
+  flex: 1;
+  max-width: 7.5rem;
+  min-height: 3.4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  border: 0;
+  background: none;
+  color: #a498ba;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.home__tab .icon { width: 1.55rem; height: 1.55rem; }
+.home__tab[aria-current] { color: var(--gold); }
+.home__tab .home__dot { top: 0.2rem; right: calc(50% - 1.3rem); }
+
+.home__page { display: flex; flex-direction: column; gap: 0.8rem; padding: max(1.4rem, env(safe-area-inset-top)) 16px 1.5rem; }
+.home__page h1 { margin: 0; font-size: 2rem; font-weight: 900; letter-spacing: -0.02em; color: #fff3d6; }
+.home__lead { margin: 0 0 0.4rem; font-size: 1rem; line-height: 1.4; color: var(--soft); }
+.home__note { margin: 0; font-size: 0.9rem; color: var(--soft); }
+.home__parade { display: flex; justify-content: center; margin-top: 1.5rem; }
+.home__group { display: flex; flex-direction: column; gap: 0.9rem; padding: 1rem; border-radius: 18px; background: var(--panel); }
+.home__links { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.home__links .line-btn { justify-content: center; }
+
+/* --- The new-match sheet --- */
+.home .overlay--sheet { background: #120e22b8; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.setup {
+  box-sizing: border-box;
+  width: min(100%, 30rem);
+  max-height: 96dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.3rem 18px calc(1.2rem + env(safe-area-inset-bottom));
+  border-radius: 28px 28px 0 0;
+  background: #2a2242;
+  text-align: left;
+}
+.setup > * { flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .setup { animation: sheet-up 0.25s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+}
+@media (min-width: 40rem) and (min-height: 34rem) { .setup { border-radius: 24px; } }
+.setup__head { display: flex; align-items: center; justify-content: space-between; }
+.setup__head h2 { margin: 0; font-size: 1.7rem; font-weight: 900; }
+.setup__close { min-height: 2.75rem; padding: 0 0.3rem; border: 0; background: none; color: var(--soft); font-size: 1rem; font-weight: 600; cursor: pointer; }
+.setup__text { margin: 0; font-size: 0.95rem; line-height: 1.4; color: var(--soft); }
+.setup__label { font-size: 0.94rem; color: var(--soft); }
+.setup__hint { margin: -0.3rem 0 0; font-size: 0.84rem; line-height: 1.35; color: #b7abc9; }
+.setup__warn { margin: 0; text-align: center; font-size: 0.88rem; color: var(--soft); }
+.setup .hp-custom { justify-content: flex-start; }
+.setup .seat-names { margin: 0; }
+.setup .match-settings { gap: 0.75rem; }
+.setup__two { display: grid; gap: 0.6rem; }
+
+.segments { display: flex; padding: 4px; border-radius: 14px; background: #171229; }
+.segments__opt { flex: 1; min-height: 2.75rem; padding: 0 0.2rem; border: 0; border-radius: 11px; background: none; color: var(--soft); font-size: 0.92rem; font-weight: 600; cursor: pointer; }
+.segments__opt[aria-checked="true"] { background: #4a3d72; color: #fff; }
+
+.foes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.foe-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 0.2rem 0.2rem 0.8rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 18px;
+  background: #1c1631;
+  color: inherit;
+  cursor: pointer;
+}
+.foe-card b { font-size: 1.1rem; font-weight: 800; line-height: 1.2; }
+.foe-card small { font-size: 0.8rem; font-weight: 600; color: var(--soft); }
+.foe-card[aria-checked="true"] { background: #6e2f3c; box-shadow: 0 0 0 3px var(--gold); }
+.foe-card[aria-checked="true"] small { color: #ffdcd2; }
+
+.setup__rules {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.8rem 0.95rem;
+  text-align: left;
+  border: 0;
+  border-radius: 16px;
+  background: #1c1631;
+  color: inherit;
+  cursor: pointer;
+}
+.setup__rules b { display: block; font-size: 1rem; font-weight: 700; }
+.setup__rules small { font-size: 0.86rem; font-weight: 600; color: var(--soft); }
+.setup__change { color: var(--gold); font-size: 1rem; font-weight: 700; }
+
+.home button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* Short phones: tighter, and the picture gives way first. */
+@media (max-height: 740px) {
+  .home__title { margin-top: 0.7rem; font-size: 2.5rem; }
+  .home__scene { flex-basis: 12rem; }
+  .go-btn { min-height: 3.9rem; }
+  .mode-card { min-height: 4.2rem; }
+  .setup { gap: 0.6rem; padding-top: 0.9rem; }
+}
+/* Narrow phones: smaller units on the cards, clear of the words. */
+@media (max-width: 400px) {
+  .mode-card { padding-inline: 0.75rem; }
+  .mode-card b { font-size: 0.98rem; }
+  .mode-card small { max-width: 5.6rem; font-size: 0.78rem; }
+  .mode-card:not(.mode-card--wide) .mode-card__unit { right: -30px; margin-top: -40px; transform: scale(0.72); }
+}
+/* The smallest phones: the whole sheet, Start match included, without a scroll. */
+@media (max-height: 600px) {
+  .home__title { font-size: 2.1rem; margin-top: 0.4rem; }
+  .setup { gap: 0.45rem; padding-top: 0.5rem; padding-bottom: 0.7rem; }
+  .setup__hint, .foe-card small { display: none; }
+  .setup .match-settings .setup__hint { display: block; }
+  .foe-card { padding-bottom: 0.45rem; }
+  .foe-card canvas { margin: -8px 0 -14px; }
+  .segments__opt { min-height: 2.4rem; font-size: 0.82rem; }
+  .setup__rules { padding: 0.5rem 0.8rem; }
+  .setup .go-btn { min-height: 3.1rem; }
+}

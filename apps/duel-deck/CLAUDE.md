@@ -1330,7 +1330,7 @@ the rest (they were ~71/60/56): worth a balance pass.
 Portrait from a drawing's size on screen; `CharacterOpts.detail` overrides it.
 - **The board passes `boardDetail()`** (game/graphics.ts): Card on High graphics (the
   user's call, 2026-12-18: "make the units on the board high resolution"), Board on Medium
-  and Low, so those cost the same as before. TitleDuel stays at Board. `UnitPortrait` passes `detailFor(size)`, capped at Card on Low graphics, and
+  and Low, so those cost the same as before. `UnitPortrait` passes `detailFor(size)`, capped at Card on Low graphics, and
   `mastered` (merges ≥ `MAX_MERGES`).
 - **Token:** no legs, aura, pips or crown; a thicker outline, bigger eyes
   (`TOKEN_EYE_SHIFT` moves them off the item), and one item: each unit's weapon case
@@ -1351,7 +1351,7 @@ Game's `ghost` prop, save slot `duel-deck:ghost`.
   saved as `SavedMatch.record`; `shareGhost` at the end if sharing is on and 6+ rounds.
 - **Playing:** in `commit()` the ghost's round (`ghostRow`) is written in place of the
   CPU's row, and its `AugmentState` replaces `enemyAug`. Every other place the CPU acts
-  (commander, upgrade choices, events) is skipped with `!ghost`. Past its recording the
+  (upgrade choices, events) is skipped with `!ghost`. Past its recording the
   last row gains `paceOf` levels a round. Enemy health is computed here; the
   recording's own pool (`econ.pool`) is ignored.
 - **Database:** `ghosts/duel-deck/p<PROTOCOL>/index/<id>` (small, read whole) and
@@ -1558,71 +1558,62 @@ behind on health first (a tie is a coin toss from the seed).
   leaves one running), with its own rules. Run `firebase emulators:exec` on another
   port with a copy of `database.rules.json`, and check the rules it loaded.
 
-### Commanders 2.0: a rule, a power, a portrait (2026-12-22, the user's call; `PROTOCOL` 38)
-"They are just upgrades ... the commander should have an ability and special rule change. Also design
-characters for commanders instead of just an emoji." Supersedes the effects in the section below (the
-choice, the seed deal, the setting and telemetry are unchanged).
-- **Rules** (the `description`), applied where each rule lives: Captain front +2/+4 and back unit −1⚔
-  (`applyAugments`); Quartermaster 5th slot, `QUARTERMASTER_HAND` 4 cards (`rollOffer`); Banker interest
-  per 5 up to +3, no catch-up gold (`settleRound`); Drillmaster merges `DRILL_PAST_CAP` 2 past the cap
-  (`SideMods.pastCap`, read by `mergeCapFor`; Mastery still at the cap); Chaplain Support +2, Sanctuary at
-  `CHAPLAIN_SANCTUARY` 4 (`chaplainSanctuary` in refreshForRound), Attack units −1⚔; Scavenger sells for
-  level + 1, a lost round pays `SALVAGE_GOLD` 1 (`econ.salvaged`); Gambler 2 free rerolls, no freezing
-  (Game's freeze button); Strategist upgrades every `STRATEGIST_EVERY` 4 rounds (`isAugmentRound`), one
-  rarity higher (`rollRarity(seed, tier, state)`: **pass the side's own state** wherever a rarity is
-  rolled, the CPU's included).
-- **Powers** (`Commander.power`, `usePower`): ready from `POWER_FROM` 3, then `POWER_COOLDOWN` 5 rounds
-  after each use (`AugmentState.powerAt`, `powerReadyAt`). "now" powers happen as fired: Loan (`econ.loan`,
-  repaid by `earnRound`), Double time (`levelUp` on `drillTarget`), Resupply (`AugmentState.supply`, which
-  `rollOffer` deals from, plus Bargain's `dealReady` for the free card). "round" powers set
-  `AugmentState.powerOn`, read by the fight and cleared by `settleRound`: Broadside (front `firstStrike` +
-  `openingBonus` = its attack), Miracle (`traits.miracle`: combat stands a falling unit back up on a third,
-  once a round, `AttackEvent.revived`, played as a rebirth), Loot (1 a kill, up to `LOOT_MAX` 2), All in
-  (`SideMods.allIn` doubles `hpLoss`), Ambush (refreshForRound: the other side's class bonus off, and
-  `applyAugments(..., ambushed)` skips upgrades on its front). `powerAt`/`powerOn` travel in the commit.
-- **CPU:** `aiUsePower` at the start of `aiEconomyCommit` (so a Resupply decides its cards): fires when
-  ready, a Loan only under 9 gold, All in only while not behind on health. Netcheck fires powers at random.
-- **UI:** `PowerButton` in the HUD row (portrait, the power's icon, rounds left or ON; glows when ready),
-  `PowerPanel` (rule, power, Use; it clears the undo history), a banner when the enemy's fires
-  (`playRound`). The choice cards show the portrait (`AugmentPanel`'s `art`/`extra`); the Codex, the
-  upgrades panel (enemy in red), the side panels and the Gauntlet's pick show rule and power.
-- **Portraits:** `design/guard/commanders.py` draws them (the Strategist is G2, the young prodigy
-  with a beret, chess clock and board, picked from five Grandmaster takes); `python3
-  design/guard/commander_export.py` writes `src/ui/commander-art.json` (yours and the enemy's colours,
-  ~200 KB, its own chunk); `ui/CommanderPortrait.tsx` shows one as an `<img>` (the icon until it loads).
-- **`pnpm lab --commanders`** (1500 each, no commander 35%): Scavenger 63 (before Loot was capped at 2),
-  Drillmaster 56, Quartermaster 56, Captain 55, Strategist 50, Chaplain 45.5, Banker 44 (57 saving 12
-  gold), Gambler 38. Banker and Gambler stay `cpu: false`. First tries: Scavenger paying per fallen unit
-  and 2 a kill 97%, Double time at 2 levels 72%, Captain's back −2 46%.
+### Commanders switched off; texts that say what's happening (2026-12-25, the user's call; `PROTOCOL` 39)
+"Remove commanders since it makes the game too complicated", then "disable commanders ... but don't delete".
+The feature is **off, not gone**: `let on = false` in `game/commanders.ts` is the one switch.
+- While it's off, `takeCommander` does nothing, `getCommander` finds nothing (so its cards, button, panel, Codex
+  tab, setting and texts don't show), and `dropCommander` clears one held by an old save, ghost or commit.
+- `pnpm upgrades` switches it on to check the parked code; `pnpm netcheck --commanders`, `pnpm sim --commanders`
+  and `pnpm lab --commanders` play with it on. Keep those passing when the engine changes.
+- To bring it back: set it to `true`, bump `PROTOCOL`, retune (`pnpm lab --commanders`), and put The Mirror's
+  blurb back ("your commander and every upgrade"). Its CSS is `ui/commanders.css`.
 
-### Commanders (2026-12-17, roadmap step 5; `PROTOCOL` 33)
-`game/commanders.ts`: eight, 1 of 3 picked before round 1, held as `AugmentState.commander`
-(saved, sent in the commit by `unpackCommit`, swapped in pass and play).
-- **Dealt from the match's seed** (`dealCommanders(seed, who)`), so a reload deals the same
-  three and nothing about the choice needs saving.
-- **The choice is the "augment" phase in round 1** (`commanderDue`, `choosingCommander` in
-  Game.tsx), shown by `AugmentPanel` with its own `title` and `tags`.
-- Effects: Captain and Chaplain in `applyAugments` (`cmd-*` auras, before Banner of hope
-  and the doublings), Drillmaster in `mergeRatioFor`, Gambler in `unitRerollsFor`, the gold
-  ones on the purse (`takeCommander`). Interest reads the purse: `interestOf(gold, guild, purse)`.
-- **Strategist puts the sides out of step:** always pass the side's state,
-  `isAugmentRound(round, state)`. The CPU chooses with you (`onPickAugment`), or in
-  `openTurn` in a round when only it is due.
-- Setting `MatchRules.commanders` (absent = on), in the room's rules too, and telemetry
-  `cmd` = `{ p, e? }`: **deploy the database rules before the release**, or hosting fails.
-- Not in the tutorial. In a Gauntlet fight or a daily challenge yours is set when the fight is
-  built (a run's choice; none in a challenge), and the opponent's comes with it.
-- **Two players on one machine:** run the dev server and open it at `localhost` and at `[::1]`
-  in two tabs: separate storage, so separate players (no telemetry in dev). The room is
-  real: leave the duel afterwards.
-- **`pnpm lab --commanders`**: each against a random other, 8000 matches, where no commander
-  at all scores 44.6%: Scavenger 53.9, Strategist 52.6, Quartermaster 52.3, Captain 52.2,
-  Drillmaster 48.9, Chaplain 48.9. Banker (46.5) and Gambler (45.0) need a player who
-  saves or rerolls, which the CPU doesn't (it never picks them: `cpu: false`); a side that
-  holds 12 gold scores 60.8 with Banker and 57.9 without. First tries: Scavenger at 3 kills
-  66%, Drillmaster at 60% 55%, Banker per 4 gold 67% against 55%.
-- +1 gold every round is worth about 16 points, and 3 gold at the start about 8. Useful
-  when pricing anything new.
+**Texts** (same request: shorter, and showing the effect as it is now):
+- The fixed texts (`ability.text`, `description`) are one short line with ⚔ and ♥. A share of the starting
+  health is written `{25%}`; `upgradeText(def, startHp?)` fills it in ("50♥" in a match).
+- `game/describe.ts` writes the live ones: `liveOf(...)` gathers a side's row, traits and purse,
+  `abilityText(key, …)` gives a unit's ability with its real numbers (level, upgrades, who is in front, "Now
+  +3⚔ +6♥"), `upgradeNow(a, live)` the green "Now: …" line of an upgrade you hold. They read the traits
+  the engine fights with: **don't work a number out a second time there.**
+- `pnpm upgrades` ("Texts") checks that each fixed ability text equals the live one at level 1, and that
+  upgrade texts are filled in and at most 110 characters.
+
+### Home and new-match sheet (2.0.0, direction A of design/menu; 2026-12-24)
+`ui/Title.tsx` + `ui/home.css` (the old title's CSS and TitleDuel are gone), `ui/CampScene.tsx` (the dusk
+camp, 430 × 520 units scaled to the width, standing on the scene's bottom edge so short phones lose sky),
+`ui/icons.tsx`.
+- **Four tabs** (Title's own state): Play (Continue, or the tutorial for a new player, or New match; then
+  New match, Play a friend, Ghost duel, Daily fight), Run (Gauntlet), Collection (Codex, Progression),
+  Profile (account, sound, music, ghosts, style, graphics, tutorial, rules, notes, feedback).
+- **One sheet for every new match** (`SetupSheet`): CPU / Online / One phone, the opponent as a unit, match
+  length (100 / 200 / 300, any custom health under Change), and one line of rules that opens
+  `MatchSettings`. It warns when a match would be replaced.
+- The campfire units' shadows (`Shadow` in CampScene) are cast away from the fire.
+
+### Build screen (2.0.0, direction A; 2026-12-24; no `PROTOCOL` change)
+`ui/build.css` (header, strip, gold line, cards, buttons; its `.app …` selectors outrank App.css, which
+loads later) and `board/render.ts`. Replaces the 2026-12-04 layout described further up (Cards / Shop
+tabs, `.hdr-hp`, the doubled canvas of the fold).
+- **Rows** are one line: unit, name, level, what it gained or a Squire's countdown, upgrade badges, then
+  attack and health in columns. A health bar shows only once a unit is hurt; a shield's in battle.
+- **Only rows in use get height** (`aimRows`, `queue`): the enemy's units, your slots, and the next slot to
+  buy (`RenderState.nextSlot`, tapped through `onNextSlot`). In battle only units still standing
+  have rows, so they grow as the fight thins out.
+- **The front pair always shares the middle row** (`MID_ROWS`), folded or not. The fold is now drawn:
+  `foldT` slides the enemy's queue away under `.enemy-strip`, whose height is `FOLD_STRIP` (= `--strip`).
+  It folds past 10 queue rows, 8 on screens under 740px tall.
+- **Header** (`.duel-hd`): both `HpBar`s and the round, in every phase (yours drains left, theirs right).
+  Undo, upgrades and Battle while building; speed and upgrades in battle.
+
+### Battle, result and the other screens (2.0.0, direction A; 2026-12-25; no `PROTOCOL` change)
+- **Result** (`ResultPanel`): both health bars, `HealthLines` (both sides' health after each round, from
+  `MatchStats.pools`), the round that turned it (`turningRound`: the last time the winner went ahead, else the
+  biggest gain), best unit, and after a loss one tip from the match's own numbers (`game/resultTip.ts`). Four
+  numbers show; the rest, the unit table and upgrades fold under "Every unit and number".
+- `pools` is missing from matches saved before 2.0.0: they show no lines.
+- **Palette:** App.css and overlays.css use direction A's colours (panel `#2a2242`, inset `#1c1631`, track
+  `#171229`, button `#4a3d72`, gold `#ffc24a` on `#2b1708`). Gold is the one main button on a screen.
+- Not tested in Safari yet.
 
 ### Pass and play, QR joining (2026-12-17, roadmap step 4; no `PROTOCOL` change)
 **Pass and play** (Game's `hotseat` prop, `game/hotseat.ts`, `ui/PassCover.tsx`): the
@@ -1884,7 +1875,7 @@ the same on every unit:
   must be resized on both sides: a new canvas is 300 × 150, which hid all of this at the largest mip. Hits spray more and leave longer splats; deaths leave a pool
   decal that fades in 2.4 s (the old pool lingered, which the user disliked).
 - `design/sheet.html?looks` draws every unit in both looks (`&px=300`, `&pose=dying`, `&w=0.6` wounds,
-  `&still`). The shape art (fallback while the chibi art loads) keeps its old Kawaii details.
+  `&still`). The shape art (only when the chibi art can't load; nothing is drawn while it loads) keeps its old Kawaii details.
 
 ### Kawaii mode (game/kawaii.ts) — Style "Kawaii"
 Nobody dies: the `"dying"` pose becomes a happy hop away (bouncing sideways,
@@ -2238,12 +2229,12 @@ fights with multiple rounds". Until then a challenge was one round against a fix
   sampling any more, so the calendar builds it in render.
 - **The fight is a saved match**, like a Gauntlet fight: `startChallenge(ch, picks)` builds
   round 1 with `upgrades: false`, both healths (`CH_HP` 60 for you, `SPEC[level].hp` for it,
-  Swarm × 0.45), its row placed (`unitAt`), its commander (medium/hard, bosses always), boss
+  Swarm × 0.45), its row placed (`unitAt`), boss
   rules (`bossRules`, shared with `startFight`) and its upgrades (medium/hard, bosses
   always), and your 2 chosen upgrades held. Game plays it through its `gauntlet` prop with
   `daily: true` (the menu says where to come back to, `sub` names the opponent and level on
   the opening banner, `onEnd` now also gives `foeHp`). Events happen as in any match (dealt
-  from the day's seed), so do gold, the shop and heals; no commander of your own.
+  from the day's seed), so do gold, the shop and heals.
 - **Your cards are held to the day's 7 types** by `Econ.only` (`offerWeight` gives 0 to the
   rest). The opponent is held to its own types plus `SPEC.extra` others by bans, as in the
   Gauntlet. The shop's draws are random, so two players' fights differ after round 1.
@@ -2724,24 +2715,8 @@ The canvas code (board, fx, characters, the title duel) already avoided
 ### Small screens (checked at 320×568, 360×640, 375×812)
 Every screen is meant to work on a 320×568 phone without anything important
 off screen. What that took, screen by screen:
-- **Title** (`ui/Title.tsx`): hero, Continue (gold) or the tutorial nudge, a
-  "vs CPU" card (opponent as a three-way segmented control, its blurb, one
-  Play button), an online card (Play and Host open the match settings in
-  a bottom sheet before starting), and an icon dock (Tutorial, Rules, Codex, New, Sound,
-  Music, Feedback). Fits 360×640 with no scroll; `max-height` 700px and 600px steps
-  drop the unit lineup, shrink the emblem, then hide the tagline. It still
-  scrolls itself if it must (`.title` is the scroller; the page never is).
-  **Title animation (2026-10-23):** the lineup is a live duel
-  (`ui/TitleDuel.tsx`, one canvas, `drawCharacter` and an `FxLayer`): three
-  of yours against three of theirs, the fronts lunge sideways (drawCharacter's
-  own lunge is vertical, for the board) and trade blows every `BEAT_MS` with
-  sparks and damage numbers, and every `FALL_EVERY`th exchange one front falls,
-  its row slides up and it respawns at the back, alternating sides. The canvas's
-  top 32px is headroom that tucks under the tagline, so the strip costs 58px
-  (the old lineup 44). Around it: a light sweep across the title, a turning
-  glow ring and pulse on the emblem, and the hero, cards and dock rising in on
-  open, staggered. Reduced motion: the lineup drawn once, still, and none of
-  the rest. Still hidden under 700px tall.
+- **Home** (`ui/Title.tsx`): see "Home and new-match sheet". Fits 360×640 with no scroll; the picture
+  gives way first, then `.home__column` scrolls (the page never does).
 - **In a match** (phones, under 45rem): the header is one row — ☰, round and
   phase (ellipsised), and the upgrade countdown as a pill ("⬆ in 2"); the
   "Duel Deck" heading is hidden, since its line is worth more as board. Gaps

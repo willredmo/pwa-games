@@ -1,7 +1,9 @@
-import { getAugment, rarityOf, stacked, type AugmentState } from "../game/augments";
+import { getAugment, rarityOf, stacked, upgradeText, type AugmentState } from "../game/augments";
+import type { Live } from "../game/describe";
 import { getCommander } from "../game/commanders";
 import { nextAugmentRound } from "../game/match";
 import type { MatchStats } from "../game/stats";
+import { NowLine } from "./Overlays";
 
 // Wide desktop screens only (CSS hides these below 1100px): the space either
 // side of the board holds what otherwise sits behind the Upgrades button and
@@ -24,7 +26,7 @@ function CommanderLine({ state }: { state: AugmentState }) {
   );
 }
 
-function UpgradeList({ state, empty }: { state: AugmentState; empty: string }) {
+function UpgradeList({ state, live, empty }: { state: AugmentState; live: Live; empty: string }) {
   if (state.active.length === 0) return <p className="side-panel__empty">{empty}</p>;
   return (
     <ul className="side-panel__upgrades">
@@ -37,7 +39,8 @@ function UpgradeList({ state, empty }: { state: AugmentState; empty: string }) {
               <span aria-hidden="true">{def.icon}</span> {def.name}
               {n > 1 && <b className="upgrade-count"> ×{n}</b>}
             </span>
-            <span className="side-upgrade__desc">{def.description}</span>
+            <span className="side-upgrade__desc">{upgradeText(def, live.startHp)}</span>
+            <NowLine a={def} live={live} />
           </li>
         );
       })}
@@ -48,11 +51,13 @@ function UpgradeList({ state, empty }: { state: AugmentState; empty: string }) {
 export function SidePanels({
   player,
   enemy,
+  live,
   stats,
   difficulty,
 }: {
   player: AugmentState;
   enemy: AugmentState;
+  live: { player: Live; enemy: Live };
   stats: MatchStats;
   difficulty: string;
 }) {
@@ -68,9 +73,9 @@ export function SidePanels({
     <>
       <aside className="side-panel side-panel--player" aria-label="Your upgrades and match stats">
         <h2 className="side-panel__title">You</h2>
-        <CommanderLine state={player} />
         <h3 className="side-panel__heading">Upgrades</h3>
-        <UpgradeList state={player} empty={`None yet. The first comes in round ${nextAugmentRound(1, player)}.`} />
+        <CommanderLine state={player} />
+        <UpgradeList state={player} live={live.player} empty={`None yet. The first comes in round ${nextAugmentRound(1, player)}.`} />
         <h3 className="side-panel__heading">This match</h3>
         <dl className="side-panel__stats">
           {rows.map(([k, v]) => (
@@ -83,9 +88,9 @@ export function SidePanels({
       </aside>
       <aside className="side-panel side-panel--enemy" aria-label="Enemy upgrades">
         <h2 className="side-panel__title">Enemy · {difficulty}</h2>
-        <CommanderLine state={enemy} />
         <h3 className="side-panel__heading">Upgrades</h3>
-        <UpgradeList state={enemy} empty="None yet." />
+        <CommanderLine state={enemy} />
+        <UpgradeList state={enemy} live={live.enemy} empty="None yet." />
       </aside>
     </>
   );

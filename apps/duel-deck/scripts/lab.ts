@@ -22,11 +22,14 @@ import { cloneBoard, insertUnit, makeUnit, sideUnits, upgradeUnit } from "../src
 import { resolveRound } from "../src/engine/combat";
 import type { Side } from "../src/engine/types";
 import { OFFERED_AUGMENTS, aiTarget, applyTarget, createAugmentState, newUpgradeSeed, offerAugments, rarityOf, rollRarity, takeAugment } from "../src/game/augments";
-import { COMMANDERS, takeCommander } from "../src/game/commanders";
+import { COMMANDERS, setCommanders, takeCommander } from "../src/game/commanders";
 import { EVENTS, dealEvent, giftFor, takeEvent } from "../src/game/events";
 import { earnRound } from "../src/game/economy";
 import { aiEconomyCommit, augmentOfferCount, isAugmentRound, newBoard, refreshForRound, upgradeTier } from "../src/game/match";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
+
+// Commanders are switched off in the game; --commanders plays with them on.
+if (process.argv.includes("--commanders")) setCommanders(true);
 
 /** Where each rarity should land, at the default health and round 3 (with catch-up gold, which softens every lead). */
 const BANDS = { silver: [53, 64], gold: [58, 76], prismatic: [67, 90] } as const;

@@ -25,18 +25,18 @@ import type { FxLayer } from "./fx";
 // CSS owns the display size; this only sets the backing store for DPR.
 
 const COLORS = {
-  panel: "#201d30",
-  slot: "#2a2640",
-  slotEdge: "#39335a",
+  /** Rows and the front halves of the shared middle row, by side. */
+  row: { player: "#2c3a66", enemy: "#58303f" },
+  front: { player: "#34508f", enemy: "#87394a" },
   player: "#3a86d6",
   playerEdge: "#9ecbf5",
   enemy: "#d1483a",
   enemyEdge: "#f2a294",
-  text: "#f4f2fb",
-  name: "#c9c3e4",
-  atkText: "#ffc94d",
-  hpText: "#5fe08f",
-  hpTrack: "#14121f",
+  name: "#f6efe2",
+  muted: "#b7abc9",
+  atkText: "#ffc65c",
+  hpText: "#7fe0a0",
+  hpTrack: "rgba(12, 9, 22, 0.55)",
   /** Warden's shield: its bar and the number beside the stats. */
   shield: "#7fd3ff",
   shieldSpent: "rgba(127, 211, 255, 0.4)",
@@ -52,10 +52,9 @@ const COLORS = {
   energy: "#8d7bff",
 } as const;
 
-/** Cap on lane width so a one-lane row doesn't stretch into full-width bars. */
-const MAX_LANE_ASPECT = 8;
+const FONT = '"Avenir Next", system-ui, sans-serif';
 /** Absolute cap on slot width (CSS px) so wide windows stay readable, not stretched. */
-const MAX_LANE_W = 320;
+const MAX_LANE_W = 460;
 /** The same cap during a battle, when the board takes the screen (battle view). */
 const MAX_LANE_W_BATTLE = 560;
 
@@ -85,25 +84,44 @@ function stepBattleView(now: number): void {
   const first = battleLast < 0;
   const dt = first ? 0 : Math.max(0, now - battleLast);
   battleLast = now;
-  if (prefersReducedMotion() || first) {
+  if (prefersReducedMotion() || first || dt > 500) {
     battleT = battleTarget ? 1 : 0;
-    midT = midTarget ? 1 : 0;
+    foldT = foldTarget;
+    queue.enemy = queueTarget.enemy;
+    queue.player = queueTarget.player;
     return;
   }
   const k = Math.min(1, dt / BATTLE_VIEW_MS);
   battleT = battleTarget ? Math.min(1, battleT + k) : Math.max(0, battleT - k);
-  midT = midTarget ? Math.min(1, midT + k) : Math.max(0, midT - k);
+  const e = 1 - Math.exp(-dt / (battleTarget ? 260 : 110));
+  const ease = (from: number, to: number) => (Math.abs(to - from) < 0.005 ? to : from + (to - from) * e);
+  foldT = ease(foldT, foldTarget);
+  queue.enemy = ease(queue.enemy, queueTarget.enemy);
+  queue.player = ease(queue.player, queueTarget.player);
 }
 /**
- * The shared middle row (the two front units side by side), 0 (each front in
- * its own row) .. 1, eased like the battle view. On in battle and while
- * building (the user's call, 2026-12-21: "before battle show the units in
- * front left and right"); off only while the enemy row is folded away, since
- * the fold cuts the board through its middle.
+ * Queue rows each side takes up behind its front unit. Only rows in use get
+ * height (2026-12-24): the enemy's are its units, yours your slots plus the
+ * next one you can buy, and in battle the units still standing, so the rows grow as
+ * the fight thins out. Eased, so nothing jumps.
  */
-let midTarget = true;
-let midT = 1;
-const midView = () => easeInOutSine(midT);
+const queue: Record<Side, number> = { enemy: 4, player: 4 };
+const queueTarget: Record<Side, number> = { enemy: 4, player: 4 };
+/** The enemy's queue folded into the strip over the board's top (`.enemy-strip`), 0..1. */
+let foldT = 0;
+let foldTarget = 0;
+const lastUsed = (board: Board, side: Side) =>
+  Math.max(1, ...board.slots[side].map((lane) => lane.reduce((n, u, i) => (u ? i + 1 : n), 0)));
+function aimRows(state: RenderState): void {
+  const { board } = state;
+  const battle = !!state.battle;
+  for (const side of ["enemy", "player"] as const) {
+    const used = lastUsed(board, side) - 1;
+    if (battle) queueTarget[side] = used;
+    else queueTarget[side] = side === "enemy" ? used : Math.max(used, capacityOf(board, side) - 1 + (state.nextSlot ? 1 : 0));
+  }
+  foldTarget = state.folded && !battle ? 1 : 0;
+}
 /** The eased battle-view amount the caps interpolate by. */
 const battleView = () => easeInOutSine(battleT);
 
@@ -183,8 +201,6 @@ export interface RenderState {
   auraIcon?: (id: string) => string;
   /** A unit's shown name (kawaii mode renames yours); defaults to `unit.name`. */
   unitName?: (unit: Unit) => string;
-  /** A unit's class glyph (⚔ 🛡 ✚), drawn before its name. Injected like `auraIcon`. */
-  classIcon?: (unit: Unit) => string | undefined;
   /**
    * Merges a unit still needs to promote (a Squire to a Knight), or null if it
    * isn't on such a path. Injected for the same reason: the threshold depends
@@ -196,8 +212,10 @@ export interface RenderState {
    * (the only one that fights) and dim the queue behind it.
    */
   battle?: boolean;
-  /** The enemy row is folded into a strip (Game's `.app--fold`): no shared middle row. */
+  /** The enemy's queue is folded into a strip (Game's `.enemy-strip`, FOLD_STRIP tall). */
   folded?: boolean;
+  /** The next slot you can buy, drawn as a last row with its price. */
+  nextSlot?: { cost: number; can: boolean } | null;
   /**
    * Units that gained permanent stats since the last fight began (Veteran,
    * Fortify, a choose-a-unit upgrade), by id, with what they gained
@@ -221,34 +239,46 @@ interface Layout {
   laneW: number;
   /** A queue row's height. */
   rowH: number;
-  rows: number;
-  /** The band the two front units stand in: its top and height (two rows while picking, MID_ROWS in battle). */
+  /** Space round a slot's box. */
+  pad: number;
+  /** The shared middle row the two front units stand in: its top (from `oy`) and height. */
   bandTop: number;
   bandH: number;
-  /** The shared middle row, eased 0..1 (`midView`). */
-  b: number;
 }
 
 /**
- * Battle view: the two front units share one middle row this many queue rows
- * tall (the user's call, 2026-12-21), yours on the left facing right, the
- * enemy's on the right facing left, so they swing at each other the way the
- * art faces. Taller than two rows so each half fits its unit stacked: name on
- * top, a bigger character, stats and health under it.
+ * The two front units share one middle row this many queue rows tall (the
+ * user's call, 2026-12-21), yours on the left facing right, the enemy's on
+ * the right facing left, so they swing at each other the way the art faces.
+ * Tall enough that each half fits its unit stacked: name on top, a bigger
+ * character, stats under it.
  */
-const MID_ROWS = 2.6;
+const MID_ROWS = 3.1;
+/** Height of the folded enemy strip; matches `--strip` in build.css. */
+export const FOLD_STRIP = 46;
 
 function layout(canvas: HTMLCanvasElement, board: Board): Layout | null {
   const cw = canvas.clientWidth;
   const ch = canvas.clientHeight;
   if (cw <= 0 || ch <= 0) return null;
-  const rows = board.depth * 2;
-  const m = midView();
-  const rowH = ch / (rows + (MID_ROWS - 2) * m);
-  const laneCap = MAX_LANE_W + (MAX_LANE_W_BATTLE - MAX_LANE_W) * battleView();
-  const laneW = Math.min(cw / board.lanes, laneCap, rowH * MAX_LANE_ASPECT);
-  const bandH = rowH * (2 + (MID_ROWS - 2) * m);
-  return { ox: (cw - laneW * board.lanes) / 2, oy: 0, laneW, rowH, rows, bandTop: (board.depth - 1) * rowH, bandH, b: m };
+  const v = battleView();
+  const strip = FOLD_STRIP * foldT;
+  const h = ch - strip;
+  const above = queue.enemy * (1 - foldT);
+  const rows = above + queue.player;
+  // With few units out, rows and the middle stop growing and the board sits centred.
+  const rowH = Math.min(h / (rows + MID_ROWS), lerp(58, 96, v));
+  const bandH = Math.min(h - rows * rowH, Math.max(MID_ROWS * rowH, lerp(230, 340, v)));
+  const laneW = Math.min(cw / board.lanes, lerp(MAX_LANE_W, MAX_LANE_W_BATTLE, v));
+  return {
+    ox: (cw - laneW * board.lanes) / 2,
+    oy: strip + (h - rows * rowH - bandH) / 2,
+    laneW,
+    rowH,
+    pad: Math.max(1.5, Math.min(3, rowH * 0.045)),
+    bandTop: above * rowH,
+    bandH,
+  };
 }
 
 interface Rect {
@@ -256,23 +286,17 @@ interface Rect {
   y: number;
   w: number;
   h: number;
-  /** One of the two halves of the battle's middle row: the unit is drawn stacked. */
+  /** One of the two halves of the middle row: the unit is drawn stacked. */
   mid: boolean;
-  /**
-   * The unit's opacity while its box changes shape: a front unit fades out as
-   * its row narrows and back in, stacked, as the half grows, since neither
-   * layout fits the box in between.
-   */
+  /** The box's opacity: the enemy's queue fades as it folds. */
   fade: number;
 }
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const lerpRect = (a: Omit<Rect, "mid" | "fade">, b: Omit<Rect, "mid" | "fade">, t: number) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), w: lerp(a.w, b.w, t), h: lerp(a.h, b.h, t) });
 
 /**
- * A slot's box. `spot` may be fractional while a unit slides forward. The
- * front slot (0) eases from its own full-width row (picking) to its half of
- * the shared middle row (battle) with the battle view; spots behind are rows
- * stacked away from the middle.
+ * A slot's box. `spot` may be fractional while a unit slides forward: 0 is the
+ * side's half of the middle row, spots behind are rows stacked away from it.
  */
 function slotRect(l: Layout, side: Side, lane: number, spot: number): Rect {
   const lx = l.ox + lane * l.laneW;
@@ -280,24 +304,19 @@ function slotRect(l: Layout, side: Side, lane: number, spot: number): Rect {
     side === "enemy"
       ? { x: lx, y: l.oy + l.bandTop - sp * l.rowH, w: l.laneW, h: l.rowH }
       : { x: lx, y: l.oy + l.bandTop + l.bandH + (sp - 1) * l.rowH, w: l.laneW, h: l.rowH };
-  const half = l.bandH / 2;
-  const picking = { x: lx, y: l.oy + l.bandTop + (side === "enemy" ? 0 : half), w: l.laneW, h: half };
-  const fighting = { x: lx + (side === "enemy" ? l.laneW / 2 : 0), y: l.oy + l.bandTop, w: l.laneW / 2, h: l.bandH };
-  // In two stages so the two front boxes never overlap: first each narrows to
-  // its half (still in its own row), then both grow to the band's full height.
-  const narrow = { x: fighting.x, y: picking.y, w: fighting.w, h: picking.h };
-  const front = l.b < 0.5 ? lerpRect(picking, narrow, l.b * 2) : lerpRect(narrow, fighting, l.b * 2 - 1);
-  const stacked = l.b > 0.5;
-  const fade = stacked ? clamp01((l.b - 0.6) / 0.4) : 1 - clamp01(l.b / 0.3);
-  if (spot >= 1) return { ...row(spot), mid: false, fade: 1 };
-  if (spot <= 0) return { ...front, mid: stacked, fade };
-  return { ...lerpRect(front, row(1), spot), mid: stacked && spot < 0.5, fade: lerp(fade, 1, spot) };
+  const front = { x: lx + (side === "enemy" ? l.laneW / 2 : 0), y: l.oy + l.bandTop, w: l.laneW / 2, h: l.bandH };
+  const behind = side === "enemy" ? 1 - foldT : 1;
+  if (spot >= 1) return { ...row(spot), mid: false, fade: behind };
+  if (spot <= 0) return { ...front, mid: true, fade: 1 };
+  return { ...lerpRect(front, row(1), spot), mid: spot < 0.5, fade: lerp(1, behind, spot) };
 }
 
-/** Canvas row (0 = enemy back … 2*depth-1 = player back) → side + spot. */
-function rowToSideSpot(board: Board, row: number): { side: Side; spot: number } {
-  if (row < board.depth) return { side: "enemy", spot: board.depth - 1 - row };
-  return { side: "player", spot: row - board.depth };
+/** Whether a point is on the "Open slot" row (`RenderState.nextSlot`). */
+export function onNextSlot(canvas: HTMLCanvasElement, board: Board, x: number, y: number): boolean {
+  const l = layout(canvas, board);
+  if (!l) return false;
+  const r = slotRect(l, "player", 0, capacityOf(board, "player"));
+  return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 }
 
 export function pixelToCell(
@@ -313,6 +332,7 @@ export function pixelToCell(
   for (const side of ["enemy", "player"] as const) {
     for (let spot = 0; spot < board.depth; spot++) {
       const r = slotRect(l, side, lane, spot);
+      if (r.fade < 0.5) continue;
       if (x < r.x || x >= r.x + r.w || y < r.y || y >= r.y + r.h) continue;
       return { side, lane, spot, zone: x - r.x < r.w / 2 ? "left" : "right" };
     }
@@ -357,7 +377,7 @@ export function unitCenter(
   const l = layout(canvas, board);
   if (!l) return null;
   const r = slotRect(l, cell.side, cell.lane, cell.spot);
-  const pad = Math.min(l.laneW, l.rowH) * 0.03;
+  const pad = l.pad;
   if (r.mid) {
     const m = stackedBox(r, pad);
     return { x: m.cx, y: m.cy, size: m.size };
@@ -463,7 +483,7 @@ const NO_DASH: number[] = [];
  * 2.3 body radii (R = 0.72 x size), so 0.58 keeps them inside the row; at the
  * old 0.78 the feet and heads spilled into the neighbouring rows.
  */
-const CHAR_SIZE = 0.58;
+const CHAR_SIZE = 0.74;
 /**
  * Tallest a unit is drawn, in CSS px. Rows grow with the window (rowH reached
  * 84 on a 768×1024 tablet), and everything in a slot scaled with them, so big
@@ -482,10 +502,8 @@ const UNIT_MAX_H_BATTLE = 96;
 /** Scale for a slot's contents: 1 up to the unit cap, smaller past it. */
 const contentScale = (h: number) => Math.min(1, (UNIT_MAX_H + (UNIT_MAX_H_BATTLE - UNIT_MAX_H) * battleView()) / h);
 /** Character centre and text column, from the slot's left edge, in slot heights. */
-const CHAR_X = 0.56;
-const TEXT_X = 1.12;
-/** Empty slots: a fine dotted edge, distinct from the bolder animated target dash. */
-const DASH_EMPTY = [2, 4];
+const CHAR_X = 0.8;
+const TEXT_X = 1.55;
 
 function hashId(id: string): number {
   let h = 2166136261;
@@ -503,7 +521,7 @@ function updateVis(
 ): void {
   frameStamp++;
   let activity = 0;
-  const slideK = 1 - Math.exp(-dt / 110);
+  const slideK = 1 - Math.exp(-dt / (battleTarget ? 260 : 110));
   const hpK = 1 - Math.exp(-dt / 120);
   const drainK = 1 - Math.exp(-dt / 220);
   for (const side of ["enemy", "player"] as const) {
@@ -611,7 +629,7 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
   if (!ctx) return;
   const { board } = state;
   battleTarget = !!state.battle;
-  midTarget = !!state.battle || !state.folded;
+  aimRows(state);
   stepBattleView(state.time ?? performance.now());
   const l = layout(canvas, board);
   if (!l) return;
@@ -646,40 +664,27 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
   }
 
   const targetSet = new Set(state.validTargets.map((c) => `${c.lane},${c.spot}`));
-  const pad = Math.min(l.laneW, l.rowH) * 0.03;
+  const pad = l.pad;
   const bx = l.ox;
   const bwid = l.laneW * board.lanes;
   const bht = canvas.clientHeight;
-  const midY = l.oy + l.bandTop + l.bandH / 2;
   // Kawaii mode: a pink-and-lavender arena with drifting hearts.
   const cute = myLook() === "kawaii";
 
-  // Arena panel with gradient + soft vignette.
-  const pp = pad * 1.5;
-  roundRect(ctx, bx - pp, l.oy - pp, bwid + pp * 2, bht + pp * 2, 10);
-  const g = ctx.createLinearGradient(0, l.oy, 0, l.oy + bht);
-  g.addColorStop(0, cute ? "#4a2148" : "#2a1d2e");
-  g.addColorStop(0.5, cute ? "#3a2152" : "#201d30");
-  g.addColorStop(1, cute ? "#2d2a5c" : "#1a2038");
-  ctx.fillStyle = g;
-  ctx.fill();
-  ctx.save();
-  ctx.clip();
-  const vg = ctx.createRadialGradient(
-    bx + bwid / 2, l.oy + bht / 2, Math.min(bwid, bht) * 0.35,
-    bx + bwid / 2, l.oy + bht / 2, Math.max(bwid, bht) * 0.75,
-  );
-  vg.addColorStop(0, "rgba(0,0,0,0)");
-  vg.addColorStop(1, cute ? "rgba(40,0,40,0.3)" : "rgba(0,0,0,0.45)");
-  ctx.fillStyle = vg;
-  ctx.fillRect(bx - pp, l.oy - pp, bwid + pp * 2, bht + pp * 2);
-  if (cute) drawKawaiiDecor(ctx, bx - pp, l.oy - pp, bwid + pp * 2, bht + pp * 2, time, reduce);
-  ctx.restore();
+  // The board sits straight on the page; only Kawaii has a panel of its own.
   if (cute) {
-    roundRect(ctx, bx - pp, l.oy - pp, bwid + pp * 2, bht + pp * 2, 10);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "rgba(255, 143, 200, 0.45)";
-    ctx.stroke();
+    const pp = pad * 1.5;
+    roundRect(ctx, bx, 0, bwid, bht, 16);
+    const g = ctx.createLinearGradient(0, 0, 0, bht);
+    g.addColorStop(0, "#4a2148");
+    g.addColorStop(0.5, "#3a2152");
+    g.addColorStop(1, "#2d2a5c");
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    drawKawaiiDecor(ctx, bx - pp, -pp, bwid + pp * 2, bht + pp * 2, time, reduce);
+    ctx.restore();
   }
 
   const hasDrop = !!state.dropCell;
@@ -687,14 +692,22 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
 
   // Slots (static layer).
   for (let lane = 0; lane < board.lanes; lane++) {
-    for (let row = 0; row < l.rows; row++) {
-      const { side, spot } = rowToSideSpot(board, row);
+    for (const side of ["enemy", "player"] as const) {
+     const cap = capacityOf(board, side);
+     for (let spot = 0; spot < Math.max(board.depth, cap + 1); spot++) {
+      const unit = board.slots[side][lane][spot];
+      // Only slots that hold a unit or that you can use are drawn (each side's
+      // front always is). Empty ones leave as the battle view comes in.
+      const next = side === "player" && spot === cap && !!state.nextSlot;
+      if (!unit && spot > 0 && !(side === "player" && (spot < cap || next))) continue;
       const sr = slotRect(l, side, lane, spot);
+      const show = sr.fade * (unit || spot === 0 ? 1 : 1 - battleView());
+      if (show <= 0.01) continue;
+      ctx.globalAlpha = show;
       const x = sr.x + pad;
       const y = sr.y + pad;
       const w = sr.w - pad * 2;
       const h = sr.h - pad * 2;
-      const unit = board.slots[side][lane][spot];
       const isTarget = side === "player" && targetSet.has(`${lane},${spot}`);
       const isDrop =
         hasDrop &&
@@ -713,31 +726,29 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
         : kind
           ? KIND_STYLE[kind].color
           : COLORS.target;
-      const r = Math.min(w, h) * 0.16;
+      const r = cornerOf(w, h);
 
-      // Empty (and unlocked) slots recede: a faint wash with a dotted edge and
-      // their queue position, so filled slots stand out and the room left reads.
-      const empty = !unit && spot < capacityOf(board, side);
+      const empty = !unit;
       roundRect(ctx, x, y, w, h, r);
-      ctx.fillStyle = cute ? (empty ? "rgba(255, 143, 200, 0.07)" : "rgba(74, 40, 92, 0.92)") : empty ? "rgba(42, 38, 64, 0.35)" : COLORS.slot;
+      if (cute) ctx.fillStyle = empty ? "rgba(255, 143, 200, 0.07)" : side === "player" ? "rgba(122, 62, 128, 0.94)" : "rgba(96, 44, 82, 0.94)";
+      else ctx.fillStyle = empty ? "rgba(74, 48, 88, 0.32)" : spot === 0 ? COLORS.front[side] : COLORS.row[side];
       ctx.fill();
-      ctx.fillStyle = cute
-        ? side === "player" ? "rgba(255,143,200,0.08)" : "rgba(209,72,58,0.06)"
-        : side === "player" ? "rgba(58,134,214,0.07)" : "rgba(209,72,58,0.07)";
-      ctx.fill();
-      if (empty) {
-        const k = h * contentScale(h); // where a unit's character would stand
-        ctx.font = `700 ${Math.round(Math.max(10, k * 0.3))}px system-ui, sans-serif`;
-        ctx.textAlign = "center";
+      if (empty && (spot > 0 || side === "player")) {
+        const k = h * contentScale(h);
+        ctx.font = `600 ${Math.round(Math.max(11, Math.min(17, (spot === 0 ? l.rowH : k) * 0.34)))}px ${FONT}`;
         ctx.textBaseline = "middle";
-        if (cute) {
-          // Empty slots hold a little heart instead of a number.
-          ctx.fillStyle = side === "player" ? "rgba(255, 143, 200, 0.3)" : "rgba(255, 133, 119, 0.22)";
-          heartPath(ctx, x + k * CHAR_X, y + h / 2, k * 0.12);
-          ctx.fill();
-        } else {
-          ctx.fillStyle = side === "player" ? "rgba(125, 184, 255, 0.28)" : "rgba(255, 133, 119, 0.24)";
-          ctx.fillText(`${spot + 1}`, x + k * CHAR_X, y + h / 2);
+        ctx.fillStyle = cute ? "rgba(255, 190, 224, 0.75)" : COLORS.muted;
+        ctx.textAlign = spot === 0 ? "center" : "left";
+        ctx.fillText(spot === 0 ? "Front slot" : next ? `Open slot ${spot + 1}` : `Slot ${spot + 1}`, spot === 0 ? x + w / 2 : x + k * 0.4, y + h / 2);
+        if (next) {
+          const { cost, can } = state.nextSlot!;
+          ctx.globalAlpha = show * (can ? 1 : 0.5);
+          ctx.textAlign = "right";
+          ctx.font = `800 ${Math.round(Math.max(12, Math.min(18, k * 0.36)))}px ${FONT}`;
+          ctx.fillStyle = COLORS.name;
+          ctx.fillText(`${cost}`, x + w - k * 0.35, y + h / 2);
+          coin(ctx, x + w - k * 0.35 - ctx.measureText(`${cost}`).width - k * 0.28, y + h / 2, Math.min(9, k * 0.2));
+          ctx.globalAlpha = show;
         }
         ctx.textAlign = "left";
       }
@@ -756,15 +767,9 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
         ctx.shadowBlur = 0;
         ctx.setLineDash(NO_DASH);
         ctx.lineDashOffset = 0;
-      } else if (empty) {
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = cute ? "rgba(255, 143, 200, 0.4)" : "rgba(90, 81, 128, 0.45)";
-        ctx.setLineDash(DASH_EMPTY);
-        ctx.stroke();
-        ctx.setLineDash(NO_DASH);
-      } else {
-        ctx.lineWidth = cute ? 1.5 : 1;
-        ctx.strokeStyle = cute ? "rgba(255, 143, 200, 0.5)" : COLORS.slotEdge;
+      } else if (cute) {
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "rgba(255, 143, 200, 0.45)";
         ctx.stroke();
       }
 
@@ -773,40 +778,10 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
         roundRect(ctx, x, y, w, h, r);
         ctx.fill();
       }
-      void unit;
-
-      if (spot >= capacityOf(board, side)) {
-        // Locked slot: dim it, hatch diagonally, and stamp a small padlock.
-        ctx.save();
-        roundRect(ctx, x, y, w, h, r);
-        ctx.fillStyle = "rgba(10, 8, 20, 0.55)";
-        ctx.fill();
-        ctx.clip();
-        ctx.strokeStyle = "rgba(160, 150, 200, 0.18)";
-        ctx.lineWidth = 1;
-        const step = Math.max(6, h * 0.16);
-        ctx.beginPath();
-        for (let d = -h; d < w; d += step) {
-          ctx.moveTo(x + d, y + h);
-          ctx.lineTo(x + d + h, y);
-        }
-        ctx.stroke();
-        ctx.restore();
-        const s = Math.min(w, h) * 0.2;
-        const cx = x + w / 2;
-        const cy = y + h / 2;
-        ctx.save();
-        ctx.strokeStyle = "rgba(190, 180, 230, 0.55)";
-        ctx.fillStyle = "rgba(190, 180, 230, 0.55)";
-        ctx.lineWidth = Math.max(1.5, s * 0.18);
-        ctx.beginPath();
-        ctx.arc(cx, cy - s * 0.25, s * 0.38, Math.PI, 0);
-        ctx.stroke();
-        ctx.fillRect(cx - s * 0.55, cy - s * 0.25, s * 1.1, s * 0.85);
-        ctx.restore();
-      }
+     }
     }
   }
+  ctx.globalAlpha = 1;
 
   // Battle focus: the front unit on each side is the only one that fights.
   // Its index is the first living unit in the lane (the queue is contiguous).
@@ -815,23 +790,9 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
   if (state.battle) {
     const e = energy;
     const breathe = 0.5 + 0.5 * Math.sin(time / 260);
-    // Clash zone: each side's colour glowing toward the centre line.
-    const band = l.rowH * (0.9 + 0.3 * e);
-    ctx.save();
-    // Picking-to-battle: the rows' glow fades as the shared middle row's comes in.
-    ctx.globalAlpha = 1 - l.b;
-    const za = ctx.createLinearGradient(0, midY - band, 0, midY);
-    za.addColorStop(0, "rgba(209, 72, 58, 0)");
-    za.addColorStop(1, `rgba(209, 72, 58, ${0.16 + 0.22 * e})`);
-    ctx.fillStyle = za;
-    ctx.fillRect(bx, midY - band, bwid, band);
-    const zb = ctx.createLinearGradient(0, midY, 0, midY + band);
-    zb.addColorStop(0, `rgba(58, 134, 214, ${0.16 + 0.22 * e})`);
-    zb.addColorStop(1, "rgba(58, 134, 214, 0)");
-    ctx.fillStyle = zb;
-    ctx.fillRect(bx, midY, bwid, band);
     // The middle row: yours glowing from the left, theirs from the right, meeting in the middle.
-    ctx.globalAlpha = l.b;
+    ctx.save();
+    ctx.globalAlpha = battleView();
     for (let lane = 0; lane < board.lanes; lane++) {
       const lx = l.ox + lane * l.laneW;
       const cxm = lx + l.laneW / 2;
@@ -860,13 +821,13 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
         const h = sr.h - pad * 2;
         const col = side === "player" ? "58, 134, 214" : "209, 72, 58";
         ctx.save();
-        roundRect(ctx, x, y, w, h, Math.min(w, h) * 0.16);
+        roundRect(ctx, x, y, w, h, cornerOf(w, h));
         ctx.fillStyle = `rgba(${col}, ${0.08 + 0.05 * breathe + 0.08 * e})`;
         ctx.shadowColor = `rgba(${col}, 0.9)`;
         ctx.shadowBlur = glow(8 + 6 * breathe + 10 * e);
         ctx.fill();
         ctx.shadowBlur = 0;
-        ctx.lineWidth = Math.max(1.5, h * 0.05);
+        ctx.lineWidth = 2;
         ctx.strokeStyle = `rgba(${col}, ${0.55 + 0.3 * breathe})`;
         ctx.stroke();
         ctx.restore();
@@ -874,8 +835,7 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
     }
   }
 
-  // Energy line along the centre: between the rows while picking, standing
-  // upright between the two fighters in the battle's middle row.
+  // Energy line standing between the two fighters as they battle.
   const energyLine = (x0: number, y0: number, x1: number, y1: number, fade: number) => {
     if (fade <= 0.01) return;
     const e = energy;
@@ -919,10 +879,9 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
     }
     ctx.restore();
   };
-  energyLine(bx, midY, bx + bwid, midY, 1 - l.b);
   for (let lane = 0; lane < board.lanes; lane++) {
     const cxm = l.ox + (lane + 0.5) * l.laneW;
-    energyLine(cxm, l.oy + l.bandTop + l.bandH * 0.06, cxm, l.oy + l.bandTop + l.bandH * 0.94, l.b);
+    energyLine(cxm, l.oy + l.bandTop + l.bandH * 0.06, cxm, l.oy + l.bandTop + l.bandH * 0.94, battleView());
   }
 
   // Blood splats on the floor, under the units.
@@ -957,7 +916,7 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
     const y = sr.y + pad;
     const w = sr.w - pad * 2;
     const h = sr.h - pad * 2;
-    roundRect(ctx, x, y, w, h, Math.min(w, h) * 0.16);
+    roundRect(ctx, x, y, w, h, cornerOf(w, h));
     ctx.fillStyle = hit.dying ? "rgba(12,10,18,0.3)" : "rgba(255,70,45,0.16)";
     ctx.fill();
   }
@@ -1035,13 +994,15 @@ function drawDropHints(
         : style;
     const text = hovered && state.dropLabel ? state.dropLabel : style.badge;
     // Label size follows the capped unit size (contentScale), not the raw row height.
-    const fs = Math.round(Math.max(10, h * contentScale(h) * (hovered ? 0.34 : 0.26)));
-    ctx.font = `800 ${fs}px system-ui, sans-serif`;
+    const fs = Math.round(Math.max(10, h * contentScale(h) * (hovered ? 0.34 : 0.22)));
+    ctx.font = `800 ${fs}px ${FONT}`;
     const tw = ctx.measureText(text).width;
     const bh = fs * 1.5;
     const bw = tw + fs * 1.1;
-    // Hovered: centred in the slot. Otherwise tucked into the right edge.
-    const bx = hovered ? x + (w - bw) / 2 : x + w - bw - pad * 2;
+    // Hovered: centred in the slot. Otherwise at the right, clear of a queue row's
+    // stats, which are what you compare when choosing.
+    const stats = !sr.mid && board.slots.player[cell.lane][cell.spot] ? h * contentScale(h) * 2.8 : pad * 2;
+    const bx = hovered ? x + (w - bw) / 2 : x + w - bw - stats;
     const by = y + (h - bh) / 2;
     const bob = hovered && animated ? Math.sin(time / 180) * h * 0.03 : 0;
 
@@ -1088,7 +1049,7 @@ function drawSplitSlot(
       label: kind === "merge-or-add" ? "INSERT ↧" : "MOVE ↕",
     },
   ];
-  const r = Math.min(w, h) * 0.16;
+  const r = cornerOf(w, h);
   const pulse = animated ? 0.5 + 0.5 * Math.sin(time / 200) : 1;
   ctx.save();
   roundRect(ctx, x, y, w, h, r);
@@ -1123,11 +1084,11 @@ function drawSplitSlot(
     const dim = over !== null && !active;
     const text = active && outcome ? outcome : hf.label;
     let fs = Math.round(Math.max(10, h * contentScale(h) * (active ? 0.3 : 0.26)));
-    ctx.font = `800 ${fs}px system-ui, sans-serif`;
+    ctx.font = `800 ${fs}px ${FONT}`;
     // Shrink the outcome to fit its half rather than spill into the other.
     while (fs > 9 && ctx.measureText(text).width + fs * 1.1 > half - 6) {
       fs -= 1;
-      ctx.font = `800 ${fs}px system-ui, sans-serif`;
+      ctx.font = `800 ${fs}px ${FONT}`;
     }
     const tw = ctx.measureText(text).width;
     const bh = fs * 1.5;
@@ -1155,7 +1116,7 @@ function drawSplitSlot(
  * Ascendant and the level-up upgrades reach.
  */
 const TIERS_BELOW_CAP: { from: number; fill: string; ink: string; glow?: string }[] = [
-  { from: 1, fill: "rgba(255, 255, 255, 0.10)", ink: "rgba(236, 232, 245, 0.55)" },
+  { from: 1, fill: "rgba(0, 0, 0, 0.22)", ink: "#e4dcf0" },
   { from: 2, fill: "#3fae6a", ink: "#06240f" },
   { from: 5, fill: "#3a86d6", ink: "#04182c" },
   { from: 8, fill: "#9a5cf0", ink: "#fff", glow: "rgba(200, 160, 255, 0.9)" },
@@ -1267,7 +1228,7 @@ function drawUnit(
   // Selection glow.
   if (state.selectedId === unit.id) {
     const p = 0.5 + 0.5 * Math.sin(time / 200);
-    roundRect(ctx, x, y, slotW, h, Math.min(slotW, h) * 0.16);
+    roundRect(ctx, x, y, slotW, h, cornerOf(slotW, h));
     ctx.lineWidth = Math.max(3, h * 0.08);
     ctx.strokeStyle = COLORS.target;
     ctx.shadowColor = COLORS.target;
@@ -1281,7 +1242,7 @@ function drawUnit(
   // needs no redraws for it.
   const gain = state.gained?.[unit.id];
   if (gain && !lifted) {
-    roundRect(ctx, x, y, slotW, h, Math.min(slotW, h) * 0.16);
+    roundRect(ctx, x, y, slotW, h, cornerOf(slotW, h));
     ctx.lineWidth = Math.max(2, h * 0.06);
     ctx.strokeStyle = COLORS.gain;
     ctx.shadowColor = COLORS.gain;
@@ -1323,129 +1284,95 @@ function drawUnit(
   });
   ctx.restore();
 
-    // Name, stats.
-    const tx = x + h * TEXT_X;
+  // One line: name, level and badges on the left, attack and health on the right.
+  const midLine = cy;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  const fs = Math.max(11, Math.min(20, h * 0.36));
+  const ss = Math.max(14, Math.min(26, h * 0.46));
+
+  // Stats in two columns, so rows line up; a long number pushes its column out.
+  const statFont = `800 ${Math.round(ss)}px ${FONT}`;
+  ctx.font = statFont;
+  const right = x + w - h * 0.2;
+  const colW = (n: number) => Math.max(ss * 2.6, ss * 1.1 + ctx.measureText(`${n}`).width);
+  const hp = Math.max(0, unit.hp);
+  const hpX = right - colW(hp);
+  const atkX = hpX - ss * 0.25 - colW(unit.atk);
+  stat(ctx, "atk", unit.atk, atkX, midLine, ss);
+  stat(ctx, "hp", hp, hpX, midLine, ss);
+  let edge = atkX - h * 0.12;
+  // What's left of a shield (Barrier, Iron Line), before the stats.
+  const shieldMax = unit.traits?.shield ?? 0;
+  const shieldNow = Math.max(0, Math.min(shieldMax, unit.shieldLeft ?? shieldMax));
+  if (shieldMax > 0) {
+    ctx.font = `800 ${Math.round(ss * 0.72)}px ${FONT}`;
+    ctx.fillStyle = shieldNow > 0 ? COLORS.shield : COLORS.shieldSpent;
+    ctx.textAlign = "right";
+    const label = `🔰${shieldNow}`;
+    ctx.fillText(label, edge, midLine);
+    edge -= ctx.measureText(label).width + h * 0.12;
     ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
+  }
+
+  const cap = levelCapOf(state.board);
+  const badge = levelLabel(levelOf(unit.merges), cap);
+  const badgeFont = `800 ${Math.round(fs * 0.84)}px ${FONT}`;
+  ctx.font = badgeFont;
+  const bw = ctx.measureText(badge).width + fs * 0.8;
+  const bh = fs * 1.35;
+  const tx = x + h * TEXT_X;
+  let name = state.unitName?.(unit) ?? unit.name;
+  let nfs = fs;
+  ctx.font = `700 ${Math.round(nfs)}px ${FONT}`;
+  while (nfs > fs * 0.76 && tx + ctx.measureText(name).width + fs * 0.4 + bw > edge) {
+    nfs -= 1;
+    ctx.font = `700 ${Math.round(nfs)}px ${FONT}`;
+  }
+  while (name.length > 2 && tx + ctx.measureText(name).width + fs * 0.4 + bw > edge) name = `${name.slice(0, -2)}…`;
+  ctx.fillStyle = COLORS.name;
+  ctx.fillText(name, tx, midLine + fs * 0.07);
+  let at = tx + ctx.measureText(name).width + fs * 0.4;
+  levelChip(ctx, badge, levelOf(unit.merges), cap, at, midLine, bw, bh, badgeFont);
+  at += bw + h * 0.14;
+
+  // What it just gained, or a Squire's merges left to knighthood; shortened,
+  // then dropped, when there's no room.
+  const promote = gain ? null : (state.promoteIn?.(unit) ?? null);
+  const note = gain ? [`⬆ ${gain}`, "⬆"] : promote !== null && promote > 0 ? [`⚜ ${promote} to Knight`, `⚜ ${promote}`] : null;
+  if (note) {
+    ctx.font = `700 ${Math.round(fs * 0.76)}px ${FONT}`;
+    const label = note.find((n) => ctx.measureText(n).width <= edge - at);
+    if (label) {
+      ctx.fillStyle = gain ? COLORS.gain : COLORS.target;
+      ctx.fillText(label, at, midLine);
+      at += ctx.measureText(label).width + h * 0.14;
+    }
+  }
+
+  // Badges of the upgrades on it, as many as fit; the rest as "+N".
+  if (unit.auras.length > 0 && state.auraIcon) {
+    const size = fs * 0.8;
+    const step = size * 1.35;
+    const fits = Math.floor((edge - at) / step);
+    const budget = Math.min(unit.auras.length, MAX_AURA_BADGES, Math.max(0, fits));
+    const hidden = unit.auras.length - budget;
+    const shown = hidden > 0 ? Math.max(0, budget - 1) : budget;
+    ctx.font = `${Math.round(size)}px ${FONT}`;
     ctx.fillStyle = COLORS.name;
-    ctx.font = `600 ${Math.round(Math.max(11, h * 0.26))}px system-ui, sans-serif`;
-    // Class glyph first, so a row's classes (and a synergy in the making) read at a glance.
-    const cls = state.classIcon?.(unit);
-    const clsW = cls ? ctx.measureText(cls).width + h * 0.08 : 0;
-    if (cls) ctx.fillText(cls, tx, y + h * 0.26);
-    const nameX = tx + clsW;
-    const shownName = state.unitName?.(unit) ?? unit.name;
-    ctx.fillText(shownName, nameX, y + h * 0.26);
-
-    const statY = y + h * 0.66;
-    ctx.font = `800 ${Math.round(Math.max(15, h * 0.44))}px system-ui, sans-serif`;
-    const atkLabel = `⚔${unit.atk}`;
-    ctx.fillStyle = COLORS.atkText;
-    ctx.fillText(atkLabel, tx, statY);
-    ctx.fillStyle = COLORS.hpText;
-    const hpX = tx + ctx.measureText(atkLabel).width + h * 0.28;
-    const hpLabel = `♥${Math.max(0, unit.hp)}`;
-    ctx.fillText(hpLabel, hpX, statY);
-    let statsRight = hpX + ctx.measureText(hpLabel).width;
-    // Warden's Barrier: what's left of the shield, after the health, in the
-    // shield bar's colour (the bar itself sits under the HP bar).
-    const shieldMax = unit.traits?.shield ?? 0;
-    const shieldNow = Math.max(0, Math.min(shieldMax, unit.shieldLeft ?? shieldMax));
-    if (shieldMax > 0) {
-      const shieldLabel = `🔰${shieldNow}`;
-      ctx.font = `800 ${Math.round(Math.max(11, h * 0.3))}px system-ui, sans-serif`;
-      ctx.fillStyle = shieldNow > 0 ? COLORS.shield : COLORS.shieldSpent;
-      const sx = statsRight + h * 0.2;
-      ctx.fillText(shieldLabel, sx, statY);
-      statsRight = sx + ctx.measureText(shieldLabel).width;
+    for (let k = 0; k < shown; k++) ctx.fillText(state.auraIcon(unit.auras[k]), at + k * step, midLine);
+    if (hidden > 0 && budget > 0) {
+      ctx.fillStyle = COLORS.muted;
+      ctx.font = `800 ${Math.round(size * 0.85)}px ${FONT}`;
+      ctx.fillText(`+${unit.auras.length - shown}`, at + shown * step, midLine);
     }
+  }
 
-    // What it just gained, as a green pill right-aligned on the stats line
-    // (in the Squire countdown's place: it's back after the next battle).
-    if (gain) {
-      ctx.font = `800 ${Math.round(Math.max(10, h * 0.24))}px system-ui, sans-serif`;
-      const right = x + w - pad * 1.5;
-      const room = right - statsRight - h * 0.2;
-      const full = `⬆ ${gain}`;
-      const label = ctx.measureText(full).width + h * 0.24 <= room ? full : "⬆";
-      const pw = ctx.measureText(label).width + h * 0.24;
-      const ph = h * 0.34;
-      roundRect(ctx, right - pw, statY - ph / 2, pw, ph, ph / 2);
-      ctx.fillStyle = COLORS.gainFill;
-      ctx.fill();
-      ctx.fillStyle = COLORS.gain;
-      ctx.textAlign = "right";
-      ctx.fillText(label, right - h * 0.12, statY + h * 0.01);
-      ctx.textAlign = "left";
-    }
-
-    // Squire countdown: merges left until knighthood, right-aligned on the
-    // stats line. Shortened, then dropped, when the stats leave no room.
-    const promote = gain ? null : (state.promoteIn?.(unit) ?? null);
-    if (promote !== null && promote > 0) {
-      ctx.font = `700 ${Math.round(Math.max(9, h * 0.22))}px system-ui, sans-serif`;
-      const full = `⚜ ${promote} more to Knight`;
-      const short = `⚜ ${promote}`;
-      const room = x + w - pad * 1.5 - statsRight - h * 0.2;
-      const label = ctx.measureText(full).width <= room ? full : ctx.measureText(short).width <= room ? short : null;
-      if (label) {
-        ctx.textAlign = "right";
-        ctx.fillStyle = COLORS.target;
-        ctx.fillText(label, x + w - pad * 1.5, statY);
-        ctx.textAlign = "left";
-      }
-    }
-
-    // Level badge, coloured by tier (LEVEL_TIERS): every unit starts at a faint Lv1.
-    ctx.font = `800 ${Math.round(h * 0.22)}px system-ui, sans-serif`;
-    const cap = levelCapOf(state.board);
-    const badge = levelLabel(levelOf(unit.merges), cap);
-    const mergeW = Math.max(h * 0.4, ctx.measureText(badge).width + h * 0.16);
-    const mergeX = x + w - mergeW - pad * 0.5;
-    {
-      const by = y + h * 0.12;
-      roundRect(ctx, mergeX, by, mergeW, h * 0.3, h * 0.1);
-      const tier = levelTier(levelOf(unit.merges), cap);
-      ctx.fillStyle = tier.fill;
-      ctx.fill();
-      if (tier.glow) {
-        ctx.strokeStyle = tier.glow;
-        ctx.lineWidth = Math.max(1, h * 0.04);
-        ctx.stroke();
-      }
-      ctx.fillStyle = tier.ink;
-      ctx.textAlign = "center";
-      ctx.fillText(badge, mergeX + mergeW / 2, by + h * 0.16);
-      ctx.textAlign = "left";
-    }
-
-    if (unit.auras.length > 0 && state.auraIcon) {
-      const size = h * 0.26;
-      const gap = h * 0.08;
-      const right = mergeX - pad * 0.8;
-      ctx.font = `${Math.round(size)}px system-ui, sans-serif`;
-      const nameRight = nameX + ctx.measureText(state.unitName?.(unit) ?? unit.name).width;
-      const room = Math.max(0, right - nameRight - gap);
-      const fits = Math.floor(room / (size + gap));
-      const budget = Math.min(unit.auras.length, MAX_AURA_BADGES, fits);
-      const hidden = unit.auras.length - budget;
-      const shown = hidden > 0 ? Math.max(0, budget - 1) : budget;
-      ctx.textAlign = "center";
-      let abx = right - size / 2;
-      for (let k = 0; k < shown; k++) {
-        ctx.fillText(state.auraIcon(unit.auras[k]), abx, y + h * 0.27);
-        abx -= size + gap;
-      }
-      if (hidden > 0 && budget > 0) {
-        ctx.fillStyle = COLORS.name;
-        ctx.font = `800 ${Math.round(h * 0.2)}px system-ui, sans-serif`;
-        ctx.fillText(`+${unit.auras.length - shown}`, abx, y + h * 0.27);
-      }
-      ctx.textAlign = "left";
-    }
-
+  // Full health needs no bar: the number says it. It shows once a unit is hurt.
+  const max = unit.maxHp || 1;
+  if (v.ghost < max - 0.01 || v.hp < max - 0.01 || (shieldMax > 0 && !!state.battle)) {
     // HP bar: eased fill, lingering ghost chunk, hit flash, low-HP pulse.
-    const barW = w - (tx - x) - pad;
+    const barW = right - tx;
     const barH = Math.max(3, h * 0.08);
     // A shielded unit's HP bar moves up to make room for the shield bar below.
     const barY = y + h * (shieldMax > 0 ? 0.83 : 0.9);
@@ -1463,7 +1390,6 @@ function drawUnit(
       }
     }
     const r = barH / 2;
-    const max = unit.maxHp || 1;
     const frac = clamp01(v.hp / max);
     const gfrac = clamp01(v.ghost / max);
     ctx.fillStyle = COLORS.hpTrack;
@@ -1492,11 +1418,80 @@ function drawUnit(
         ctx.fill();
       }
     }
+  }
   ctx.restore();
 }
 
+/** Corner radius of a slot's box: round, and no rounder on a tall one. */
+const cornerOf = (w: number, h: number) => Math.min(16, Math.min(w, h) * 0.25);
+
+/** A gold coin, as `<Coin/>` draws it (never the emoji: it's silver on iPhones). */
+function coin(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = "#f2b92c";
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, r * 0.2);
+  ctx.strokeStyle = "#a86f0c";
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x, y - r * 0.4);
+  ctx.lineTo(x, y + r * 0.4);
+  ctx.stroke();
+}
+
+/** A sword or a heart with its number, from its left edge; returns the right edge. */
+function stat(ctx: CanvasRenderingContext2D, kind: "atk" | "hp", n: number, x: number, y: number, fs: number): number {
+  const color = kind === "atk" ? COLORS.atkText : COLORS.hpText;
+  ctx.fillStyle = color;
+  if (kind === "hp") {
+    heartPath(ctx, x + fs * 0.45, y - fs * 0.02, fs * 0.42);
+    ctx.fill();
+  } else {
+    // The home screen's sword (ui/icons.tsx), 24 units across.
+    ctx.save();
+    ctx.translate(x, y - fs * 0.47);
+    ctx.scale(fs / 25, fs / 25);
+    ctx.beginPath();
+    ctx.moveTo(20, 3);
+    ctx.lineTo(19, 8);
+    ctx.lineTo(10.5, 16.5);
+    ctx.lineTo(7.5, 13.5);
+    ctx.lineTo(16, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.moveTo(5, 13);
+    ctx.lineTo(11, 19);
+    ctx.moveTo(8, 16);
+    ctx.lineTo(3.5, 20.5);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.font = `800 ${Math.round(fs)}px ${FONT}`;
+  ctx.textAlign = "left";
+  ctx.fillText(`${n}`, x + fs * 1.08, y + fs * 0.09);
+  return x + fs * 1.08 + ctx.measureText(`${n}`).width;
+}
+
+/** A level badge from its left edge, centred on `y`, coloured by tier. */
+function levelChip(ctx: CanvasRenderingContext2D, text: string, level: number, cap: number, x: number, y: number, w: number, h: number, font: string): void {
+  const tier = levelTier(level, cap);
+  roundRect(ctx, x, y - h / 2, w, h, h * 0.35);
+  ctx.fillStyle = tier.fill;
+  ctx.fill();
+  ctx.fillStyle = tier.ink;
+  ctx.font = font;
+  ctx.textAlign = "center";
+  ctx.fillText(text, x + w / 2, y + h * 0.05);
+  ctx.textAlign = "left";
+}
+
 /**
- * Where things sit in a half of the battle's middle row (stacked: name, a
+ * Where things sit in a half of the middle row (stacked: name, a
  * bigger character, stats, health), shared by drawUnitStacked and unitCenter.
  */
 function stackedBox(r: Rect, pad: number) {
@@ -1585,7 +1580,7 @@ function drawUnitStacked(
 
   if (state.selectedId === unit.id) {
     const p = 0.5 + 0.5 * Math.sin(time / 200);
-    roundRect(ctx, x, y, w, h, Math.min(w, h) * 0.12);
+    roundRect(ctx, x, y, w, h, cornerOf(w, h));
     ctx.lineWidth = Math.max(3, h * 0.04);
     ctx.strokeStyle = COLORS.target;
     ctx.shadowColor = COLORS.target;
@@ -1615,64 +1610,80 @@ function drawUnitStacked(
   });
   ctx.restore();
 
-  // Top: class glyph and name (shrunk to fit), the level badge in the corner.
-  const fs = Math.max(11, Math.min(18, h * 0.1));
+  // Top: the name (shrunk to fit), the level badge in the corner.
+  const fs = Math.max(11, Math.min(20, h * 0.11));
+  const inset = Math.max(6, h * 0.06);
   const cap = levelCapOf(state.board);
   const badge = levelLabel(levelOf(unit.merges), cap);
-  ctx.font = `800 ${Math.round(fs * 0.85)}px system-ui, sans-serif`;
-  const bw = ctx.measureText(badge).width + fs * 0.6;
-  const bh = fs * 1.15;
-  const bx = x + w - bw - pad;
-  const by = y + pad;
-  roundRect(ctx, bx, by, bw, bh, bh * 0.35);
-  const tier = levelTier(levelOf(unit.merges), cap);
-  ctx.fillStyle = tier.fill;
-  ctx.fill();
-  if (tier.glow) {
-    ctx.strokeStyle = tier.glow;
-    ctx.lineWidth = Math.max(1, fs * 0.1);
-    ctx.stroke();
-  }
-  ctx.fillStyle = tier.ink;
-  ctx.textAlign = "center";
+  const badgeFont = `800 ${Math.round(fs * 0.86)}px ${FONT}`;
+  ctx.font = badgeFont;
   ctx.textBaseline = "middle";
-  ctx.fillText(badge, bx + bw / 2, by + bh / 2 + 0.5);
-  const cls = state.classIcon?.(unit);
-  let name = `${cls ? `${cls} ` : ""}${state.unitName?.(unit) ?? unit.name}`;
-  const room = bx - x - pad * 2;
+  const bw = ctx.measureText(badge).width + fs * 0.85;
+  const bh = fs * 1.35;
+  const topY = y + inset * 0.75 + bh / 2;
+  const bx = x + w - bw - inset * 0.8;
+  levelChip(ctx, badge, levelOf(unit.merges), cap, bx, topY, bw, bh, badgeFont);
+  let name = state.unitName?.(unit) ?? unit.name;
+  const room = bx - x - inset * 1.4;
   let nfs = fs;
-  ctx.font = `600 ${Math.round(nfs)}px system-ui, sans-serif`;
-  while (ctx.measureText(name).width > room && nfs > 9) {
+  ctx.font = `700 ${Math.round(nfs)}px ${FONT}`;
+  while (ctx.measureText(name).width > room && nfs > 10) {
     nfs -= 1;
-    ctx.font = `600 ${Math.round(nfs)}px system-ui, sans-serif`;
+    ctx.font = `700 ${Math.round(nfs)}px ${FONT}`;
   }
   while (ctx.measureText(name).width > room && name.length > 2) name = `${name.slice(0, -2)}…`;
   ctx.textAlign = "left";
+  ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+  ctx.shadowBlur = 3;
   ctx.fillStyle = COLORS.name;
-  ctx.fillText(name, x + pad, by + bh / 2 + 0.5);
+  ctx.fillText(name, x + inset, topY + fs * 0.07);
+  ctx.shadowBlur = 0;
 
-  // Bottom: attack, health and any shield, centred, then the bars.
+  // Gained for good since the last fight: a green rim and what it was, under the badge.
+  const gain = state.gained?.[unit.id];
+  if (gain && !lifted) {
+    roundRect(ctx, x + 1, y + 1, w - 2, h - 2, cornerOf(w, h));
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = COLORS.gain;
+    ctx.stroke();
+    ctx.font = `800 ${Math.round(fs * 0.8)}px ${FONT}`;
+    ctx.fillStyle = COLORS.gain;
+    ctx.textAlign = "right";
+    ctx.fillText(`⬆ ${gain}`, x + w - inset, topY + bh * 1.05);
+    ctx.textAlign = "left";
+  }
+
+  // Bottom: attack, health and any shield, centred, then the bars once it's hurt.
   const shieldMax = unit.traits?.shield ?? 0;
   const shieldNow = Math.max(0, Math.min(shieldMax, unit.shieldLeft ?? shieldMax));
-  const sfs = Math.max(15, Math.min(30, h * 0.15));
-  ctx.font = `800 ${Math.round(sfs)}px system-ui, sans-serif`;
-  const atkLabel = `⚔${unit.atk}`;
-  const hpLabel = `♥${Math.max(0, unit.hp)}`;
+  const hp = Math.max(0, unit.hp);
+  let ss = Math.max(15, Math.min(32, h * 0.155));
   const shieldLabel = shieldMax > 0 ? `🔰${shieldNow}` : "";
-  const gap = sfs * 0.45;
-  const widths = [ctx.measureText(atkLabel).width, ctx.measureText(hpLabel).width, shieldLabel ? ctx.measureText(shieldLabel).width : 0];
-  const total = widths[0] + gap + widths[1] + (shieldLabel ? gap + widths[2] : 0);
-  let sx = x + (w - total) / 2;
-  const statY = y + h * 0.8;
-  ctx.fillStyle = COLORS.atkText;
-  ctx.fillText(atkLabel, sx, statY);
-  sx += widths[0] + gap;
-  ctx.fillStyle = COLORS.hpText;
-  ctx.fillText(hpLabel, sx, statY);
+  const measure = () => {
+    ctx.font = `800 ${Math.round(ss)}px ${FONT}`;
+    const n = (v: number) => ss * 1.08 + ctx.measureText(`${v}`).width;
+    return n(unit.atk) + ss * 0.5 + n(hp) + (shieldLabel ? ss * 0.5 + ctx.measureText(shieldLabel).width * 0.8 : 0);
+  };
+  let total = measure();
+  while (total > w - inset * 2 && ss > 11) {
+    ss -= 1;
+    total = measure();
+  }
+  const barred = !!state.battle || v.hp < unit.maxHp - 0.01;
+  const statY = y + h * (barred ? 0.8 : 0.845);
+  ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
+  ctx.shadowBlur = 3;
+  let sx = stat(ctx, "atk", unit.atk, x + (w - total) / 2, statY, ss) + ss * 0.5;
+  sx = stat(ctx, "hp", hp, sx, statY, ss) + ss * 0.5;
   if (shieldLabel) {
-    sx += widths[1] + gap;
+    ctx.font = `800 ${Math.round(ss * 0.8)}px ${FONT}`;
     ctx.fillStyle = shieldNow > 0 ? COLORS.shield : COLORS.shieldSpent;
     ctx.fillText(shieldLabel, sx, statY);
+  }
+  ctx.shadowBlur = 0;
+  if (!barred) {
+    ctx.restore();
+    return;
   }
 
   const barX = x + w * 0.08;

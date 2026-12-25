@@ -7,11 +7,13 @@
 // Also checks the level cap survives the round's board clone, and fails if
 // an offered upgrade has no check here.
 
-import { canMerge, capacityOf, cloneBoard, mergeCapFor, insertUnit, levelCapOf, makeUnit, mergeGain, occupants, sideUnits, upgradeUnit } from "../src/engine/board";
+import { canMerge, capacityOf, cloneBoard, insertUnit, levelCapOf, mergeCapFor, makeUnit, mergeGain, occupants, sideUnits, upgradeUnit } from "../src/engine/board";
 import { resolveRound } from "../src/engine/combat";
 import { readFileSync } from "node:fs";
 import { CHALLENGE_UPGRADES, CH_PICKS, POOL_UNITS, POOL_UPGRADES, dailyChallenge, foeOf, pastDays, startChallenge } from "../src/game/challenge";
 import { KNIGHT_AT, OFFER_KEYS, UNITS, isMastered, synergyOf } from "../src/engine/units";
+import { commandersOn, setCommanders, BANKER_PER, CAPTAIN, CHAPLAIN_ATTACK, CHAPLAIN_BONUS, CHAPLAIN_RELAY, COMMANDERS, DRILL_PAST_CAP, POWER_COOLDOWN, POWER_FROM, QUARTERMASTER_HAND, DOUBLE_TIME, dealCommanders, getCommander, powerReady, takeCommander, usePower } from "../src/game/commanders";
+import { abilityText } from "../src/game/describe";
 import type { UnitTraits, AttackEvent, BattleEvent, Board, BuffEvent, HealEvent, RoundResult, Side, Unit } from "../src/engine/types";
 import {
   OFFERED_AUGMENTS,
@@ -28,6 +30,7 @@ import {
   transferGrant,
   type AugmentState,
   FEAST,
+  upgradeText,
 } from "../src/game/augments";
 import {
   ENEMY,
@@ -51,7 +54,6 @@ import {
 import { settleRound, settleTrade } from "../src/game/roundEnd";
 import { ECON, affordable, cardPrice, payCard, earnRound, earnings, econOf, incomeCost, interestOf, levelCost, slotCost, sellValue, LEVY_CAP, TRADE_GOLD_CAP, merchantGold } from "../src/game/economy";
 import { EVENTS, EVENT_BOOST, EVENT_GOLD, EVENT_PROMOTE, dealEvent, eventTaken, isEventRound, nextEventRound, takeEvent, type EventDeal } from "../src/game/events";
-import { BANKER_PER, CAPTAIN, CHAPLAIN_ATTACK, CHAPLAIN_BONUS, CHAPLAIN_RELAY, COMMANDERS, DRILL_PAST_CAP, POWER_COOLDOWN, POWER_FROM, QUARTERMASTER_HAND, DOUBLE_TIME, dealCommanders, getCommander, powerReady, takeCommander, usePower } from "../src/game/commanders";
 import { joinRows, mirrorBoard, mirrorFight } from "../src/game/hotseat";
 import { BOSSES, FIGHTS, FOES, MAX_SCORE, REWARD_LEVELS, RUN_HP, SPOILS_CARDS, TIERS, canKeep, choicesFor, endFight, getFoe, isBoss, newRun, runScore, runXp, spoilsFor, startFight, takeSpoils, tiersOpen } from "../src/game/gauntlet";
 import { BUCKLER_HP, PLUME, PURSE_GOLD, RELICS, WHETTED_ATK } from "../src/game/relics";
@@ -1431,6 +1433,8 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
 // --- Commanders --------------------------------------------------------------
 
 {
+  // Switched off in the game; switched on here so the parked code keeps working.
+  setCommanders(true);
   const seen = new Set<string>();
   const led = (id: string) => {
     seen.add(id);
@@ -1545,6 +1549,13 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("commanders", "arrives with an online commit", sent.commander === "captain");
   check("commanders", "the setting survives on the board", rulesOf(cloneBoard(newBoard({ commanders: false }))).commanders === false && rulesOf(newBoard()).commanders === true);
   for (const c of COMMANDERS) check("commanders", `${c.id} has a check`, seen.has(c.id) && getCommander(c.id) === c);
+  const held = led("scavenger");
+  setCommanders(false);
+  const none = createAugmentState();
+  takeCommander(none, "captain");
+  check("commanders", "switched off: none can be taken or fired", !commandersOn() && none.commander === undefined && !powerReady(held, 9) && getCommander("captain") === undefined);
+  const arrived = unpackCommit(JSON.parse(JSON.stringify(packCommit(3, [[]], held))), ENEMY, 1).aug;
+  check("commanders", "switched off: one held from before is dropped", arrived.commander === undefined && !arrived.econ?.salvage);
 }
 
 // --- Pass and play: the two sides swap when the phone does -----------------------
@@ -1590,8 +1601,8 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
 // --- The Gauntlet --------------------------------------------------------------
 
 {
-  const known = [...FOES, ...BOSSES].every((f) => f.units.every((k) => OFFER_KEYS.includes(k)) && (f.id === "mirror" || getCommander(f.commander)) && f.upgrades.every(canKeep));
-  check("gauntlet", "every opponent's units, commander and upgrades exist", known);
+  const known = [...FOES, ...BOSSES].every((f) => f.units.every((k) => OFFER_KEYS.includes(k)) && f.upgrades.every(canKeep));
+  check("gauntlet", "every opponent's units and upgrades exist", known);
   const carried = ["sharpened-edge", "reinforced-plating"];
   let pairs = true;
   let bosses = true;
@@ -1600,7 +1611,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   let dealt = true;
   let saves = true;
   for (let i = 0; i < 40; i++) {
-    let run = { ...newRun(1), commander: "captain", stage: "choose" as const, upgrades: carried };
+    let run = { ...newRun(1), stage: "choose" as const, upgrades: carried };
     const met = new Set<string>();
     for (let fight = 0; fight < FIGHTS; fight++) {
       run = { ...run, fight, hp: 63 };
@@ -1627,7 +1638,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("gauntlet", "a boss is only dealt its own units", dealt);
   check("gauntlet", "a saved fight comes back the same", saves);
 
-  const at = (id: string, relics: string[] = []) => startFight({ ...newRun(1), fight: 3, commander: "captain", upgrades: carried, relics }, getFoe(id)!, { kind: "gold" }).match!;
+  const at = (id: string, relics: string[] = []) => startFight({ ...newRun(1), fight: 3, upgrades: carried, relics }, getFoe(id)!, { kind: "gold" }).match!;
   check("gauntlet", "the Wall starts with Iron Line", sideUnits(at("wall").board, "enemy").every((u) => !!u.traits?.shield));
   check("gauntlet", "the Swarm has 8 slots", capacityOf(at("swarm").board, "enemy") === 8);
   check("gauntlet", "the Mirror holds every upgrade you carry", carried.every((id) => at("mirror").enemy.active.includes(id)));
@@ -1652,7 +1663,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("gauntlet", "every relic has an icon of its own", new Set(RELICS.map((r) => r.icon)).size === RELICS.length);
 
   const m = at("wall");
-  const started = startFight({ ...newRun(2), fight: 3, commander: "captain", upgrades: carried }, getFoe("wall")!, { kind: "relic", relic: "blade" });
+  const started = startFight({ ...newRun(2), fight: 3, upgrades: carried }, getFoe("wall")!, { kind: "relic", relic: "blade" });
   const beaten = endFight(started, { won: true, hp: 20, rounds: 5, board: m.board, player: m.player });
   const offers = spoilsFor(beaten);
   const next = takeSpoils(beaten, offers[0].id);
@@ -1691,7 +1702,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   for (let r = 1; r <= g.rounds.length; r++) {
     const { lanes, aug } = ghostRow(wire, r, 1, "enemy", ids);
     const want = g.rounds[r - 1].lanes.flat();
-    same &&= lanes[0].length === want.length && lanes[0].every((u, i) => u.key === want[i].key && u.merges === want[i].merges && u.baseAtk === want[i].baseAtk) && aug.commander === g.rounds[r - 1].aug.commander;
+    same &&= lanes[0].length === want.length && lanes[0].every((u, i) => u.key === want[i].key && u.merges === want[i].merges && u.baseAtk === want[i].baseAtk);
   }
   check("ghost", "a ghost's rows come back as recorded", same);
   const n = g.rounds.length;
@@ -1715,6 +1726,16 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   for (const on of m?.flat() ?? []) h = Math.imul(h ^ (on ? 1 : 2), 0x01000193) >>> 0;
   check("qr", "the invite link's code is the one a phone read", m?.length === 29 && h === 2829011766, [m?.length, h]);
   check("qr", "a preview link still fits", !!qrMatrix("https://duel-deck-game--phone-dacn0ter.web.app/?join=K7QXM"));
+}
+
+// --- Texts --------------------------------------------------------------------
+
+for (const key of Object.keys(UNITS)) {
+  const merges = key === "knight" ? KNIGHT_AT : 0;
+  check("text", `${key}'s fixed ability text matches its live one`, abilityText(key, { merges }) === UNITS[key].ability?.text, [abilityText(key, { merges }), UNITS[key].ability?.text]);
+}
+for (const a of OFFERED_AUGMENTS) {
+  check("text", `${a.id}'s text is filled in and short`, !/[{}]/.test(a.description + upgradeText(a, 200)) && a.description.length <= 110, a.description.length);
 }
 
 // --- Coverage ----------------------------------------------------------------

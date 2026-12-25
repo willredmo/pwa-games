@@ -1,26 +1,23 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import "./home.css";
 import { LookSelect } from "./LookSelect";
 import { GraphicsSelect } from "./GraphicsSelect";
 import type { Graphics } from "../game/graphics";
 import type { Look } from "../game/save";
+import { commandersOn } from "../game/commanders";
 import { DIFFICULTIES, LEVEL_CAP_OPTIONS, UNLOCK_OPTIONS, START_HP_MAX, START_HP_MIN, START_HP_OPTIONS, clampStartHp, type Difficulty, type MatchRules } from "../game/match";
 import type { SavedMatch } from "../game/save";
-import { DIFFICULTY_INFO } from "./Overlays";
-import { TitleDuel } from "./TitleDuel";
+import { CampScene } from "./CampScene";
+import { Icon, type IconName } from "./icons";
+import { UnitPortrait } from "./UnitPortrait";
 import { IS_PREVIEW } from "../channel";
 import { LevelChip } from "./Progress";
 
-// The main menu. Everything that used to be decided inside a running match —
-// which opponent, whether a save is resumed — is decided here instead, so the
-// match itself starts already knowing what it is.
-//
-// Laid out to fit a 360×640 phone without scrolling: the hero, then the one
-// thing you're most likely here to do (Continue, or the tutorial the first
-// time), a "vs CPU" card with the opponent as a segmented control and one Play
-// button, an online card, and the rest as an icon dock. Match settings aren't
-// on the menu itself: Play and Host open a sheet with them and the button that
-// actually starts, so they're chosen for the match about to begin. It still scrolls when it can't fit
-// (a save, a rejoin and the tutorial all at once on a short phone).
+// The home screen (2.0.0, direction A of design/menu): a camp at dusk, one big
+// button for the thing you're most likely here to do, four ways to play, and
+// four tabs along the bottom. Every new match (CPU, online, one phone) is set up
+// in the same sheet, so what's decided there is decided before the match starts.
+// The styles are in home.css.
 
 const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: "Easy", normal: "Normal", hard: "Hard" };
 
@@ -57,8 +54,12 @@ export interface TitleProps {
   gauntletNote: string;
   /** Open the daily challenge. */
   onChallenge: () => void;
-  /** Under the Daily button: a fight in progress, today won, or what it is. */
+  /** Today's opponent and how it stands: a fight in progress, today won, or how hard it is. */
   challengeNote: string;
+  /** The unit that stands for today's opponent. */
+  challengeUnit: string;
+  /** The best Gauntlet run, in words. */
+  gauntletBest: string;
   onNotes: () => void;
   /** Patch notes for this version haven't been opened yet: show a dot. */
   newNotes: boolean;
@@ -89,390 +90,381 @@ export interface TitleProps {
   onProgress: () => void;
 }
 
+type Tab = "play" | "run" | "collection" | "profile";
+const TABS: { id: Tab; icon: IconName; label: string }[] = [
+  { id: "play", icon: "sword", label: "Play" },
+  { id: "run", icon: "castle", label: "Run" },
+  { id: "collection", icon: "book", label: "Collection" },
+  { id: "profile", icon: "user", label: "Profile" },
+];
+
+type Mode = "cpu" | "online" | "hotseat";
+const MODES: { id: Mode; label: string }[] = [
+  { id: "cpu", label: "CPU" },
+  { id: "online", label: "Online" },
+  { id: "hotseat", label: "One phone" },
+];
+
+const OPPONENTS: Record<Difficulty, { unit: string; merges: number; blurb: string }> = {
+  easy: { unit: "squire", merges: 0, blurb: "Plays at random" },
+  normal: { unit: "knight", merges: 0, blurb: "Builds sensibly" },
+  hard: { unit: "berserker", merges: 9, blurb: "Plans ahead" },
+};
+
+/** "Round 6 vs Normal, you lead 200 to 171" */
+function savedLine(saved: SavedMatch): string {
+  const { player, enemy } = saved.board.hp;
+  const lead = player === enemy ? `level at ${player}` : `you ${player > enemy ? "lead" : "trail"} ${player} to ${enemy}`;
+  return `Round ${saved.round}${saved.difficulty ? ` vs ${DIFFICULTY_LABEL[saved.difficulty]}` : ""}, ${lead}`;
+}
+
 export function Title(props: TitleProps) {
-  const { saved, difficulty } = props;
-  /** The pre-match sheet: which match it's about to start, or closed. */
-  const [setup, setSetup] = useState<"cpu" | "host" | "hotseat" | null>(null);
-  const closeSetup = () => setSetup(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const info = DIFFICULTY_INFO[difficulty] ?? { icon: "🤖", blurb: "" };
-  const savedLabel = saved
-    ? `Round ${saved.round}${saved.difficulty ? ` · vs ${DIFFICULTY_LABEL[saved.difficulty]}` : ""}`
-    : null;
+  const [tab, setTab] = useState<Tab>("play");
+  /** The new-match sheet: which kind of match it's about to start, or closed. */
+  const [setup, setSetup] = useState<Mode | null>(null);
 
   return (
-    <div className="title">
-      <LevelChip onClick={props.onProgress} />
-      {/* Accounts are optional: a corner chip, so the title never reads as a sign-in wall. */}
-      <button
-        className={`title-account${props.accountAlert ? " title-account--alert" : ""}`}
-        onClick={props.onAccount}
-        aria-label={`Account: ${props.accountLabel}`}
-        title={props.accountLabel}
-      >
-        <span aria-hidden="true">👤</span> <span className="title-account__name">{props.accountLabel}</span>
-      </button>
-      <header className="title__hero">
-        <div className="title__emblem" aria-hidden="true">⚔</div>
-        <h1 data-text="Duel Deck">Duel Deck</h1>
-        <p className="title__tagline">Build a row. Merge it. Outlast them.</p>
-        {IS_PREVIEW && <p className="title__preview">🧪 Preview build · not live yet</p>}
-        <div className="title__lineup" aria-hidden="true">
-          <TitleDuel />
-        </div>
-      </header>
-
-      <main className="title__main">
-        {saved && (
-          <button className="title-cta title-cta--continue" onClick={props.onResume}>
-            <span className="title-cta__icon" aria-hidden="true">▶</span>
-            <span className="title-cta__text">
-              Continue
-              <small>{savedLabel}</small>
-            </span>
-          </button>
+    <div className="home">
+      <div className="home__column">
+        {tab === "play" ? (
+          <PlayTab {...props} onSetup={setSetup} />
+        ) : (
+          <main className="home__page">
+            {tab === "run" && (
+              <>
+                <h1>Gauntlet</h1>
+                <p className="home__lead">Eight fights on one life. Pick each opponent, and keep every upgrade you win.</p>
+                <button className="go-btn" onClick={props.onGauntlet}>
+                  <Icon name="castle" />
+                  <span>
+                    <b>{props.gauntletNote.startsWith("In progress") ? "Continue run" : "Start a run"}</b>
+                    <small>{props.gauntletNote}</small>
+                  </span>
+                </button>
+                <p className="home__note">{props.gauntletBest}</p>
+                <div className="home__parade" aria-hidden="true">
+                  {["bulwark", "berserker", "taxman"].map((u) => (
+                    <UnitPortrait key={u} unitKey={u} side="enemy" size={118} />
+                  ))}
+                </div>
+              </>
+            )}
+            {tab === "collection" && (
+              <>
+                <h1>Collection</h1>
+                <ModeCard wide title="Codex" text="Every unit and upgrade" unit="warden" onClick={props.onCodex} />
+                <ModeCard wide title="Progression" text="Levels, unlocks and styles" unit="merchant" onClick={props.onProgress} />
+              </>
+            )}
+            {tab === "profile" && <ProfileTab {...props} />}
+          </main>
         )}
+      </div>
 
-        {props.suggestTutorial && (
-          <button className="title-nudge" onClick={props.onTutorial}>
-            <span aria-hidden="true">🎓</span>
-            <span className="title-nudge__text">
-              New here? <strong>Play the tutorial</strong>
-              <small>A guided first match, about 3 minutes</small>
-            </span>
-            <span className="title-nudge__go" aria-hidden="true">›</span>
+      <nav className="home__tabs" aria-label="Main">
+        {TABS.map((t) => (
+          <button key={t.id} className="home__tab" aria-current={t.id === tab ? "page" : undefined} onClick={() => setTab(t.id)}>
+            <Icon name={t.icon} />
+            {t.label}
+            {t.id === "profile" && props.accountAlert && <span className="home__dot"><span className="sr-only">Confirm your email</span></span>}
           </button>
-        )}
-
-        <div className="title__row title__row--three">
-          <button className="title-btn" onClick={props.onGhost} disabled={props.ghostNote.startsWith("Finding")}>
-            👻 Ghost duel <small>{props.ghostNote}</small>
-          </button>
-          <button className="title-btn" onClick={props.onGauntlet}>
-            🏰 Gauntlet <small>{props.gauntletNote}</small>
-          </button>
-          <button className="title-btn" onClick={props.onChallenge}>
-            📅 Daily <small>{props.challengeNote}</small>
-          </button>
-        </div>
-
-        <section className="title-card" aria-labelledby="title-cpu">
-          <h2 id="title-cpu" className="title-card__label">
-            <span aria-hidden="true">🤖</span> {saved ? "New match vs CPU" : "Play vs CPU"}
-          </h2>
-          {/* Radios, not buttons that start a match: the opponent is a setting
-              you compare, and Play is the single commit point. */}
-          <div className="segmented" role="radiogroup" aria-label="Opponent">
-            {DIFFICULTIES.map((d) => (
-              <button
-                key={d}
-                role="radio"
-                aria-checked={d === difficulty}
-                className={`segmented__opt segmented__opt--${d}${d === difficulty ? " segmented__opt--on" : ""}`}
-                onClick={() => props.onDifficulty(d)}
-              >
-                <span aria-hidden="true">{DIFFICULTY_INFO[d]?.icon}</span> {DIFFICULTY_LABEL[d]}
-              </button>
-            ))}
-          </div>
-          <p className="title-card__blurb" aria-live="polite">{info.blurb}</p>
-          <button className={`title-play${saved ? " title-play--quiet" : ""}`} onClick={() => setSetup("cpu")}>
-            {saved ? `New match vs ${DIFFICULTY_LABEL[difficulty]}` : `Play vs ${DIFFICULTY_LABEL[difficulty]}`}
-          </button>
-          {saved && <p className="title__warn">Ends the match in progress.</p>}
-        </section>
-
-        <section className="title-card" aria-labelledby="title-online">
-          <h2 id="title-online" className="title-card__label">
-            <span aria-hidden="true">👥</span> Play a friend
-          </h2>
-          {props.rejoinCode && (
-            <button className="title-play" onClick={props.onRejoin}>
-              Rejoin duel · {props.rejoinCode}
-            </button>
-          )}
-          {props.savedHotseat?.hotseat && (
-            <button className="title-play title-play--quiet" onClick={props.onResumeHotseat}>
-              Continue {props.savedHotseat.hotseat.names.join(" vs ")} · Round {props.savedHotseat.round}
-            </button>
-          )}
-          <div className="title__row title__row--three">
-            <button className="title-btn" onClick={() => setSetup("host")}>
-              Host online <small>Your settings</small>
-            </button>
-            <button className="title-btn" onClick={props.onJoin}>
-              Join online <small>With a code</small>
-            </button>
-            <button className="title-btn" onClick={() => setSetup("hotseat")}>
-              Pass &amp; play <small>One phone</small>
-            </button>
-          </div>
-          {props.notice && <p className="title__notice" role="status">{props.notice}</p>}
-        </section>
-
-      </main>
-
-      <nav className="title-dock" aria-label="More">
-        <DockButton icon="🎓" label="Tutorial" onClick={props.onTutorial} />
-        <DockButton icon="❓" label="Rules" onClick={props.onHelp} />
-        <DockButton icon="📖" label="Codex" onClick={props.onCodex} />
-        <DockButton icon="✨" label="New" onClick={props.onNotes} dot={props.newNotes} />
-        <DockButton
-          icon={props.sound ? "🔊" : "🔇"}
-          label={props.sound ? "Sound" : "Muted"}
-          onClick={() => props.onSound(!props.sound)}
-          pressed={props.sound}
-        />
-        <DockButton icon="⚙️" label="Settings" onClick={() => setSettingsOpen(true)} />
-        <DockButton icon="🐞" label="Feedback" onClick={props.onFeedback} />
+        ))}
       </nav>
 
-      {/* Device settings (Style and Graphics moved here from the match sheet,
-          the user's call 2026-12-04: they're per device, not per match). */}
-      {settingsOpen && (
-        <div className="overlay overlay--sheet" onClick={() => setSettingsOpen(false)}>
-          <div
-            className="panel sheet"
-            role="dialog"
-            aria-labelledby="device-settings-title"
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.key === "Escape" && setSettingsOpen(false)}
-          >
-            <div className="panel__head">
-              <h2 id="device-settings-title">⚙️ Settings</h2>
-              <button className="close-btn" onClick={() => setSettingsOpen(false)} aria-label="Close">✕</button>
-            </div>
-            <p className="panel__hint">For this device. Also in ☰ during a match.</p>
-            <div className="menu-group">
-              <label className="toggle">
-                <input type="checkbox" checked={props.sound} onChange={(e) => props.onSound(e.target.checked)} />
-                <span className="toggle__switch" aria-hidden="true" />
-                <span>
-                  {props.sound ? "🔊" : "🔇"} Sound
-                  <small>Battle and menu sounds</small>
-                </span>
-              </label>
-              <label className="toggle">
-                <input type="checkbox" checked={props.music} onChange={(e) => props.onMusic(e.target.checked)} />
-                <span className="toggle__switch" aria-hidden="true" />
-                <span>
-                  {props.music ? "🎵" : "🔕"} Music
-                  <small>{!props.sound ? "Needs Sound on" : props.music ? "Calm while picking, faster in battle" : "Off"}</small>
-                </span>
-              </label>
-              <label className="toggle">
-                <input type="checkbox" checked={props.share} onChange={(e) => props.onShare(e.target.checked)} />
-                <span className="toggle__switch" aria-hidden="true" />
-                <span>
-                  👻 Share my matches as ghosts
-                  <small>{props.share ? "Others can play your finished matches, under your username or \"Guest\"" : "Your matches aren't shared"}</small>
-                </span>
-              </label>
-              <LookSelect look={props.look} onLook={props.onLook} />
-              <GraphicsSelect graphics={props.graphics} onGraphics={props.onGraphics} />
-            </div>
-            <button className="primary-btn primary-btn--wide sheet__done" onClick={() => setSettingsOpen(false)} autoFocus>
-              Done
-            </button>
-          </div>
-        </div>
-      )}
-
-      {setup && (
-        <div className="overlay overlay--sheet" onClick={closeSetup}>
-          <div
-            className="panel sheet"
-            role="dialog"
-            aria-labelledby="settings-title"
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.key === "Escape" && closeSetup()}
-          >
-            <div className="panel__head">
-              <h2 id="settings-title">
-                {setup === "cpu" ? `${info.icon} vs ${DIFFICULTY_LABEL[difficulty]} CPU` : setup === "host" ? "🌐 Host a duel" : "🤝 Pass and play"}
-              </h2>
-              <button className="close-btn" onClick={closeSetup} aria-label="Close">✕</button>
-            </div>
-            <p className="panel__hint">
-              {setup === "cpu" ? "Match settings for this match." : setup === "hotseat" ? "Two players, one phone. Build in secret, then watch the battle together." : "Match settings for this duel. Your opponent plays under them too."}
-            </p>
-            {setup === "hotseat" && (
-              <div className="seat-names">
-                {([0, 1] as const).map((i) => (
-                  <label key={i}>
-                    <span className="match-settings__label">Player {i + 1}</span>
-                    <input
-                      type="text"
-                      value={props.names[i]}
-                      placeholder={`Player ${i + 1}`}
-                      maxLength={12}
-                      autoComplete="off"
-                      onChange={(e) => props.onNames(i === 0 ? [e.target.value, props.names[1]] : [props.names[0], e.target.value])}
-                    />
-                  </label>
-                ))}
-              </div>
-            )}
-            <MatchSettings rules={props.rules} onRules={props.onRules} twoPlayer={setup === "hotseat"} />
-            {((setup === "cpu" && saved) || (setup === "hotseat" && props.savedHotseat)) && <p className="title__warn sheet__warn">Ends the match in progress.</p>}
-            <button
-              className="primary-btn primary-btn--wide sheet__done"
-              onClick={() => {
-                closeSetup();
-                if (setup === "cpu") props.onPlay();
-                else if (setup === "hotseat") props.onHotseat();
-                else props.onHost();
-              }}
-              autoFocus
-            >
-              {setup === "host" ? "Host duel" : "Start match"}
-            </button>
-          </div>
-        </div>
-      )}
+      {setup && <SetupSheet {...props} mode={setup} onMode={setSetup} onClose={() => setSetup(null)} />}
     </div>
   );
 }
 
-function DockButton(p: { icon: string; label: string; onClick: () => void; dot?: boolean; pressed?: boolean }) {
+function PlayTab(props: TitleProps & { onSetup: (m: Mode) => void }) {
+  const { saved } = props;
+  const hotseat = props.savedHotseat;
   return (
-    <button className="dock-btn" onClick={p.onClick} aria-pressed={p.pressed}>
-      <span className="dock-btn__icon" aria-hidden="true">
-        {p.icon}
-        {p.dot && <span className="dock-btn__dot" />}
-      </span>
-      <span className="dock-btn__label">
-        {p.label}
-        {p.dot && <span className="sr-only"> (new)</span>}
+    <>
+      <header className="home__scene">
+        <CampScene />
+        <div className="home__top">
+          <LevelChip onClick={props.onProgress} />
+          <button className="home__chip" onClick={props.onNotes}>
+            What's new
+            {props.newNotes && <span className="home__dot"><span className="sr-only">(unread)</span></span>}
+          </button>
+        </div>
+        <h1 className="home__title">Duel Deck</h1>
+        {IS_PREVIEW && <p className="title__preview">🧪 Preview build · not live yet</p>}
+      </header>
+      <main className="home__main">
+        {saved ? (
+          <button className="go-btn" onClick={props.onResume}>
+            <Icon name="play" />
+            <span>
+              <b>Continue</b>
+              <small>{savedLine(saved)}</small>
+            </span>
+          </button>
+        ) : props.suggestTutorial ? (
+          <button className="go-btn" onClick={props.onTutorial}>
+            <Icon name="play" />
+            <span>
+              <b>Play the tutorial</b>
+              <small>A guided first match, about 3 minutes</small>
+            </span>
+          </button>
+        ) : (
+          <button className="go-btn" onClick={() => props.onSetup("cpu")}>
+            <Icon name="play" />
+            <span>
+              <b>New match</b>
+              <small>Pick a CPU to fight</small>
+            </span>
+          </button>
+        )}
+        {props.rejoinCode && (
+          <button className="line-btn" onClick={props.onRejoin}>
+            Rejoin your duel <span>{props.rejoinCode}</span>
+          </button>
+        )}
+        {hotseat?.hotseat && (
+          <button className="line-btn" onClick={props.onResumeHotseat}>
+            {hotseat.hotseat.names.join(" vs ")} <span>Round {hotseat.round}</span>
+          </button>
+        )}
+        {props.notice && <p className="title__notice" role="status">{props.notice}</p>}
+        <div className="home__modes">
+          {saved || props.suggestTutorial ? (
+            <ModeCard title="New match" text="Pick a CPU to fight" unit="guard" side="enemy" onClick={() => props.onSetup("cpu")} />
+          ) : (
+            <ModeCard title="Gauntlet" text={props.gauntletNote} unit="bulwark" side="enemy" onClick={props.onGauntlet} />
+          )}
+          <ModeCard title="Play a friend" text="Online or on one phone" unit="herald" onClick={() => props.onSetup("online")} />
+          <ModeCard title="Ghost duel" text={props.ghostNote} unit="skirmisher" side="enemy" onClick={props.onGhost} disabled={props.ghostNote.startsWith("Finding")} />
+          <ModeCard title="Daily fight" text={props.challengeNote} unit={props.challengeUnit} side="enemy" onClick={props.onChallenge} />
+        </div>
+      </main>
+    </>
+  );
+}
+
+function ModeCard(p: { title: string; text: string; unit: string; side?: "player" | "enemy"; wide?: boolean; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button className={`mode-card${p.wide ? " mode-card--wide" : ""}`} onClick={p.onClick} disabled={p.disabled}>
+      <b>{p.title}</b>
+      <small>{p.text}</small>
+      <span className="mode-card__unit">
+        <UnitPortrait unitKey={p.unit} side={p.side ?? "player"} size={98} />
       </span>
     </button>
   );
 }
 
+function ProfileTab(props: TitleProps) {
+  return (
+    <>
+      <h1>Profile</h1>
+      <button className="line-btn line-btn--tall" onClick={props.onAccount}>
+        Account <span>{props.accountLabel}</span>
+      </button>
+      <section className="home__group" aria-label="Settings">
+        <Switch on={props.sound} onChange={props.onSound} label="Sound" hint="Battle and menu sounds" />
+        <Switch on={props.music} onChange={props.onMusic} label="Music" hint={!props.sound ? "Needs Sound on" : "Calm while picking, faster in battle"} />
+        <Switch on={props.share} onChange={props.onShare} label="Share my matches as ghosts" hint={'Under your username or "Guest"'} />
+        <LookSelect look={props.look} onLook={props.onLook} />
+        <GraphicsSelect graphics={props.graphics} onGraphics={props.onGraphics} />
+      </section>
+      <div className="home__links">
+        <button className="line-btn" onClick={props.onTutorial}>Tutorial</button>
+        <button className="line-btn" onClick={props.onHelp}>Rules</button>
+        <button className="line-btn" onClick={props.onNotes}>What's new</button>
+        <button className="line-btn" onClick={props.onFeedback}>Send feedback</button>
+      </div>
+    </>
+  );
+}
+
+function Switch({ on, onChange, label, hint }: { on: boolean; onChange: (on: boolean) => void; label: ReactNode; hint: string }) {
+  return (
+    <label className="toggle">
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <span className="toggle__switch" aria-hidden="true" />
+      <span>
+        {label}
+        <small>{hint}</small>
+      </span>
+    </label>
+  );
+}
+
+function Segments<T extends string | number>({ label, options, value, onPick }: { label: string; options: { id: T; label: string }[]; value: T | null; onPick: (id: T) => void }) {
+  return (
+    <div className="segments" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.id} role="radio" aria-checked={o.id === value} className="segments__opt" onClick={() => onPick(o.id)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The rules that differ from standard, or what standard means. */
+function rulesLine(rules: MatchRules, mode: Mode): { title: string; text: string } {
+  const off = TOGGLES.filter((t) => t.key !== "easy" && !rules[t.key]).map((t) => t.label.toLowerCase());
+  const unlocks = UNLOCK_OPTIONS.find((o) => o.id === (rules.unlocks ?? "mine"))!;
+  const standard = off.length === 0 && !rules.easy && rules.levelCap === 10 && (rules.unlocks ?? "mine") === "mine";
+  const text = [
+    `Level cap ${rules.levelCap}`,
+    ...(mode === "online" ? [] : [unlocks.id === "mine" ? "your unlocks" : `unlocks: ${unlocks.label.toLowerCase()}`]),
+    off.length ? `no ${off.join(" or ")}` : "all extras on",
+    ...(rules.easy ? ["easy mode"] : []),
+  ].join(", ");
+  return { title: standard ? "Standard rules" : "Your rules", text };
+}
+
+/** Every new match starts here: who you play, how long, and the rest folded into one line. */
+function SetupSheet(props: TitleProps & { mode: Mode; onMode: (m: Mode) => void; onClose: () => void }) {
+  const { mode, rules, onRules, onClose } = props;
+  const [more, setMore] = useState(false);
+  const line = rulesLine(rules, mode);
+  const replaces = mode === "cpu" ? props.saved : mode === "hotseat" ? props.savedHotseat : null;
+  const begin = (start: () => void) => {
+    onClose();
+    start();
+  };
+  return (
+    <div className="overlay overlay--sheet" onClick={onClose}>
+      <div className="setup" role="dialog" aria-modal="true" aria-labelledby="setup-title" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+        <div className="setup__head">
+          <h2 id="setup-title">{mode === "cpu" ? "New match" : "Play a friend"}</h2>
+          <button className="setup__close" onClick={onClose}>Close</button>
+        </div>
+        <Segments label="Who you play" options={MODES} value={mode} onPick={props.onMode} />
+
+        {mode === "cpu" && (
+          <div className="foes" role="radiogroup" aria-label="Opponent">
+            {DIFFICULTIES.map((d) => (
+              <button key={d} role="radio" aria-checked={d === props.difficulty} className="foe-card" onClick={() => props.onDifficulty(d)}>
+                <UnitPortrait unitKey={OPPONENTS[d].unit} side="enemy" size={112} merges={OPPONENTS[d].merges} />
+                <b>{DIFFICULTY_LABEL[d]}</b>
+                <small>{OPPONENTS[d].blurb}</small>
+              </button>
+            ))}
+          </div>
+        )}
+        {mode === "online" && <p className="setup__text">Host a duel and send your friend the code, or join theirs. The host's settings count for both of you.</p>}
+        {mode === "hotseat" && (
+          <>
+            <p className="setup__text">Build in secret, pass the phone, then watch the battle together.</p>
+            <div className="seat-names">
+              {([0, 1] as const).map((i) => (
+                <label key={i}>
+                  <span className="setup__label">Player {i + 1}</span>
+                  <input
+                    type="text"
+                    value={props.names[i]}
+                    placeholder={`Player ${i + 1}`}
+                    maxLength={12}
+                    autoComplete="off"
+                    onChange={(e) => props.onNames(i === 0 ? [e.target.value, props.names[1]] : [props.names[0], e.target.value])}
+                  />
+                </label>
+              ))}
+            </div>
+          </>
+        )}
+
+        <span className="setup__label">Match length{(START_HP_OPTIONS as readonly number[]).includes(rules.startHp) ? "" : `: ${rules.startHp} health`}</span>
+        <Segments
+          label="Match length, by starting health"
+          options={START_HP_OPTIONS.map((hp) => ({ id: hp as number, label: `${hp < 200 ? "Quick" : hp > 200 ? "Long" : "Standard"}, ${hp}` }))}
+          value={rules.startHp}
+          onPick={(startHp) => onRules({ startHp })}
+        />
+        <p className="setup__hint">Longer matches are more one-sided.</p>
+
+        <button className="setup__rules" aria-expanded={more} onClick={() => setMore((m) => !m)}>
+          <span>
+            <b>{line.title}</b>
+            <small>{line.text}</small>
+          </span>
+          <span className="setup__change">{more ? "Done" : "Change"}</span>
+        </button>
+        {more && <MatchSettings rules={rules} onRules={onRules} twoPlayer={mode === "hotseat"} online={mode === "online"} />}
+
+        {mode === "online" ? (
+          <div className="setup__two">
+            <button className="go-btn go-btn--center" onClick={() => begin(props.onHost)}><b>Host duel</b></button>
+            <button className="line-btn line-btn--center" onClick={() => begin(props.onJoin)}>Join with a code</button>
+          </div>
+        ) : (
+          <button className="go-btn go-btn--center" onClick={() => begin(mode === "cpu" ? props.onPlay : props.onHotseat)}><b>Start match</b></button>
+        )}
+        {replaces && <p className="setup__warn">This replaces your round {replaces.round} match.</p>}
+      </div>
+    </div>
+  );
+}
+
 const TOGGLES: { key: "easy" | "synergies" | "upgrades" | "commanders" | "events"; label: string; hint: string }[] = [
   { key: "easy", label: "Easy mode", hint: "Undo also takes back rerolls" },
-  { key: "synergies", label: "Class bonuses", hint: "Full-row bonuses for one class" },
-  { key: "commanders", label: "Commanders", hint: "Pick 1 of 3 before round 1, for the whole match" },
-  { key: "upgrades", label: "Upgrades", hint: `A pick every 3 rounds` },
-  { key: "events", label: "Round events", hint: "Every 4 rounds: 3 offers, and whoever's behind picks first" },
+  { key: "synergies", label: "Class bonuses", hint: "For 5 units of one class" },
+  ...(commandersOn() ? [{ key: "commanders" as const, label: "Commanders", hint: "Pick 1 of 3 before round 1, for the whole match" }] : []),
+  { key: "upgrades", label: "Upgrades", hint: "A pick every 3 rounds" },
+  { key: "events", label: "Round events", hint: "Every 4 rounds, the one behind picks first" },
 ];
 
-/**
- * The match settings: starting health and three switches. They apply to a new
- * CPU match and to a duel you host (the guest plays under the host's).
- */
-function MatchSettings({ rules, onRules, twoPlayer }: { twoPlayer?: boolean; rules: MatchRules; onRules: (r: Partial<MatchRules>) => void }) {
-  const preset = (START_HP_OPTIONS as readonly number[]).includes(rules.startHp);
-  /** Custom health: open while picked, holding what's typed until it's a valid number. */
-  const [custom, setCustom] = useState(!preset);
-  const [draft, setDraft] = useState(String(rules.startHp));
+/** Everything the sheet folds away: custom health, the level cap, unlocks and the switches. */
+function MatchSettings({ rules, onRules, twoPlayer, online }: { twoPlayer?: boolean; online?: boolean; rules: MatchRules; onRules: (r: Partial<MatchRules>) => void }) {
+  /** What's typed as custom health, kept until it's a valid number. */
+  const [draft, setDraft] = useState<string | null>(null);
   const commitDraft = () => {
-    const hp = clampStartHp(parseInt(draft, 10));
-    if (hp === null) return setDraft(String(rules.startHp));
-    setDraft(String(hp));
-    onRules({ startHp: hp });
+    const hp = clampStartHp(parseInt(draft ?? "", 10));
+    if (hp !== null) onRules({ startHp: hp });
+    setDraft(null);
   };
   return (
     <div className="match-settings">
-      <span className="match-settings__label">Starting health</span>
-      <div className="title__hp" role="radiogroup" aria-label="Starting health">
-        {START_HP_OPTIONS.map((hp) => (
-          <button
-            key={hp}
-            role="radio"
-            aria-checked={!custom && hp === rules.startHp}
-            className={`hp-option${!custom && hp === rules.startHp ? " hp-option--on" : ""}`}
-            onClick={() => {
-              setCustom(false);
-              setDraft(String(hp));
-              onRules({ startHp: hp });
-            }}
-          >
-            ♥ {hp}
-            <small>{hp < 200 ? "Quick" : hp > 200 ? "Long" : "Standard"}</small>
-          </button>
-        ))}
-        <button
-          role="radio"
-          aria-checked={custom}
-          className={`hp-option${custom ? " hp-option--on" : ""}`}
-          onClick={() => setCustom(true)}
-        >
-          ♥ ?
-          <small>Custom</small>
-        </button>
-      </div>
-      {custom && (
-        <label className="hp-custom">
-          Your own starting health
-          <input
-            type="number"
-            inputMode="numeric"
-            min={START_HP_MIN}
-            max={START_HP_MAX}
-            step={10}
-            value={draft}
-            autoFocus
-            onChange={(e) => {
-              setDraft(e.target.value);
-              const n = parseInt(e.target.value, 10);
-              if (n >= START_HP_MIN && n <= START_HP_MAX) onRules({ startHp: n });
-            }}
-            onBlur={commitDraft}
-            onKeyDown={(e) => e.key === "Enter" && commitDraft()}
+      <label className="hp-custom">
+        Starting health
+        <input
+          type="number"
+          inputMode="numeric"
+          min={START_HP_MIN}
+          max={START_HP_MAX}
+          step={10}
+          value={draft ?? String(rules.startHp)}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commitDraft}
+          onKeyDown={(e) => e.key === "Enter" && commitDraft()}
+        />
+        <small>
+          {START_HP_MIN} to {START_HP_MAX}
+        </small>
+      </label>
+      <span className="setup__label">Level cap</span>
+      <Segments label="Level cap" options={LEVEL_CAP_OPTIONS.map((cap) => ({ id: cap as number, label: String(cap) }))} value={rules.levelCap} onPick={(levelCap) => onRules({ levelCap: levelCap as MatchRules["levelCap"] })} />
+      <small className="setup__hint">Units stop merging here, and their ability gets its best form.</small>
+      {!online && (
+        <>
+          <span className="setup__label">Upgrades you can be offered</span>
+          <Segments
+            label="Unlocks"
+            // With no CPU, Even and Yours are the same thing.
+            options={UNLOCK_OPTIONS.filter((o) => !twoPlayer || o.id !== "even").map((o) => ({ id: o.id, label: o.label }))}
+            value={twoPlayer && rules.unlocks === "even" ? "mine" : (rules.unlocks ?? "mine")}
+            onPick={(unlocks) => onRules({ unlocks })}
           />
-          <small>
-            {START_HP_MIN} to {START_HP_MAX}
+          <small className="setup__hint">
+            {twoPlayer
+              ? rules.unlocks === "all"
+                ? "Every upgrade, for both players."
+                : "The ones unlocked on this phone, for both players."
+              : `${UNLOCK_OPTIONS.find((o) => o.id === (rules.unlocks ?? "mine"))!.hint}.`}
           </small>
-        </label>
+        </>
       )}
-      <span className="match-settings__label">Level cap</span>
-      <div className="title__hp" role="radiogroup" aria-label="Level cap">
-        {LEVEL_CAP_OPTIONS.map((cap) => (
-          <button
-            key={cap}
-            role="radio"
-            aria-checked={cap === rules.levelCap}
-            className={`hp-option${cap === rules.levelCap ? " hp-option--on" : ""}`}
-            onClick={() => onRules({ levelCap: cap })}
-          >
-            Lv {cap}
-            <small>{cap < 10 ? "Short" : cap > 10 ? "Long" : "Standard"}</small>
-          </button>
-        ))}
-      </div>
-      <small className="match-settings__note">
-        Merging stops at the cap, where a unit's ability gets its Mastery form; level-up upgrades can still push it past. Higher caps make Knights stronger.
-      </small>
-      <span className="match-settings__label">Unlocks</span>
-      <div className="title__hp" role="radiogroup" aria-label="Unlocks">
-        {UNLOCK_OPTIONS.filter((o) => !twoPlayer || o.id !== "even").map((o) => {
-          // With no CPU, Even and Yours are the same thing.
-          const on = (rules.unlocks ?? "mine") === o.id || (!!twoPlayer && o.id === "mine" && rules.unlocks === "even");
-          return (
-            <button key={o.id} role="radio" aria-checked={on} className={`hp-option${on ? " hp-option--on" : ""}`} onClick={() => onRules({ unlocks: o.id })}>
-              {o.icon} {o.label}
-            </button>
-          );
-        })}
-      </div>
-      <small className="match-settings__note">
-        {twoPlayer
-          ? rules.unlocks === "all"
-            ? "Every upgrade open to both players."
-            : "Both players get the upgrades unlocked on this phone."
-          : `${UNLOCK_OPTIONS.find((o) => o.id === (rules.unlocks ?? "mine"))!.hint}. CPU matches only: online, each player gets their own unlocks.`}
-      </small>
       <div className="match-settings__toggles">
         {TOGGLES.map((t) => (
-          <label key={t.key} className="toggle">
-            <input type="checkbox" checked={!!rules[t.key]} onChange={(e) => onRules({ [t.key]: e.target.checked })} />
-            <span className="toggle__switch" aria-hidden="true" />
-            <span>
-              {t.label}
-              <small>{t.hint}</small>
-            </span>
-          </label>
+          <Switch key={t.key} on={!!rules[t.key]} onChange={(on) => onRules({ [t.key]: on })} label={t.label} hint={t.hint} />
         ))}
       </div>
     </div>

@@ -19,10 +19,28 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
-    version: "1.31.1",
+    version: "2.0.1",
     date: "",
     draft: true,
     notes: [],
+  },
+  {
+    version: "2.0.0",
+    date: "2026-12-25",
+    notes: [
+      "🏕️ A new home screen: your units camped at dusk, one big button to carry on where you left off, and four tabs along the bottom (Play, Run, Collection, Profile). Sound, style, graphics and your account are under Profile.",
+      "⚔️ Every new match starts from one sheet: CPU, online or one phone, your opponent, the match length, and the rest of the rules in one line you can open.",
+      "🛡️ A new build screen: each unit is one clear line with bigger numbers, the two front units always stand face to face, health bars are at the top, and there's one big Battle button.",
+      "👆 Tap the open slot on your row to buy it. With big rows, the enemy's queue folds into a strip; tap it to open it.",
+      "⚔️ In battle, both health bars stay at the top, and the rows grow as units fall.",
+      "🏁 A new result screen: both sides' health round by round, the round that turned the match, your best unit, and after a loss, one thing to try next time.",
+      "🎨 Every other screen has the new look too: Gauntlet, daily fight, Codex, progression and upgrades.",
+      "🎖️ Commanders are switched off. They made the game more complicated than it needed to be. A match you had going carries on without them.",
+      "📖 Unit and upgrade texts are much shorter.",
+      "🔎 In a match, a unit's text shows its real numbers right now, with its level and your upgrades counted in, and your upgrades say what they're doing (\"Now: +2⚔ · 9 units\").",
+      "Fixed: the old characters no longer flash up for a second when the game loads.",
+      "Fixed: coming back to a match that was waiting on your upgrade choice could show a blank screen.",
+    ],
   },
   {
     version: "1.31.0",

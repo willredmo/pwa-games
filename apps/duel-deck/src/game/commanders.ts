@@ -9,6 +9,17 @@ import { econOf } from "./economy";
 // with the phone in pass and play like any upgrade. Perks about gold are set on
 // the purse as it's taken, where every price and payday already reads them.
 
+/**
+ * Commanders are switched off (2.0.0, the user's call: the game is simpler
+ * without them, but keep the code). This is the one switch: while it's off no
+ * side can take a commander, and every rule, power, button and text about them
+ * reads "none". Set it to true to bring them back (and bump `PROTOCOL`).
+ * `pnpm upgrades` switches it on to check the parked code still works.
+ */
+let on = false;
+export const commandersOn = () => on;
+export const setCommanders = (v: boolean) => void (on = v);
+
 export interface Commander {
   id: string;
   name: string;
@@ -107,7 +118,22 @@ export const COMMANDERS: Commander[] = [
   },
 ];
 
-export const getCommander = (id?: string) => COMMANDERS.find((c) => c.id === id);
+/** The commander with this id; none while they're switched off. */
+export const getCommander = (id?: string) => (on ? COMMANDERS.find((c) => c.id === id) : undefined);
+
+/** While they're switched off: forget one held by a match, ghost or run from before 2.0.0. */
+export function dropCommander(state: AugmentState): void {
+  if (on) return;
+  delete state.commander;
+  delete state.powerAt;
+  delete state.powerOn;
+  delete state.supply;
+  if (state.econ) {
+    delete state.econ.salvage;
+    delete state.econ.salvaged;
+    delete state.econ.loan;
+  }
+}
 
 /**
  * The three dealt to `who` in this match. From the match's seed, not chance, so
@@ -122,8 +148,9 @@ export function dealCommanders(seed: string, who: string, upgrades = true): Comm
     .map((x) => x.c);
 }
 
-/** Take a commander: round 1, once. */
+/** Take a commander: round 1, once. Does nothing while they're switched off. */
 export function takeCommander(state: AugmentState, id: string): void {
+  if (!on) return;
   state.commander = id;
   const e = econOf(state);
   if (id === "quartermaster") e.slots++;

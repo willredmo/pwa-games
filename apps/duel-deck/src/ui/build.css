@@ -1,0 +1,138 @@
+/* The match screen (2.0.0, direction A: design/menu/A-build.png).
+   One screen: header with both health bars, the board, the gold line, five
+   cards, and one gold button. `.app.app--build` outranks App.css, which loads later. */
+.app {
+  --gold: #ffc24a;
+  --ink: #2b1708;
+  --pill: #4a3d72;
+  --soft: #b7abc9;
+  font-family: "Avenir Next", system-ui, sans-serif;
+}
+.app .icon { width: 1em; height: 1em; vertical-align: -0.13em; }
+html:not([data-look="kawaii"]) .app.app--build::before,
+html:not([data-look="kawaii"]) .app.app--battle::before {
+  background: linear-gradient(#3a2038, #2a1e3c 45%, #1a1d3e);
+}
+
+/* Header: ☰, you on the left, them on the right, the round between. */
+.app .app__header { display: flex; align-items: center; gap: 0.7rem; width: 100%; min-height: 2.75rem; text-align: left; }
+.app .menu-btn { position: static; flex: none; width: 2.5rem; height: 2.5rem; border: 0; border-radius: 12px; background: rgba(18, 14, 34, 0.5); }
+.duel-hd { position: relative; flex: 1; min-width: 0; display: flex; gap: 0.6rem; }
+.duel-hd__round { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: grid; justify-items: center; font-size: 0.86rem; font-weight: 600; line-height: 1.1; color: var(--soft); white-space: nowrap; }
+.duel-hd__round small { font-size: 0.68rem; font-weight: 700; color: #a898c0; }
+.duel-hd__round small.duel-hd__soon { color: var(--gold); }
+
+/* The enemy's queue as a strip, over the top of the board (render.ts FOLD_STRIP). */
+.app--fold { --strip: 46px; }
+.enemy-strip {
+  position: absolute; z-index: 5; top: 0; left: 50%; transform: translateX(-50%);
+  width: min(100%, 460px); height: calc(var(--strip, 46px) - 4px);
+  display: flex; align-items: center; gap: 0.4rem; padding: 0 0.7rem; box-sizing: border-box;
+  font: inherit; color: #f6efe2; cursor: pointer; background: #58303f; border: 0; border-radius: 12px;
+}
+.enemy-strip__units { display: flex; gap: 0.35rem; min-width: 0; overflow: hidden; flex: 1; }
+.enemy-strip__unit { display: inline-flex; align-items: center; flex: none; line-height: 1; }
+.enemy-strip__unit small { font-size: 0.7rem; font-weight: 800; color: #ffd9a0; }
+.enemy-strip__show { flex: none; font-size: 1rem; color: #d9b9c2; }
+.enemy-fold-btn {
+  position: absolute; z-index: 5; top: 0.3rem; left: 50%; transform: translateX(-50%);
+  font: inherit; font-size: 0.72rem; font-weight: 800; padding: 0.2rem 0.7rem;
+  border-radius: 999px; border: 0; background: rgba(20, 16, 32, 0.85); color: #f6efe2; cursor: pointer;
+}
+
+/* Gold line */
+.app .econ-bar--match { width: min(100%, 30rem); min-height: 2.4rem; padding: 0; margin: 0; gap: 0.4rem; }
+.app .econ-bar--match button { font-family: inherit; }
+.app .econ-bar--match .econ-bar__gold { padding: 0.1rem 0.1rem; font-size: 1.05rem; color: var(--gold); }
+.app .econ-bar__gold b { font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.app .econ-bar__gold small { font-size: 0.8rem; font-weight: 600; color: var(--soft); }
+.app .econ-bar--match .econ-bar__syn { padding: 0.3rem 0.6rem; font-size: 0.82rem; border-radius: 10px; background: rgba(18, 14, 34, 0.5); }
+.app .econ-bar__tip { flex: 0 1 auto; overflow: hidden; font-size: 0.78rem; font-weight: 600; color: var(--soft); }
+.app .econ-bar--match .econ-btn {
+  flex: none; min-height: 2.25rem; padding: 0 0.7rem; border: 0; border-radius: 12px;
+  background: var(--pill); color: #fff; font-size: 0.88rem; font-weight: 700;
+}
+.app .econ-bar--match .econ-btn--sell { background: #7a4a2a; }
+.app .econ-bar--match .econ-bar__unit { padding: 0 0.5rem; font-size: 0.8rem; }
+.app .econ-bar__shop-btn { margin-left: auto; }
+.app .econ-bar__reroll { margin-left: 0; }
+.app .econ-bar--match .econ-bar__shop-btn--on { background: #f6efe2; color: var(--ink); }
+
+/* Cards */
+.app .hand { width: min(100%, 30rem); min-height: 132px; gap: 0.4rem; flex-wrap: nowrap; }
+.app .hand .card-wrap { flex: 1 1 0; min-width: 0; }
+.app .hand .card {
+  width: 100%; min-height: 132px; justify-content: flex-end; gap: 0.1rem; padding: 0.3rem 0.15rem 0.55rem;
+  border: 2px solid transparent; border-radius: 14px; background-color: #352b54;
+}
+.app .hand .card > :not(.card__name):not(.card__stats):not(.card__class):not(.card__merge):not(.card__ice) { max-width: 100%; }
+.app .hand .card--selected { border-color: var(--gold); box-shadow: none; }
+.app .hand .card--taken { background-color: #241d3a; border-color: #4a3d72; }
+.app .hand .card__name { font-size: 0.8rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app .hand .card__stats { gap: 0.45rem; font-size: 0.8rem; }
+.app .hand .stat { display: inline-flex; align-items: center; gap: 0.15rem; font-size: 1rem; }
+.app .hand .stat--atk { color: #ffc65c; }
+.app .hand .stat--hp { color: #7fe0a0; }
+.app .hand .card__merge { background: #3fae6d; color: #08210f; font-size: 0.7rem; }
+.app .shop-grid { width: min(100%, 30rem); padding: 0; gap: 0.4rem; }
+.app .shop-grid .econ-btn { border: 0; border-radius: 14px; background: #352b54; color: #fff; font-family: inherit; font-size: 0.84rem; }
+.app .shop-grid__tip { font-size: 0.74rem; color: var(--soft); }
+
+/* Undo, upgrades, and the one gold button */
+.app .hud { width: min(100%, 30rem); flex-wrap: nowrap; gap: 0.5rem; padding-bottom: 5px; }
+.app .hud button { font-family: inherit; min-height: 3.2rem; border-radius: 16px; }
+.app .hud .ghost-btn { border: 0; background: #352b54; color: #f6efe2; font-weight: 700; padding: 0 0.9rem; white-space: nowrap; }
+.app .hud .hud__undo { width: 3.4rem; padding: 0; font-size: 1.35rem; }
+.app .hud .ghost-btn:disabled { opacity: 0.4; }
+.app .hud .primary-btn { flex: 1; font-size: 1.3rem; font-weight: 800; background: var(--gold); color: var(--ink); box-shadow: 0 5px 0 #b06f16; }
+.app .hud .primary-btn:active { transform: translateY(3px); }
+.app .hud .primary-btn:disabled { opacity: 0.45; }
+
+/* In battle: speed as the wide button, upgrades beside it. */
+.app--battle .hud .hud__speed { flex: 1; max-width: 16rem; font-size: 1.1rem; }
+
+/* A daily fight deals seven cards: two rows, so shorter ones. */
+.app .hand.hand--many { flex-wrap: wrap; }
+.app .hand.hand--many .card-wrap { flex: 0 0 calc(25% - 0.4rem); }
+.app .hand.hand--many .card { min-height: 96px; }
+
+/* Short phones: the board gets the height. */
+@media (max-height: 699px) {
+  .app .hand, .app .hand .card { min-height: 98px; }
+  .app .hand .card { padding-bottom: 0.4rem; }
+  .app .hud button { min-height: 2.7rem; }
+}
+@media (max-width: 389px) {
+  .app .econ-bar__next { display: none; }
+  .app .econ-bar--match .econ-btn { padding: 0 0.55rem; font-size: 0.82rem; }
+  .app .hand .card__name { font-size: 0.7rem; }
+  .app .hand .stat { font-size: 0.86rem; }
+  .app .hand .card__stats { gap: 0.25rem; }
+  .app .hpbar__label { font-size: 0.8rem; }
+}
+/* Wide screens: the board's column grows to match its rows. */
+@media (min-width: 45rem) and (min-height: 34rem) {
+  .app.app--build { grid-template-columns: minmax(22rem, 28.75rem) minmax(22rem, 28rem); }
+}
+.app .hand .freeze-btn { top: -0.4rem; right: -0.1rem; border: 0; background: #241d3a; }
+.app .hand .freeze-btn--on { background: radial-gradient(circle at 35% 30%, #e8f7ff, #7cc8ff); }
+/* What a tap would do, over the enemy's back row while something is held. */
+.app .board-toast {
+  top: calc(var(--strip, 0px) + 2px); width: calc(100% - 6px); max-width: 454px; box-sizing: border-box;
+  padding: 0.6rem 0.8rem; border: 0; border-radius: 11px; background: #ffc24a; color: #2b1708; font-size: 0.86rem;
+}
+.app--fold .board-toast { top: 0; }
+@media (max-width: 389px) {
+  .duel-hd__wide { display: none; }
+  .enemy-strip { padding: 0 0.4rem; }
+  .enemy-strip__units { gap: 0.1rem; }
+}
+@media (max-width: 339px) {
+  .app .hand .stat { font-size: 0.76rem; }
+  .app .hand .card__stats { gap: 0.15rem; }
+}
+/* App.css's breathing glow is blue, made for the old blue button. */
+.app .hud .primary-btn:not(:disabled) { animation: none; }
+
+/* The smallest phones: no room for the card price (it's on every card's Info). */
+@media (max-width: 22.5rem) { .app .econ-bar__tip { display: none; } }

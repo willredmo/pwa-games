@@ -1,7 +1,8 @@
 import type { Unit, UnitTraits } from "../engine/types";
 import { displayName, kawaiiName } from "../game/kawaii";
-import { ARCHETYPES, MAX_LEVEL, SYNERGIES, UNITS, innateTraits, isMastered, levelOf } from "../engine/units";
+import { ARCHETYPES, MAX_LEVEL, SYNERGIES, UNITS, isMastered, levelOf } from "../engine/units";
 import { getAugment } from "../game/augments";
+import { abilityText, type Live } from "../game/describe";
 import { UnitPortrait } from "./UnitPortrait";
 
 // Hover card for a unit on the board: its numbers now, its numbers before any
@@ -122,8 +123,12 @@ export function UnitInfo({
   y = 0,
   pinned = false,
   dock,
-  toKnight, cap = MAX_LEVEL }: {
+  toKnight, cap = MAX_LEVEL,
+  live,
+}: {
   unit: Unit;
+  /** Its side of the match, for what its ability does right now. */
+  live?: Live;
   x?: number;
   y?: number;
   pinned?: boolean;
@@ -134,9 +139,6 @@ export function UnitInfo({
   /** The match's level cap (a match setting). */
   cap?: number;
 }) {
-  // Grown by merges: what the ability does for *this* unit right now.
-  const innateRaw = innateTraits(unit.key, unit.merges, cap);
-  const innate = Object.keys(innateRaw).length > 0 ? innateRaw : undefined;
   const details = unit.auraDetails ?? [];
   // Keep the card on screen: right of the pointer, else left of it, else (a
   // narrow window) centred on it and clamped to the edges. CARD_W is the
@@ -149,7 +151,7 @@ export function UnitInfo({
   // narrow to sit beside it, so centre the card and open it away from the
   // finger, on whichever side of the screen has more room.
   const above = y > window.innerHeight / 2;
-  if (dock) return <UnitInfoCompact unit={unit} dock={dock} toKnight={toKnight} cap={cap} />;
+  if (dock) return <UnitInfoCompact unit={unit} dock={dock} toKnight={toKnight} cap={cap} live={live} />;
   const style = pinned
     ? {
         left: "50%",
@@ -185,7 +187,7 @@ export function UnitInfo({
       </div>
       {UNITS[unit.key]?.mastery && (
         <div className={`unit-info__mastery${isMastered(unit.merges, cap) ? " unit-info__mastery--on" : ""}`}>
-          ★ {isMastered(unit.merges, cap) ? "Mastery" : `At level ${cap}`}: {UNITS[unit.key].mastery}
+          {isMastered(unit.merges, cap) ? "★ Mastered" : `★ Level ${cap}: ${UNITS[unit.key].mastery}`}
         </div>
       )}
       {toKnight != null && toKnight > 0 && (
@@ -193,20 +195,11 @@ export function UnitInfo({
           ⚜ {toKnight} more merge{toKnight === 1 ? "" : "s"} to Knight (level {levelOf(unit.merges + toKnight)})
         </div>
       )}
-      {innate && (
+      {/* With its upgrades counted in; each upgrade's own share is itemised below. */}
+      {UNITS[unit.key]?.ability && (
         <div className="unit-info__line">
-          <span className="unit-info__src">
-            ✦ {UNITS[unit.key]?.ability?.name ?? unit.name} (innate)
-          </span>
-          <span className="unit-info__fx">{describeTraits(innate).join("; ")}</span>
-        </div>
-      )}
-      {/* Abilities with no combat traits (the Trade units' gold) still say
-          what they do (feedback yospkxrj: a Tax collector's card showed none). */}
-      {!innate && UNITS[unit.key]?.ability && (
-        <div className="unit-info__line">
-          <span className="unit-info__src">✦ {UNITS[unit.key].ability!.name} (innate)</span>
-          <span className="unit-info__fx">{UNITS[unit.key].ability!.text}</span>
+          <span className="unit-info__src">✦ {UNITS[unit.key].ability!.name}</span>
+          <span className="unit-info__fx">{abilityText(unit.key, { unit, live, cap })}</span>
         </div>
       )}
       {details.map((d, i) => {
@@ -227,7 +220,7 @@ export function UnitInfo({
           </div>
         );
       })}
-      {details.length === 0 && !innate && !UNITS[unit.key]?.ability && <div className="unit-info__none">No upgrades affecting it.</div>}
+      {details.length === 0 && !UNITS[unit.key]?.ability && <div className="unit-info__none">No upgrades affecting it.</div>}
     </div>
   );
 }
@@ -238,7 +231,7 @@ export function UnitInfo({
  * it as icons). Hover or long-press still opens the full card. Short so it
  * fits under the board on any screen; `dock.maxHeight` is the hard limit.
  */
-function UnitInfoCompact({ unit, dock, toKnight, cap }: { unit: Unit; dock: Dock; toKnight?: number | null; cap: number }) {
+function UnitInfoCompact({ unit, dock, toKnight, cap, live }: { unit: Unit; live?: Live; dock: Dock; toKnight?: number | null; cap: number }) {
   const st = UNITS[unit.key];
   const level = levelOf(unit.merges);
   const icons = (unit.auraDetails ?? []).map(detailIcon).filter(Boolean).join(" ");
@@ -257,7 +250,7 @@ function UnitInfoCompact({ unit, dock, toKnight, cap }: { unit: Unit; dock: Dock
         {st?.ability && ` · ✦ ${st.ability.name}`}
         {toKnight != null && toKnight > 0 && ` · ⚜ ${toKnight} to Knight`}
       </div>
-      {st?.ability && <div className="unit-info__ability-text">{st.ability.text}</div>}
+      {st?.ability && <div className="unit-info__ability-text">{abilityText(unit.key, { unit, live, cap })}</div>}
       {icons && <div className="unit-info__icons">{icons}</div>}
     </div>
   );
@@ -273,8 +266,10 @@ export function OfferInfo({
   y = 0,
   dock,
   cap = MAX_LEVEL,
+  live,
 }: {
   unitKey: string;
+  live?: Live;
   x?: number;
   y?: number;
   /** Picked up: docked clear of the board, and compact. */
@@ -297,7 +292,7 @@ export function OfferInfo({
         </div>
         <div className="unit-info__base">
           {ARCHETYPES[u.archetype].icon} {ARCHETYPES[u.archetype].name}
-          {u.ability && ` · ✦ ${u.ability.name}: ${u.ability.text}`}
+          {u.ability && ` · ✦ ${u.ability.name}: ${abilityText(unitKey, { cap, live })}`}
         </div>
       </div>
     );
@@ -334,11 +329,11 @@ export function OfferInfo({
             <span className="unit-info__ability-name">✦ {u.ability.name}</span>
             <span className="unit-info__ability-trigger">{u.ability.trigger}</span>
           </div>
-          <div className="unit-info__ability-text">{u.ability.text}</div>
+          <div className="unit-info__ability-text">{abilityText(unitKey, { cap, live })}</div>
           {u.ability.scaling && <div className="unit-info__ability-scaling">↑ {u.ability.scaling}</div>}
           {u.mastery && (
             <div className="unit-info__ability-scaling">
-              ★ Level {cap} (max): {u.mastery}
+              ★ Level {cap}: {u.mastery}
             </div>
           )}
         </div>

@@ -17,10 +17,13 @@ import { earnRound } from "../src/game/economy";
 import { synergyOf } from "../src/engine/units";
 import type { Side } from "../src/engine/types";
 import { startHpOf, newBoard, aiCommit, aiEconomyCommit, humanCommit, HARD_TUNING, drillFor, PICK_COUNT, type Difficulty, aiPickAugment, aiTakeAugment, isAugmentRound, refreshForRound, upgradeTier, augmentOfferCount } from "../src/game/match";
-import { COMMANDERS, takeCommander } from "../src/game/commanders";
+import { COMMANDERS, commandersOn, setCommanders, takeCommander } from "../src/game/commanders";
 import { aiEvent, dealEvent, isEventRound, takeEvent } from "../src/game/events";
 import { createAugmentState, offerAugments, takeAugment, OFFERED_AUGMENTS as AUGMENTS, aiTarget, applyTarget, newUpgradeSeed, rollRarity } from "../src/game/augments";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
+
+// Commanders are switched off in the game; --commanders plays with them on.
+if (process.argv.includes("--commanders")) setCommanders(true);
 
 type DrawRule = "none" | "more-damage" | "both";
 const args = process.argv.slice(2);
@@ -212,6 +215,7 @@ for (let i = 0; i < N; i++) {
     if (winner === s) t[0]++;
   }
   if (winner) for (const s of SIDES) {
+    if (!aug[s].commander) continue;
     const t = (cmdWin[aug[s].commander!] ??= [0, 0]);
     t[1]++;
     if (winner === s) t[0]++;
@@ -256,7 +260,7 @@ if (args.includes("--brief")) {
   console.log(`units outside ${BRIEF_BAND.join("-")}%: ${out(unitWin)}`);
   console.log(`upgrades outside ${BRIEF_BAND.join("-")}%: ${out(augWin)}`);
   console.log(`events: ${Object.entries(evWin).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1]).map(([k, [w, n]]) => `${k} ${f(100 * w / n, 0)}%`).join(", ")}`);
-  console.log(`commanders: ${Object.entries(cmdWin).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1]).map(([k, [w, n]]) => `${k} ${f(100 * w / n, 0)}%`).join(", ")}`);
+  if (commandersOn()) console.log(`commanders: ${Object.entries(cmdWin).sort((a, b) => b[1][0] / b[1][1] - a[1][0] / a[1][1]).map(([k, [w, n]]) => `${k} ${f(100 * w / n, 0)}%`).join(", ")}`);
   console.log(`class bonuses: ${Object.entries(synWin).filter(([, [, n]]) => n).map(([a, [w, n]]) => `${a} ${f(100 * w / n, 0)}% (n=${n})`).join(", ") || "none"}`);
   process.exit(0);
 }

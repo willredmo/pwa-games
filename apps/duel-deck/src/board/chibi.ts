@@ -86,7 +86,10 @@ interface Ready {
 
 let ART: Art | null = null;
 let loading: Promise<void> | null = null;
-const READY = new Map<string, Ready | "pending">();
+/** Each unit's parts, being made, or impossible to make (then the old shapes stand in). */
+const READY = new Map<string, Ready | "pending" | "failed">();
+/** The art file itself couldn't load. */
+let failed = false;
 const listeners = new Set<() => void>();
 
 /**
@@ -98,6 +101,9 @@ const listeners = new Set<() => void>();
 export function preloadChibi(): Promise<void> {
   loading ??= import("./chibi-art.json").then((m) => {
     ART = (m.default ?? m) as unknown as Art;
+    listeners.forEach((fn) => fn());
+  }).catch(() => {
+    failed = true;
     listeners.forEach((fn) => fn());
   });
   return loading;
@@ -160,7 +166,10 @@ function prepare(key: string, side: Look, mastered: boolean): void {
       READY.set(id, { parts: Object.fromEntries(names.map((k, i) => [k, mips[i]])), limbs });
       listeners.forEach((fn) => fn());
     })
-    .catch(() => READY.delete(id));
+    .catch(() => {
+      READY.set(id, "failed");
+      listeners.forEach((fn) => fn());
+    });
 }
 
 // --- Motion: the design page's keyframe tracks ---------------------------------
@@ -515,7 +524,8 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
   if (!CHIBI_KEYS.has(o.key)) return false;
   if (!loading) void preloadChibi();
   const unit = ART?.units[o.key];
-  if (!unit) return false;
+  // Still loading: draw nothing, so the old shapes never flash up first.
+  if (!unit) return !failed && !ART;
   const masteredLook = !!o.mastered && !!unit.mastered;
   // A side's Style dresses only its own units: Kawaii in pink (the mastered gold stays gold).
   const cute = cuteSide(o.side);
@@ -524,8 +534,9 @@ export function drawChibi(ctx: CanvasRenderingContext2D, o: ChibiOpts): boolean 
   prepare(o.key, look, false);
   if (masteredLook) prepare(o.key, look, true);
   const want = READY.get(setId(o.key, look, masteredLook));
-  const R = want && want !== "pending" ? want : READY.get(setId(o.key, look, false));
-  if (!R || R === "pending") return false;
+  const made = (r: typeof want) => typeof r === "object";
+  const R = made(want) ? want : READY.get(setId(o.key, look, false));
+  if (typeof R !== "object") return R !== "failed";
 
   const { pose, t, time, seed } = o;
   const phase = seed * 2.399;

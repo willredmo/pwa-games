@@ -18,8 +18,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["guard", "tank"],
     archetype: "defense",
     role: "Tanky, absorbs hits, low output",
-    ability: { name: "Bodyguard", trigger: "On death", text: "The unit behind it gains +2 health for the rest of the round.", scaling: "+1 health every 2 levels" },
-    mastery: "Bodyguard shields every unit on your row, not just the one behind.",
+    ability: { name: "Bodyguard", trigger: "On death", text: "When it falls, the unit behind gains +2♥ for the round.", scaling: "+1♥ every 2 levels" },
+    mastery: "All your units gain it.",
   },
   striker: {
     name: "Striker",
@@ -29,8 +29,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["striker", "aggro"],
     archetype: "attack",
     role: "Glass cannon",
-    ability: { name: "Charge", trigger: "First attack", text: "Its first attack each round deals +3 damage.", scaling: "+1 damage per level" },
-    mastery: "Charge hits the first blow against each new enemy, not just once a round.",
+    ability: { name: "Charge", trigger: "First attack", text: "Its first attack each round deals +3.", scaling: "+1 damage per level" },
+    mastery: "Charges each new enemy.",
   },
   skirmisher: {
     name: "Skirmisher",
@@ -40,8 +40,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["skirmisher"],
     archetype: "attack",
     role: "Balanced all-rounder",
-    ability: { name: "Evasion", trigger: "Start of round", text: "Dodges the first attack aimed at it each round, and the first Retaliate too. Side hits like Impale and Overflow still land, and don't use it up.", scaling: "When it dodges, strikes back for +1 damage every 2 levels" },
-    mastery: "Dodges the first two attacks aimed at it each round (and the first Retaliate).",
+    ability: { name: "Evasion", trigger: "Start of round", text: "Dodges the first attack each round.", scaling: "Strikes back after a dodge: +1 every 2 levels" },
+    mastery: "Dodges the first two attacks.",
   },
   bulwark: {
     name: "Bulwark",
@@ -51,8 +51,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["bulwark", "tank"],
     archetype: "defense",
     role: "Max tank, meant to stall",
-    ability: { name: "Fortify", trigger: "End of round", text: "If it survived the round, it permanently gains +1 health.", scaling: "+1 health every 2 levels" },
-    mastery: "Fortify also gives +1 attack each round it survives.",
+    ability: { name: "Fortify", trigger: "End of round", text: "Gains +1♥ for good each round it survives.", scaling: "+1♥ every 2 levels" },
+    mastery: "+1⚔ each time too.",
   },
   berserker: {
     name: "Berserker",
@@ -62,8 +62,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["berserker", "aggro"],
     archetype: "attack",
     role: "Highest attack, very fragile",
-    ability: { name: "Overflow", trigger: "On kill", text: "Half the damage beyond a kill (up to 3) carries into the next enemy.", scaling: "Carry-over cap +1 per level" },
-    mastery: "Overflow chains: an enemy its Overflow kills passes the rest on to the next.",
+    ability: { name: "Overflow", trigger: "On kill", text: "Half the damage beyond a kill, up to 3, hits the next enemy.", scaling: "Limit +1 per level" },
+    mastery: "Carries on again if that kills.",
   },
   // The first unit that wants to stand at the back: it never fights well, but
   // from behind the front it lifts whoever is fighting.
@@ -75,8 +75,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["herald", "support"],
     archetype: "support",
     role: "Support: lifts the unit in front of it",
-    ability: { name: "Rally", trigger: "Start of round", text: "The unit directly in front of it gains +3 attack for the round. Leading the row, it rallies itself.", scaling: "+1 attack every 2 levels" },
-    mastery: "Rally also gives that unit as much health as attack.",
+    ability: { name: "Rally", trigger: "Start of round", text: "The unit in front gains +3⚔ for the round.", scaling: "+1⚔ every 2 levels" },
+    mastery: "Gives as much ♥ too.",
   },
   // Reaches past the front: every blow it lands also stabs the unit behind.
   lancer: {
@@ -87,8 +87,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["lancer"],
     archetype: "attack",
     role: "Reach: hits the front and the unit behind it",
-    ability: { name: "Impale", trigger: "On hit", text: "Each blow it lands also hits the enemy unit behind the front for 1.", scaling: "+1 pierce damage every 2 levels" },
-    mastery: "Impale hits the two units behind the front.",
+    ability: { name: "Impale", trigger: "On hit", text: "Its blows also hit the unit behind the enemy's front for 1.", scaling: "+1 damage every 2 levels" },
+    mastery: "Hits two units behind the front.",
   },
   // The one ranged unit (2026-12-21, the user's call): it fights from second
   // in line, shooting over the front unit at the enemy's.
@@ -103,10 +103,10 @@ export const UNITS: Record<string, UnitStats> = {
     ability: {
       name: "Volley",
       trigger: "Each exchange",
-      text: "From second in line, it shoots the enemy front every exchange for 75% of its attack (rounded down), over the head of your own front unit. Anywhere else it fights like anyone else.",
-      scaling: "Grows with its attack",
+      text: "From second in line, shoots the enemy front for 75% of its ⚔ every exchange.",
+      scaling: "Grows with its ⚔",
     },
-    mastery: "Volley fires from any spot behind the front, not just second.",
+    mastery: "Shoots from anywhere behind the front.",
   },
   // Back-row sustain: keeps the front standing from behind.
   medic: {
@@ -117,8 +117,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["medic", "support"],
     archetype: "support",
     role: "Support: heals the unit in front of it",
-    ability: { name: "Mend", trigger: "After each exchange", text: "The unit directly in front of it heals 3 (up to 3 times a round). Leading the row, it heals itself.", scaling: "+1 healing every 2 levels" },
-    mastery: "Mends 5 times a round instead of 3.",
+    ability: { name: "Mend", trigger: "After each exchange", text: "Heals the unit in front 3♥ after each exchange, 3 times a round.", scaling: "+1♥ every 2 levels" },
+    mastery: "5 times a round.",
   },
   // Burst protection from behind: soaks the first hits the front takes, but
   // never grows the front's health, so it can't stall a round the way
@@ -131,8 +131,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["warden", "support"],
     archetype: "support",
     role: "Support: shields the unit in front of it",
-    ability: { name: "Barrier", trigger: "Start of round", text: "The unit directly in front of it gets a shield that absorbs the first 4 damage it takes. Leading the row, it shields itself.", scaling: "+1 shield per level" },
-    mastery: "The unit in front of that one gets the same shield.",
+    ability: { name: "Barrier", trigger: "Start of round", text: "The unit in front starts the round with a 4 shield.", scaling: "+1 shield per level" },
+    mastery: "The unit ahead of that one gets it too.",
   },
   // Gives itself away: half its health moves to the front each round. Big
   // health, no other use, so it wants the back of the row.
@@ -144,8 +144,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["acolyte", "support"],
     archetype: "support",
     role: "Support: gives half its health to the unit in front of it",
-    ability: { name: "Lifebond", trigger: "Start of round", text: "It gives half its health to the unit directly in front of it for the round. Leading the row, it keeps it and gains a shield that size instead.", scaling: "Its health grows with levels, so the gift does too" },
-    mastery: "That unit also gains +2 attack.",
+    ability: { name: "Lifebond", trigger: "Start of round", text: "Gives half its ♥ to the unit in front for the round.", scaling: "Grows with its ♥" },
+    mastery: "Gives +2⚔ too.",
   },
   // The answer to a runaway hitter: the harder it's struck, the harder it
   // strikes back, so a unit stacked with attack hurts itself on it.
@@ -160,11 +160,10 @@ export const UNITS: Record<string, UnitStats> = {
     ability: {
       name: "Retaliate",
       trigger: "When hit",
-      text:
-        "Every time it's hit, it deals 20% of that blow's damage straight back to the attacker, rounded down: a 10-damage hit sends 2 back. Counted before its own armour or shields, so the harder something hits it, the more it hurts itself.",
-      scaling: "+2.5% per level (42.5% at level 10: a 10-damage hit sends 4 back)",
+      text: "Sends 20% of every blow back at the attacker.",
+      scaling: "+2.5% per level",
     },
-    mastery: "Sends back 50% of every blow: a 10-damage hit sends 5 back.",
+    mastery: "Sends back 50%.",
   },
   // Carries other supports forward: whatever reaches it goes on to the unit
   // ahead, stronger. Useless alone; the point is a chain from the back.
@@ -179,11 +178,10 @@ export const UNITS: Record<string, UnitStats> = {
     ability: {
       name: "Relay",
       trigger: "When a support ability lands on it",
-      text:
-        "Does nothing on its own. Put a support unit (Herald, Medic, Warden or Acolyte) directly behind it: instead of keeping that unit's Rally, Mend, Barrier or Lifebond, the Beacon bounces it on to the unit in front of it, 1.5× stronger. Beacons in a row each add their boost (two at level 1: 2×), up to 3× in all, so a support at the back can power up your front unit.",
-      scaling: "Bounces it +0.1× stronger per level (×2.4 at level 10)",
+      text: "Passes on the Rally, Mend, Barrier or Lifebond it gets to the unit in front, ×1.5 stronger.",
+      scaling: "+×0.1 per level; Beacons in a row add up, to ×3",
     },
-    mastery: "Bounces it on at 3×.",
+    mastery: "Passes it on ×3 stronger.",
   },
   // The late-game unit: the weakest body in the pool, but its merges escalate
   // (see SQUIRE_STEP) and at KNIGHT_AT merges it is promoted to a Knight.
@@ -194,8 +192,8 @@ export const UNITS: Record<string, UnitStats> = {
     shape: "shield",
     classes: ["squire"],
     archetype: "defense",
-    role: "Weak now; every level is bigger than the last, and level 7 makes a Knight",
-    ability: { name: "Pass the torch", trigger: "On death", text: "The unit behind it gains +1 attack for the rest of the round.", scaling: "+1 attack every 2 levels" },
+    role: "Weak now, grows faster every level, and becomes a Knight at level 7",
+    ability: { name: "Pass the torch", trigger: "On death", text: "When it falls, the unit behind gains +1⚔ for the round.", scaling: "+1⚔ every 2 levels" },
   },
   knight: {
     name: "Knight",
@@ -205,8 +203,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["knight"],
     archetype: "defense",
     role: "Promoted Squire: armoured, and still growing with every level",
-    ability: { name: "Armour · Last rally", trigger: "Always · On death", text: "Takes 1 less damage per hit. When it falls, all your units gain +1 attack for the rest of the round.", scaling: "Last rally +1 attack every 2 levels past knighthood" },
-    mastery: "Armour 2: takes 2 less damage per hit.",
+    ability: { name: "Armour · Last rally", trigger: "Always · On death", text: "Takes 1 less per hit. When it falls, all your units gain +1⚔ for the round.", scaling: "+1⚔ every 2 levels as a Knight" },
+    mastery: "Takes 2 less per hit.",
     offered: false,
   },
   // --- Trade (2026-12-03, the user's call): units that earn, hold or bend
@@ -221,7 +219,7 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["merchant", "trade"],
     archetype: "trade",
     role: "Trade: earns gold every round",
-    ability: { name: "Trade", trigger: "Round end", text: "Earns +1 gold next round while it's on your row, and +1 more if it's still standing when the round ends.", scaling: "+1 gold every 4 levels" },
+    ability: { name: "Trade", trigger: "Round end", text: "Earns 1 gold a round, 2 if still standing.", scaling: "+1 gold every 4 levels" },
     mastery: "Earns 2 more.",
   },
   hoarder: {
@@ -232,8 +230,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["hoarder", "trade"],
     archetype: "trade",
     role: "Trade: grows with the gold you save",
-    ability: { name: "Hoard", trigger: "Always", text: "+1 attack and +2 health for every 4 gold you're holding, up to +5 attack.", scaling: "The limit rises by 1 attack every 2 levels" },
-    mastery: "Every 3 gold instead of 4.",
+    ability: { name: "Hoard", trigger: "Always", text: "+1⚔ +2♥ for every 4 gold you hold, up to +5⚔.", scaling: "Limit +1⚔ every 2 levels" },
+    mastery: "For every 3 gold.",
   },
   bounty: {
     name: "Bounty hunter",
@@ -243,8 +241,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["bounty", "trade"],
     archetype: "trade",
     role: "Trade: a fighter whose kills pay gold",
-    ability: { name: "Bounty", trigger: "On kill", text: "Each enemy it defeats pays +1 gold next round, up to 3 a round.", scaling: "+1 to the limit every 3 levels" },
-    mastery: "+2 gold a kill.",
+    ability: { name: "Bounty", trigger: "On kill", text: "Each kill pays 1 gold, up to 3 kills a round.", scaling: "+1 kill every 3 levels" },
+    mastery: "2 gold a kill.",
   },
   taxman: {
     name: "Tax collector",
@@ -253,9 +251,9 @@ export const UNITS: Record<string, UnitStats> = {
     shape: "ledger",
     classes: ["taxman", "trade"],
     archetype: "trade",
-    role: "Trade: takes gold from the enemy",
-    ability: { name: "Collect", trigger: "Round end", text: "If it's still standing when the round ends, you earn 2 more gold next round. Only your best Tax collector collects that, at most 4; every other one standing earns you 1 gold. The enemy loses nothing.", scaling: "+1 every 4 levels" },
-    mastery: "Collects 1 more.",
+    role: "Trade: earns gold while it stands",
+    ability: { name: "Collect", trigger: "Round end", text: "Earns 2 gold if still standing. Your other Tax collectors earn 1 each.", scaling: "+1 gold every 4 levels, up to 4" },
+    mastery: "Earns 1 more.",
   },
   golem: {
     name: "Golden golem",
@@ -265,8 +263,8 @@ export const UNITS: Record<string, UnitStats> = {
     classes: ["golem", "trade"],
     archetype: "trade",
     role: "Trade: gets the most from gold levels",
-    ability: { name: "Gilded", trigger: "Gold level-up", text: "A level bought with gold gives it twice the stats a level normally does.", scaling: "Merges grow it as usual" },
-    mastery: "Gold levels give it three times the stats.",
+    ability: { name: "Gilded", trigger: "Gold level-up", text: "A level bought with gold gives ×2 stats.", scaling: "Merges grow it as usual" },
+    mastery: "×3 stats.",
   },
 };
 
@@ -286,14 +284,14 @@ export const ARCHETYPES: Record<Archetype, { icon: string; name: string }> = {
  * each round, badged, itemised and deterministic online.
  */
 export const SYNERGIES: Record<Archetype, { name: string; icon: string; text: string }> = {
-  attack: { name: "Full Assault", icon: "🔥", text: "Every unit gains +2 attack, and its overkill carries on to the next enemy (half, up to 3)." },
-  defense: { name: "Iron Line", icon: "🧱", text: "Every unit starts each round with a 5 shield." },
+  attack: { name: "Full Assault", icon: "🔥", text: "All your units: +2⚔, and half their damage beyond a kill (up to 3) hits the next enemy." },
+  defense: { name: "Iron Line", icon: "🧱", text: "All your units start each round with a 5 shield." },
   support: {
     name: "Sanctuary",
     icon: "🕊",
-    text: "Every support ability counts twice: rally, mend, barrier and lifebond are doubled (before any Beacon amplifies them).",
+    text: "Rally, Mend, Barrier and Lifebond count twice.",
   },
-  trade: { name: "Trade Guild", icon: "🏦", text: "+2 gold every round, and interest goes up to +3 instead of +2." },
+  trade: { name: "Trade Guild", icon: "🏦", text: "+2 gold a round, and interest pays up to 3, not 2." },
 };
 /** Smallest row a synergy needs: a single unit (Ascendant) is no "row of one class". */
 export const SYNERGY_MIN = 5;

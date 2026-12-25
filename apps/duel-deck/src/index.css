@@ -1,13 +1,19 @@
 :root {
   color-scheme: dark;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --bg: #1e1b2e;
-  --fg: #ece8f5;
-  --muted: #a29db6;
+  font-family: "Avenir Next", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --bg: #1c1730;
+  --fg: #f6efe2;
+  --muted: #b7abc9;
 }
 
 * {
   box-sizing: border-box;
+}
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 /* The game is one fixed screen: no page scroll, no rubber-band bounce, no

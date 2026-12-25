@@ -37,7 +37,7 @@ export interface GauntletScreenProps {
   onClose: () => void;
 }
 
-const scoreText = (best: number) => {
+export const scoreText = (best: number) => {
   if (!best) return "No runs yet";
   const tier = Math.ceil(best / FIGHTS) as Tier;
   const fights = best - (tier - 1) * FIGHTS;

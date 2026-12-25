@@ -1,4 +1,4 @@
-# Duel Deck roadmap (2026-12-17, updated 2026-12-21)
+# Duel Deck roadmap (2026-12-17, updated 2026-12-24)
 
 What to build next, from the December review (6 open feedback reports, 70 simulation
 runs, player logs to Dec 9) and the user's call: balance, then all five big
@@ -14,12 +14,13 @@ updates the patch notes, `CLAUDE.md` and (`pnpm guide`) the game guide.
 | 2 | 1.23.0 | Balance: catch-up gold, upgrades, Trade, the coin icon | M | live since 2026-12-17 |
 | 3 | 1.24.0 | New upgrades for the gaps | M | live since 2026-12-17 |
 | 4 | 1.25.0 | Pass and play, QR joining | M | live since 2026-12-17 |
-| 5 | 1.26.0 | Commanders | M | live since 2026-12-17 |
+| 5 | 1.26.0 | Commanders | M | live since 2026-12-17, switched off in 2.0.0 |
 | 6 | 1.27.0 | Round events | M | live since 2026-12-17 |
 | 7 | 1.28.0 | Gauntlet run | L | live since 2026-12-17 |
 | 8 | 1.29.0 | Ghost duels | L | live 2026-12-17 |
-| 9 | 1.30.0 | Chibi unit art, animations, the Archer | L | in progress; on the phone preview |
-| 10 | 2.0.0 | Menu and UI redesign | L | 4-9 |
+| 9 | 1.30.0 | Chibi unit art, animations, the Archer, a longer daily challenge | L | live since 2026-12-22 |
+| - | 1.31.0 | Commanders reworked, Kawaii and Bloody looks (not planned here) | M | live since 2026-12-22 |
+| 10 | 2.0.0 | Menu and UI redesign | L | live since 2026-12-25 |
 
 Why this order: Hard and the economy have to be right before anything is tuned
 against them. Commanders and events come before the Gauntlet because its
@@ -89,7 +90,9 @@ Asked for in `305pnvev`.
 - Saved and resumable. No XP, no telemetry win rates, and both players get the
   upgrades this phone has unlocked.
 
-## 5. Commanders (1.26.0): live
+## 5. Commanders (1.26.0): switched off in 2.0.0 (code kept)
+
+**Switched off 2026-12-25, code kept** (the user's call: they made the game too complicated). As built:
 
 At the start each player picks 1 of 3 dealt commanders: a passive for the whole
 match that points at a plan. Eight to start:
@@ -158,7 +161,7 @@ Play a real player's past match, any time. As planned, with these choices:
   their own ghost back. Names are the username or "Guest".
 - Kept 3 weeks, pruned by `pnpm telemetry` with the telemetry.
 
-## 9. Chibi unit art, animations, the Archer (1.30.0)
+## 9. Chibi unit art, animations, the Archer (1.30.0): live 2026-12-22
 
 **Changed course (2026-12-18 to 21).** The plan was each unit drawn in code at four
 detail levels. The four levels are in (`board/detail.ts`, the shapes still use them),
@@ -188,9 +191,11 @@ Done (all on GitHub, commits 6643131 to e61132f):
   spin) and Berserker (the axe turns half a turn).
 - [x] Title screen duel units ~1.6x bigger.
 
-Left before release:
-- [ ] **Phone test in Safari** (SVG images with filters drawn to a canvas: checked in
-  Chromium only). On the phone preview since 2026-12-21; live when the user says.
+- [x] **Daily challenge** is now a fight over several rounds, like a Gauntlet one.
+
+Finishing touches:
+- [ ] **Phone test in Safari: not done before release** (SVG images with filters drawn to
+  a canvas: checked in Chromium only). If it fails there, iPhones show the old shapes.
 - [x] **A folded board** (more than 10 slots between the sides): the fold, opening it
   (the front slot eases into the middle row) and folding again all checked at 430x873.
 - [x] **Styles on chibi units:** blood wounds (Bloody), pink and a bow (Kawaii).
@@ -200,9 +205,17 @@ Left before release:
 - [x] Herald's war horn in darker brass, held out; the Warden's hat shorter so it
   stays in its row; design-page labels no longer cut off.
 - [x] Patch notes, `pnpm guide` (GAME_GUIDE.md at 1.30.0), `CLAUDE.md` (2026-12-21).
-  At release: give the draft its date.
 
-## 10. Menu and UI redesign (2.0.0)
+## 1.31.0 (live 2026-12-22, not planned here)
+
+- **Commanders reworked:** each bends one rule for the match, has a power (from round 3,
+  then 5 rounds after each use) and is drawn as a character.
+- **Kawaii and Bloody looks** redrawn, and shown only on their owner's units.
+- **Fix:** a fallen unit no longer stands back up on 0 health.
+
+Details in `CLAUDE.md` ("Commanders 2.0", "A style dresses its owner's units only").
+
+## 10. Menu and UI redesign (2.0.0): live since 2026-12-25
 
 By now the menu has to hold: vs CPU, online, pass and play, ghost duels,
 Gauntlet, daily challenge, tutorial, codex, progression, settings. Today's
@@ -210,6 +223,17 @@ single column already uses the whole screen.
 
 **Mockups first.** Two or three directions for the home screen and the build
 screen, as pictures to choose from, before any code.
+Drawn 2026-12-23 in `design/menu` (`index.html` on the dev server, `*-all.png`): A camp at
+dusk (rows), B toybox (two columns), C realm map (tiles). **The user picked A** (2026-12-24).
+
+- [x] Commanders switched off (code kept); unit and upgrade texts shortened, and live in a match ("Now: …").
+- [x] Home with four tabs, and one sheet for every new match (2026-12-24).
+- [x] Build screen (2026-12-24): one-line rows, shared middle row, bigger cards, one main button, no speed
+  button while building, the enemy queue folded to a strip on full boards.
+- [x] Battle and result screens (2026-12-25): the round that turned it, and a tip after a loss.
+- [x] The rest in the new colours: Gauntlet, daily, codex, progression, panels (2026-12-25).
+- [ ] Check on an iPhone (Safari).
+- [ ] Split `Game.tsx`, and merge the CSS files into one set of sizes.
 
 - **Home:** four tabs at the bottom, within thumb reach. **Play** (one big
   button for the last thing you played, then the modes as cards), **Run**

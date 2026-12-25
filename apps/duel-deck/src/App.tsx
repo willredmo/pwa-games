@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { commandersOn } from "./game/commanders";
 import type { Difficulty, MatchRules } from "./game/match";
 import { loadMatch, loadSettings, saveSettings, type SavedMatch, type Settings } from "./game/save";
 import { audioContext, setSoundEnabled, unlockSound } from "./game/sound";
@@ -21,7 +22,7 @@ import { startAccount, useAccount, useUsername } from "./online/account";
 import { AccountPanel } from "./ui/Account";
 import { ProgressPanel } from "./ui/Progress";
 import { ChallengeScreen } from "./ui/Challenge";
-import { GauntletScreen } from "./ui/Gauntlet";
+import { GauntletScreen, scoreText } from "./ui/Gauntlet";
 import type { Ghost } from "./game/ghost";
 import { findGhost, setSharing, sharingOn, syncRating } from "./online/ghosts";
 import { FIGHTS, endFight, fightLabel, getFoe, loadRun, runScore, runXp, saveRun, type Gauntlet } from "./game/gauntlet";
@@ -47,7 +48,7 @@ const rulesFrom = (s: Settings): MatchRules => ({
   easy: s.easy,
   synergies: s.synergies,
   upgrades: s.upgrades,
-  commanders: s.commanders,
+  commanders: commandersOn() ? s.commanders : true,
   events: s.events,
   levelCap: s.levelCap,
   unlocks: s.unlocks,
@@ -336,6 +337,8 @@ export default function App() {
     }
   };
 
+  const fightNow = loadFight();
+  const today = dailyChallenge(dayKey());
   return (
     <div className="app-root">
       {screen === "game" && run ? (
@@ -431,15 +434,17 @@ export default function App() {
           onCodex={() => setUnits(true)}
           onChallenge={() => setChallengeView({ day: dayKey() })}
           onGhost={() => void startGhost(savedGhost)}
-          ghostNote={finding ? "Finding an opponent…" : savedGhost ? `Continue · round ${savedGhost.round}` : "A real player's match"}
+          ghostNote={finding ? "Finding an opponent…" : savedGhost ? `Continue, round ${savedGhost.round}` : "A real player's match"}
           share={share}
           onShare={(on) => {
             setSharing(on);
             setShare(on);
           }}
           onGauntlet={() => setGauntletOpen(true)}
-          gauntletNote={gauntlet && gauntlet.stage !== "over" ? `In progress · ${gauntlet.fight} of ${FIGHTS} won` : "Eight fights, one life"}
-          challengeNote={loadFight() ? `In progress · round ${loadFight()!.match.round}` : loadResults()[dayKey()]?.wonAt ? "✓ Won today" : "A new fight every day"}
+          gauntletNote={gauntlet && gauntlet.stage !== "over" ? `In progress, ${gauntlet.fight} of ${FIGHTS} won` : "Eight fights, one life"}
+          challengeNote={fightNow ? `In progress, round ${fightNow.match.round}` : loadResults()[dayKey()]?.wonAt ? "Won today" : `${foeOf(today).name}, ${LEVEL_LABEL[today.difficulty].toLowerCase()}`}
+          challengeUnit={foeOf(today).units[0]}
+          gauntletBest={scoreText(progress.bestRun)}
           onNotes={() => {
             setNotes(true);
             setNewNotes(false);

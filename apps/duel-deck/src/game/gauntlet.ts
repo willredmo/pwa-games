@@ -2,7 +2,7 @@ import { insertUnit, makeUnit, mergeGain } from "../engine/board";
 import { OFFER_KEYS } from "../engine/units";
 import type { Archetype, Side, Unit } from "../engine/types";
 import { OFFERED_AUGMENTS, RARITIES, createAugmentState, type AugmentState, getAugment, hash01, newUpgradeSeed, rarityOf, takeAugment, type AugmentDef, type Rarity } from "./augments";
-import { dealCommanders, takeCommander, type Commander } from "./commanders";
+import { commandersOn, dealCommanders, takeCommander, type Commander } from "./commanders";
 import { earnRound, econOf } from "./economy";
 import { ENEMY, OFFER_COUNT, newBoard, refreshForRound, rollOffer, type Difficulty, type Unlocks } from "./match";
 import { KIT_HEAL, MANUAL_LEVELS, PURSE_GOLD, RELICS } from "./relics";
@@ -59,7 +59,7 @@ export const FOES: Foe[] = [
 ];
 
 export const BOSSES: Foe[] = [
-  { id: "mirror", name: "The Mirror", icon: "🪞", blurb: "Starts with your commander and every upgrade you carry.", units: [...OFFER_KEYS], commander: "", upgrades: [], boss: true },
+  { id: "mirror", name: "The Mirror", icon: "🪞", blurb: "Starts with every upgrade you carry.", units: [...OFFER_KEYS], commander: "", upgrades: [], boss: true },
   { id: "office", name: "The Tax Office", icon: "🏛️", blurb: "Takes 1 gold from your income every round.", units: ["taxman", "golem", "bounty", "guard"], commander: "scavenger", upgrades: ["armed-escort"], boss: true },
   { id: "wall", name: "The Wall", icon: "🏯", blurb: "Iron Line from round 1: every unit starts each round with a 5 shield.", units: ["bulwark", "guard", "sentinel"], commander: "captain", upgrades: ["reinforced-plating"], boss: true },
   { id: "swarm", name: "The Swarm", icon: "🐝", blurb: "All 8 slots open from the start, but less health.", units: ["skirmisher", "berserker", "striker", "lancer"], commander: "drillmaster", upgrades: ["sharpened-edge"], boss: true },
@@ -100,7 +100,7 @@ export interface Gauntlet {
 const RUN_VERSION = 2;
 
 export const newRun = (tier: Tier, opts: { unlocks?: Unlocks; easy?: boolean } = {}): Gauntlet => ({
-  version: RUN_VERSION, seed: newUpgradeSeed(), tier, ...opts, fight: 0, hp: RUN_HP, relics: [], upgrades: [], stage: "commander", rounds: 0,
+  version: RUN_VERSION, seed: newUpgradeSeed(), tier, ...opts, fight: 0, hp: RUN_HP, relics: [], upgrades: [], stage: commandersOn() ? "commander" : "choose", rounds: 0,
 });
 
 export const isBoss = (fight: number) => BOSS_FIGHTS.includes(fight);
@@ -342,6 +342,8 @@ export function loadRun(): Gauntlet | null {
 
 /** A run saved before 1.30.0 (a kept unit and one upgrade): its upgrade carries on, its unit doesn't. */
 function migrate(run: (Gauntlet & { upgrade?: string; unit?: unknown; spoils?: unknown }) | null): Gauntlet | null {
+  // Saved on the commander choice, now switched off: on to the first opponent.
+  if (run?.stage === "commander" && !commandersOn()) return { ...run, stage: "choose" };
   if (!run || run.version !== 1) return run;
   const { upgrade, unit: _unit, spoils: _spoils, ...rest } = run;
   return { ...rest, version: RUN_VERSION, upgrades: upgrade && canKeep(upgrade) ? [upgrade] : [] };

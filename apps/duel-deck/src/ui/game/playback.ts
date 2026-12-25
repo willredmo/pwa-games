@@ -354,7 +354,7 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
       const source = ENDURE_AUGMENTS.find((id) => aug.active.includes(id));
       const name = source ? getAugment(source)?.name : undefined;
       stage.fxAt(f.board, at, "rebirth");
-      stage.abilityLabel(f.board, at, ev.revived ? `✨ Miracle: back up on ${ev.revived}♥` : `${name ?? "Endure"}: survives on 1♥`);
+      stage.abilityLabel(f.board, at, `${name ?? "Endure"}: survives on 1♥`);
     };
     const endured = attacks.filter((e) => e.endured);
     if (endured.length > 0) {

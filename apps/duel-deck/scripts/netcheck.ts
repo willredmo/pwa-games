@@ -23,10 +23,13 @@ import { ENEMY, LEVEL_CAP_OPTIONS, PLAYER, chargeNewUpgrades, newBoard, refreshF
 import { OFFERED_AUGMENTS as AUGMENTS, aiTarget, applyTarget, createAugmentState, takeAugment, type AugmentState } from "../src/game/augments";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
 import { buyHeal, earnRound, econOf, slotCost } from "../src/game/economy";
-import { COMMANDERS, takeCommander, usePower } from "../src/game/commanders";
+import { COMMANDERS, setCommanders, takeCommander, usePower } from "../src/game/commanders";
 import { dealEvent, isEventRound, takeEvent } from "../src/game/events";
 import { newUpgradeSeed } from "../src/game/augments";
 import { packCommit, unpackCommit, type Commit } from "../src/online/room";
+
+// Commanders are switched off in the game; --commanders plays with them on.
+if (process.argv.includes("--commanders")) setCommanders(true);
 
 const MATCHES = Number(process.argv[2]) || 200;
 const ROUND_CAP = 14;

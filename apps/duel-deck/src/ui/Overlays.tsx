@@ -6,17 +6,20 @@ import type { AugmentDef, AugmentState } from "../game/augments";
 import { unlockLevel } from "../game/progression";
 import { useProgress, type XpAward } from "../online/progress";
 import { XpResult } from "./Progress";
-import { OFFERED_AUGMENTS as AUGMENTS, RALLY_CAP, RARITIES, RARITY_ODDS, getAugment, rarityOf, stacked, unitsAffectedBy, type Rarity } from "../game/augments";
+import { OFFERED_AUGMENTS as AUGMENTS, RALLY_CAP, RARITIES, RARITY_ODDS, getAugment, rarityOf, stacked, unitsAffectedBy, upgradeText, type Rarity } from "../game/augments";
 import { ARCHETYPES, KNIGHT_LEVEL, MAX_LEVEL, SYNERGIES, SYNERGY_MIN, UNITS, UNIT_KEYS, levelOf } from "../engine/units";
 import { SynergyMeter, type SynergyGoal } from "./game/SynergyMeter";
 import { levelLabel, levelTier } from "../board/render";
 import type { Unit } from "../engine/types";
 import { AUGMENT_EVERY } from "../game/match";
-import { COMMANDERS, getCommander } from "../game/commanders";
-import { CommanderPortrait } from "./CommanderPortrait";
 import { getRelic } from "../game/relics";
+import { COMMANDERS, commandersOn, getCommander } from "../game/commanders";
+import { CommanderPortrait } from "./CommanderPortrait";
+import { upgradeNow, type Live } from "../game/describe";
 import { ECON, banCost, cardPrice, earnings, incomeCost, interestOf, levelCost, slotCost, healAmount, type Earned, type Econ, catchUpGap, upgradeGold, interestStep } from "../game/economy";
-import { mvpOf, roundsPlayed, type MatchStats, type UnitTally } from "../game/stats";
+import { mvpOf, roundsPlayed, turningRound, type MatchStats, type UnitTally } from "../game/stats";
+import { resultTip } from "../game/resultTip";
+import { Icon } from "./icons";
 import { prefersReducedMotion } from "../board/anim";
 import { UNIT_LORE } from "../game/lore";
 import { UnitPortrait } from "./UnitPortrait";
@@ -55,7 +58,7 @@ interface AugmentPanelProps {
   onCancel?: () => void;
   /** No reroll buttons (a challenge's cards can't be rerolled). */
   hideRerolls?: boolean;
-  /** Commanders: their own title, and each card's tag (instead of an upgrade's category). */
+  /** Round events: their own title, and each card's tag (instead of an upgrade's category). */
   title?: string;
   tags?: Record<string, string>;
   /** Commanders: a portrait in place of the icon, and a line after the description (the power). */
@@ -64,6 +67,8 @@ interface AugmentPanelProps {
   /** The button before a card is tapped, or (`busy`) what's being waited for, when nothing can be taken yet. */
   prompt?: string;
   busy?: string;
+  /** Your side of the match: the cards then say what each upgrade would do now. */
+  live?: Live;
   /** Round events: offers already gone, and who took each. */
   taken?: Record<string, string>;
 }
@@ -112,11 +117,12 @@ export function AugmentPanel({
   preview,
   title,
   tags,
-  art,
-  extra,
   prompt,
   busy,
   taken,
+  live,
+  art,
+  extra,
 }: AugmentPanelProps) {
   // Two steps, so one stray tap can't lock in an upgrade for the whole match:
   // tapping a card only selects it, and "Take" commits the selection.
@@ -248,8 +254,9 @@ export function AugmentPanel({
                       <span className="aug-card__name">{a.name}</span>
                       <span className="aug-card__tag">{taken?.[a.id] ?? tags?.[a.id] ?? (a.target ? "Choose a unit" : CATEGORY_LABEL[a.category])}</span>
                       {a.repeatable && !onBack && <span className="aug-card__again">🔁 Can pick again</span>}
-                      <span className="aug-card__desc">{a.description}</span>
+                      <span className="aug-card__desc">{upgradeText(a, live?.startHp)}</span>
                       {extra?.[a.id]}
+                      {live && <NowLine a={a} live={live} />}
                     </span>
                     {selected === a.id && !picked && (
                       <span className="aug-card__check" aria-hidden="true">
@@ -305,7 +312,13 @@ export function AugmentPanel({
   );
 }
 
-function AugmentList({ ids, empty }: { ids: string[]; empty: string }) {
+/** What an upgrade does (or would do) for this side right now, when that isn't already said. */
+export function NowLine({ a, live }: { a: AugmentDef; live: Live }) {
+  const now = upgradeNow(a, live);
+  return now ? <span className="now-line">Now: {now}</span> : null;
+}
+
+function AugmentList({ ids, empty, live }: { ids: string[]; empty: string; live?: Live }) {
   const defs = stacked(ids).flatMap(([id, n]) => {
     const a = getAugment(id);
     return a ? [{ a, n }] : [];
@@ -325,7 +338,8 @@ function AugmentList({ ids, empty }: { ids: string[]; empty: string }) {
               <span className={`tag tag--${a.category}`}>{CATEGORY_LABEL[a.category]}</span>
             </span>
           </span>
-          <span className="card-row__desc">{a.description}</span>
+          <span className="card-row__desc">{upgradeText(a, live?.startHp)}</span>
+          {live && <NowLine a={a} live={live} />}
         </div>
       ))}
     </div>
@@ -419,11 +433,13 @@ function AllAugments({ player, enemy }: { player: AugmentState; enemy: AugmentSt
 interface AugmentsViewProps {
   player: AugmentState;
   enemy: AugmentState;
+  /** Each side as it stands, for what its upgrades are doing now. */
+  live?: { player: Live; enemy: Live };
   onClose: () => void;
 }
 
 /** Side-by-side view of both players' active upgrades. */
-export function AugmentsView({ player, enemy, onClose }: AugmentsViewProps) {
+export function AugmentsView({ player, enemy, live, onClose }: AugmentsViewProps) {
   const [tab, setTab] = useState<"you" | "enemy" | "all">("you");
   const current = tab === "enemy" ? enemy : player;
   return (
@@ -455,9 +471,9 @@ export function AugmentsView({ player, enemy, onClose }: AugmentsViewProps) {
 
         {tab !== "all" && <CommanderCard id={current.commander} foe={tab === "enemy"} power={current.powerOn ? "on this round" : undefined} />}
         {tab !== "all" && current.relics?.map(getRelic).map((r) => r && (
-          <div key={r.id} className="commander-card">
-            <span className="commander-card__icon" aria-hidden="true">{r.icon}</span>
-            <span><strong>{r.name}</strong> <small>Relic</small><span className="commander-card__text">{r.description}</span></span>
+          <div key={r.id} className="relic-card">
+            <span className="relic-card__icon" aria-hidden="true">{r.icon}</span>
+            <span><strong>{r.name}</strong> <small>Relic</small><span className="relic-card__text">{r.description}</span></span>
           </div>
         ))}
         {tab === "all" ? (
@@ -465,6 +481,7 @@ export function AugmentsView({ player, enemy, onClose }: AugmentsViewProps) {
         ) : (
         <AugmentList
           ids={current.active}
+          live={tab === "enemy" ? live?.enemy : live?.player}
           empty={
             tab === "you"
               ? "No upgrades yet. You're offered one every 3rd round."
@@ -506,8 +523,13 @@ interface ResultPanelProps {
   hp: { player: number; enemy: number };
   /** What both pools started at. */
   startHp: number;
+  /** What the enemy's started at, when it differs (the Gauntlet, the daily fight). */
+  foeStartHp?: number;
+  /** The enemy's name, as in the header. */
+  foeName?: string;
   /** Your upgrades, in pick order. */
   upgrades: string[];
+  /** Your commander, if any. */
   commander?: string;
   /** Who it was against, e.g. "Normal AI" or "online duel". */
   opponent: string;
@@ -789,41 +811,66 @@ function UnitLedger({ stats, winner, cap, round, seats }: { seats?: [string, str
   );
 }
 
-export function ResultPanel({ seats, winner, round, stats, hp, startHp, upgrades, commander, opponent, onNewMatch, newMatchLabel, onReplay, rematch, onPlayAgain, onFeedback, levelCap, xp, onProgress }: ResultPanelProps) {
+/** Both sides' health after each round, with the round that turned the match marked. */
+function HealthLines({ pools, start, won, names }: { pools: [number, number][]; start: [number, number]; won: boolean; names: [string, string] }) {
+  const W = 320;
+  const H = 92;
+  const full: [number, number][] = [start, ...pools];
+  const x = (i: number) => 6 + (i / (full.length - 1)) * (W - 12);
+  const y = (s: 0 | 1, v: number) => H - 8 - Math.min(1, v / start[s]) * (H - 18);
+  const line = (s: 0 | 1) => full.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(s, p[s]).toFixed(1)}`).join("");
+  const turn = turningRound(pools, start, won);
+  const side = won ? 0 : 1;
+  const gained = turn ? full[turn.round - 1][won ? 1 : 0] - full[turn.round][won ? 1 : 0] : 0;
+  const who = names[side];
+  return (
+    <figure className="result-lines">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Health after each round: ${names[0]} ended on ${full[full.length - 1][0]}, ${names[1]} on ${full[full.length - 1][1]}`}>
+        <path d={`M6 ${H - 8}H${W - 6}`} stroke="#4a3d72" strokeWidth="1.5" />
+        {turn && <path d={`M${x(turn.round)} 6V${H - 8}`} stroke="#ffc24a" strokeWidth="1.5" strokeDasharray="3 4" />}
+        <path d={line(1)} fill="none" stroke="#ee6a5a" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+        <path d={line(0)} fill="none" stroke="#5aa2ee" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+        {turn && ([0, 1] as const).map((s) => <circle key={s} cx={x(turn.round)} cy={y(s, full[turn.round][s])} r="4.5" fill={s ? "#ee6a5a" : "#5aa2ee"} stroke="#2a2242" strokeWidth="2" />)}
+      </svg>
+      {turn && (
+        <figcaption>
+          <b>Round {turn.round} {turn.kind === "lead" ? "turned it" : "was the biggest"}.</b>{" "}
+          {turn.kind === "lead" ? `${who} went ahead and stayed ahead.` : `${who} took ${gained}♥, the most in any round.`}
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
+export function ResultPanel({ seats, winner, round, stats, hp, startHp, foeStartHp = startHp, foeName, upgrades, commander, opponent, onNewMatch, newMatchLabel, onReplay, rematch, onPlayAgain, onFeedback, levelCap, xp, onProgress }: ResultPanelProps) {
   const won = winner === "player";
   const mvp = mvpOf(stats);
-  const rounds = stats.won + stats.lost + stats.drawn;
-  const pct = (n: number) => `${Math.max(0, Math.min(100, (n / startHp) * 100))}%`;
+  const names: [string, string] = seats ?? ["You", foeName ?? "Enemy"];
+  const tip = won || seats ? null : resultTip(stats, names[1]);
   return (
     <div className={`overlay overlay--result ${won ? "overlay--victory" : "overlay--defeat"}`}>
       <ResultBackdrop won={won} />
       <div className={`panel panel--center panel--result ${won ? "panel--victory" : "panel--defeat"}`}>
-        <div className="result-emblem" aria-hidden="true">{won ? "🏆" : "🛡️"}</div>
         <h2>{seats ? `${seats[0]} wins!` : won ? "Victory" : "Defeat"}</h2>
         <p className="result-sub">
-          {seats ? `${seats[1]}'s health hit zero` : won ? "You emptied their HP pool" : "Your HP pool hit zero"} on round {round} · {opponent}
+          Round {round} · {opponent}
         </p>
 
         <div className="result-hp">
-          <div className="result-hp__row">
-            <span>{seats?.[0] ?? "You"}</span>
-            <div className="result-hp__track"><div className="result-hp__fill result-hp__fill--player" style={{ width: pct(hp.player) }} /></div>
-            <b>{Math.max(0, hp.player)}</b>
-          </div>
-          <div className="result-hp__row">
-            <span>{seats?.[1] ?? "Enemy"}</span>
-            <div className="result-hp__track"><div className="result-hp__fill result-hp__fill--enemy" style={{ width: pct(hp.enemy) }} /></div>
-            <b>{Math.max(0, hp.enemy)}</b>
-          </div>
+          {([["player", names[0], hp.player, startHp], ["enemy", names[1], hp.enemy, foeStartHp]] as const).map(([side, name, left, start]) => (
+            <div key={side} className={`result-hp__side result-hp__side--${side}`}>
+              <span>{name}</span> <b>{Math.max(0, left)}</b>
+              <div className="result-hp__track"><div className="result-hp__bar" style={{ transform: `scaleX(${Math.max(0, Math.min(1, left / start))})` }}><div className="result-hp__fill" /></div></div>
+            </div>
+          ))}
         </div>
-
-        {xp && <XpResult award={xp} onOpen={onProgress} />}
+        {(stats.pools?.length ?? 0) > 1 && <HealthLines pools={stats.pools!} start={[startHp, foeStartHp]} won={won} names={names} />}
 
         {mvp && (
           <div className="result-mvp">
             <UnitPortrait unitKey={mvp.key} side="player" size={84} merges={mvp.merges ?? 0} pose={won ? "dance" : "sad"} bleed={40} />
             <div>
-              <span className="result-mvp__tag">★ MVP</span>
+              <span className="result-mvp__tag">Best unit</span>
               <strong>
                 {kawaiiName(mvp.key, mvp.name)} <LevelChip merges={mvp.merges ?? 0} cap={levelCap} />
               </strong>
@@ -833,44 +880,46 @@ export function ResultPanel({ seats, winner, round, stats, hp, startHp, upgrades
             </div>
           </div>
         )}
+        {tip && <p className="result-tip"><b>Next time:</b> {tip}</p>}
+
+        {xp && <XpResult award={xp} onOpen={onProgress} />}
 
         <div className="result-stats">
-          <Stat i={0} label="Rounds won" value={stats.won} sub={`${stats.won}W · ${stats.lost}L · ${stats.drawn}D of ${rounds}`} />
-          <Stat i={1} label="Damage to enemy HP" value={stats.poolDealt} />
-          <Stat i={2} label="Damage taken" value={stats.poolTaken} />
-          <Stat i={3} label="Enemies slain" value={stats.kills} sub={`${stats.losses} of yours fell`} />
-          <Stat i={4} label="Unit damage dealt" value={stats.unitDamage} sub={`${stats.unitDamageTaken} taken · ${stats.unitBlocked ?? 0} blocked`} />
-          <Stat
-            i={5}
-            label="Biggest hit"
-            value={stats.biggestHit?.amount ?? 0}
-            sub={stats.biggestHit ? `by a ${stats.biggestHit.name}` : undefined}
-          />
-          <Stat i={6} label="Abilities fired" value={stats.abilities} sub={stats.unitHealing ? `${stats.unitHealing} healing done` : undefined} />
-          <Stat i={7} label="Best win streak" value={stats.bestStreak} sub={stats.healed > 0 ? `healed ${stats.healed} HP` : undefined} />
+          <Stat i={0} label="Rounds won" value={stats.won} sub={`${stats.lost} lost${stats.drawn ? `, ${stats.drawn} drawn` : ""}`} />
+          <Stat i={1} label="Enemies beaten" value={stats.kills} sub={`${stats.losses} of yours fell`} />
+          <Stat i={2} label="Biggest hit" value={stats.biggestHit?.amount ?? 0} sub={stats.biggestHit ? `by a ${stats.biggestHit.name}` : undefined} />
+          <Stat i={3} label="Best streak" value={stats.bestStreak} sub="rounds in a row" />
         </div>
 
-        <UnitLedger stats={stats} winner={winner} cap={levelCap} seats={seats} />
-
-        {(upgrades.length > 0 || commander) && (
-          <div className="result-upgrades">
-            {getCommander(commander) && (
-              <span className="result-upgrade result-upgrade--gold" title={getCommander(commander)!.description}>
-                {getCommander(commander)!.icon} {getCommander(commander)!.name}
-              </span>
-            )}
-            {stacked(upgrades).map(([id, n], i) => {
-              const def = getAugment(id);
-              if (!def) return null;
-              return (
-                <span key={id} className={`result-upgrade result-upgrade--${rarityOf(def)}`} style={{ "--i": i } as React.CSSProperties} title={`${def.name}: ${def.description}`}>
-                  {def.icon} {def.name}
-                  {n > 1 && ` ×${n}`}
-                </span>
-              );
-            })}
+        <details className="result-more">
+          <summary>Every unit and number</summary>
+          <div className="result-stats">
+            <Stat i={0} label="Damage to enemy health" value={stats.poolDealt} />
+            <Stat i={0} label="Damage to your health" value={stats.poolTaken} sub={stats.healed > 0 ? `${stats.healed} healed` : undefined} />
+            <Stat i={0} label="Unit damage" value={stats.unitDamage} sub={`${stats.unitDamageTaken} taken · ${stats.unitBlocked ?? 0} blocked`} />
+            <Stat i={0} label="Abilities used" value={stats.abilities} sub={stats.unitHealing ? `${stats.unitHealing} healed` : undefined} />
           </div>
-        )}
+          <UnitLedger stats={stats} winner={winner} cap={levelCap} seats={seats} />
+        {(upgrades.length > 0 || getCommander(commander)) && (
+            <div className="result-upgrades">
+              {getCommander(commander) && (
+                <span className="result-upgrade result-upgrade--gold" title={getCommander(commander)!.description}>
+                  {getCommander(commander)!.icon} {getCommander(commander)!.name}
+                </span>
+              )}
+              {stacked(upgrades).map(([id, n], i) => {
+                const def = getAugment(id);
+                if (!def) return null;
+                return (
+                  <span key={id} className={`result-upgrade result-upgrade--${rarityOf(def)}`} style={{ "--i": i } as React.CSSProperties} title={`${def.name}: ${def.description}`}>
+                    {def.icon} {def.name}
+                    {n > 1 && ` ×${n}`}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </details>
 
         {/* Pinned to the bottom of the screen while the stats scroll under
             it, so Rematch / New match never sit a phone-screen away. */}
@@ -880,12 +929,12 @@ export function ResultPanel({ seats, winner, round, stats, hp, startHp, upgrades
         <div className="result-actions">
           {onReplay && (
             <button className="ghost-btn" onClick={onReplay}>
-              ↻ Replay<span className="hud__long"> final fight</span>
+              <Icon name="undo" /> Replay
             </button>
           )}
           <button className={rematch || onPlayAgain ? "ghost-btn" : "primary-btn"} onClick={onNewMatch}>{newMatchLabel ?? "New match"}</button>
           {onPlayAgain && (
-            <button className="primary-btn" onClick={onPlayAgain}>🔁 Play again</button>
+            <button className="primary-btn" onClick={onPlayAgain}>Play again</button>
           )}
         </div>
         {onFeedback && (
@@ -904,6 +953,10 @@ const augAnchor = (id: string) => `codex-aug-${id}`;
 /** The upgrades built around a unit (not the ones that touch every unit). */
 const upgradesFor = (key: string) => AUGMENTS.filter((a) => !isGeneral(a.id) && (AFFECTS.get(a.id) ?? []).includes(key));
 
+/**
+ * The codex: every unit (by class, with its ability, story and upgrades) and
+ * every upgrade (with the units it's built around), cross-linked both ways.
+ */
 /** One commander: yours or the enemy's in the upgrades panel, all of them in the Codex. */
 function CommanderCard({ id, tag, foe, power }: { id?: string; tag?: boolean; foe?: boolean; power?: string }) {
   const c = getCommander(id);
@@ -926,10 +979,6 @@ function CommanderCard({ id, tag, foe, power }: { id?: string; tag?: boolean; fo
   );
 }
 
-/**
- * The codex: every unit (by class, with its ability, story and upgrades) and
- * every upgrade (with the units it's built around), cross-linked both ways.
- */
 export function CodexView({ onClose, initialTab = "units" }: { onClose: () => void; initialTab?: CodexTab }) {
   const [tab, setTab] = useState<CodexTab>(initialTab);
   /** The entry to scroll to and flash once the tab it lives on has rendered. */
@@ -965,8 +1014,8 @@ export function CodexView({ onClose, initialTab = "units" }: { onClose: () => vo
       <div ref={scroller} className="panel panel--wide panel--scroll panel--codex" onClick={(e) => e.stopPropagation()}>
         <div className="panel__head panel__head--sticky">
           <h2>Codex</h2>
-          <div className="tabs tabs--three" role="tablist">
-            {(["units", "upgrades", "commanders"] as const).map((t) => (
+          <div className={`tabs${commandersOn() ? " tabs--three" : ""}`} role="tablist">
+            {(commandersOn() ? (["units", "upgrades", "commanders"] as const) : (["units", "upgrades"] as const)).map((t) => (
               <button key={t} role="tab" aria-selected={tab === t} className={`tab${tab === t ? " tab--on" : ""}`} onClick={() => switchTab(t)}>
                 {t === "units" ? "Units" : t === "upgrades" ? "Upgrades" : "Commanders"}
               </button>
@@ -1058,7 +1107,7 @@ function CodexUnits({ onUnit, onAug }: { onUnit: (key: string) => void; onAug: (
                       {u.ability.scaling && <span className="unit-entry__ability-scaling">↑ {u.ability.scaling}</span>}
                       {u.mastery && (
                         <span className="unit-entry__ability-scaling">
-                          ★ At the level cap ({MAX_LEVEL} unless the match sets another): {u.mastery}
+                          ★ Level {MAX_LEVEL}: {u.mastery}
                         </span>
                       )}
                     </p>
@@ -1619,6 +1668,7 @@ export function HelpPanel({ onClose }: HelpPanelProps) {
 
         <h3>The goal</h3>
         <ul className="rules">
+          {commandersOn() && <li>Before round 1 you pick a <strong>commander</strong>: a rule for the whole match, and a power you fire from round 3 (again 5 rounds after each use).</li>}
           <li>Build a row of up to 5 units. Bring the enemy's HP to 0 before they do the same to you.</li>
         </ul>
 
@@ -1653,7 +1703,6 @@ export function HelpPanel({ onClose }: HelpPanelProps) {
         <h3>Getting stronger</h3>
         <ul className="rules">
           <li><strong>🏰 Gauntlet</strong>: eight short fights on one life. Your health carries over, and after each win you keep one unit and one upgrade.</li>
-          <li>Before round 1 you pick a <strong>commander</strong>: a rule for the whole match, and a power you fire from round 3 (again 5 rounds after each use).</li>
           <li>About every 4th round there's an <strong>event</strong>: the same 3 offers for both players, one each, and whoever is behind on health picks first.</li>
           <li><strong>Merging</strong> adds half the card's stats and a level, the cheap way to grow. At the level cap (MAX, {MAX_LEVEL} unless the match settings change it) a unit's ability gets stronger, merging stops, and only gold levels take it further.</li>
           <li><strong>Upgrades</strong>: every {AUGMENT_EVERY} rounds, pick one that lasts the whole match.</li>
