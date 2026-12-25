@@ -1594,6 +1594,10 @@ camp, 430 × 520 units scaled to the width, standing on the scene's bottom edge 
   `MatchSettings`. It warns when a match would be replaced.
 - The campfire units' shadows (`Shadow` in CampScene) are cast away from the fire.
 - The fire is `ui/Campfire.tsx`, in its own SVG layer over the scenery and the glow, so its loops don't repaint them.
+  **Keep background motion light** (feedback `jxtc9f5d`, lag on an iPhone; 2.0.3): 10 loops on High, only the firelight on
+  Medium, none on Low (home.css). The result screen's confetti or embers fall once, then its loop ends (`ResultBackdrop`).
+- **Empty slots** (feedback `jjwxxz51`; 2.0.3): dark wells with a dashed edge (`COLORS.empty*`), the front's blue, the next
+  slot to buy gold. The paving is faded behind them (build.css).
 - **Textures** (`board/texture.ts`): each material (the gradient name's last part: steel, tun, wood, hair...) gets a
   neutral grain laid over it when a part is rasterised, before recolouring, so it costs nothing per frame. A new
   unit's gradients should use those names; add new ones to `OF`. Compare with `design/sheet.html?all&still` and
@@ -1828,7 +1832,7 @@ read it as they draw, so a change lands on the next frame.
 | Particles per burst (`particleScale`, in `FxLayer.count`) | 100% | 50% | 20% |
 | Board fps moving / still (`maxFps`, `stillFps`) | 60 / 30 | 60 / 15 | 60 / 15 |
 | Idle motion: breathing, bob, blink (`idleMotion`; board and portraits) | on | off | off |
-| Title duel, result confetti/embers (`decorScale`) | full | still | still |
+| Campfire (home.css); result confetti/embers (`decorScale`) | full, one shower | firelight only; none | still; none |
 | HP bar blast (`blastOn`) | on | on | off (and no wait for it) |
 | Screen shake (`shakeOn`), blood splats and wounds (`goreDetail`) | on | on | off |
 | Page blur (`backdrop-filter`, App.css) | on | off | off |

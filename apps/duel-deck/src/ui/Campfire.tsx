@@ -33,7 +33,7 @@ const Log = ({ at, turn, flip }: { at: string; turn: number; flip?: boolean }) =
     <ellipse cx="-13" cy="1.5" rx="3.4" ry="2.1" fill="#2a1524" /><ellipse cx="-13" cy="1.3" rx="1.7" ry="1" fill="#7d4a30" />
     {/* Charred toward the fire, with embers in the cracks. */}
     <path d="M0 -7.8C14 -7.5 26 -6.4 35 -5.5C38 -3 38 4 35 5.5C24 7 12 7.6 2 7.6C8 3 -4 -2 0 -7.8z" fill="#160c18" opacity=".55" />
-    <path className="cf-ember" d="M7 -3l5 2 3-2.4M10 3.4l6-1.6 4 2.4M21 -2.2l4 1.8 5-1" stroke="#ff7a2a" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M7 -3l5 2 3-2.4M10 3.4l6-1.6 4 2.4M21 -2.2l4 1.8 5-1" stroke="#ff7a2a" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
     <ellipse cx="-34" rx="4.4" ry="7" fill="#e2b27c" stroke="#1b1630" strokeWidth="1.6" />
     <ellipse cx="-34" rx="2.8" ry="4.6" fill="none" stroke="#a86d42" strokeWidth=".9" /><ellipse cx="-34" rx="1.2" ry="2.1" fill="none" stroke="#a86d42" strokeWidth=".9" />
   </g>
@@ -42,7 +42,6 @@ const Log = ({ at, turn, flip }: { at: string; turn: number; flip?: boolean }) =
 /** Sparks: start x, drift, height, size, seconds, delay. */
 const SPARKS: [number, number, number, number, number, number][] = [
   [-10, -16, -112, 1.7, 2.6, 0], [6, 14, -126, 1.4, 3.1, 0.5], [14, 24, -92, 1.8, 2.4, 1.1], [-4, -6, -138, 1.3, 3.5, 1.6],
-  [-16, -28, -86, 1.5, 2.8, 2.0], [2, 10, -104, 1.9, 2.5, 0.9], [10, -8, -120, 1.2, 3.3, 2.4], [-7, 18, -98, 1.5, 2.9, 1.9],
 ];
 
 export function CampfireDefs() {
@@ -66,21 +65,22 @@ export function Campfire({ x, y }: { x: number; y: number }) {
   return (
     <g transform={`translate(${x} ${y})`}>
       <g className="cf-smoke"><ellipse cx="4" cy="-88" rx="17" ry="22" fill="url(#cf-smoke)" /></g>
-      <g className="cf-smoke cf-smoke--2"><ellipse cx="-5" cy="-84" rx="14" ry="19" fill="url(#cf-smoke)" /></g>
-      <ellipse className="cf-halo" cy="-34" rx="88" ry="82" fill="url(#cf-halo)" />
+      <ellipse cy="-34" rx="88" ry="82" fill="url(#cf-halo)" />
       {STONES.slice(0, 4).map(Stone)}
       <ellipse cy="5" rx="36" ry="13" fill="#1a0f1e" />
-      <ellipse className="cf-ember" cy="4" rx="34" ry="12" fill="url(#cf-bed)" />
+      <ellipse cy="4" rx="34" ry="12" fill="url(#cf-bed)" />
       <Log at="-9 4" turn={-15} />
       <g className="cf-t1"><path d="M0 -92C5 -74 27 -60 31 -35C34 -13 21 4 0 4C-21 4 -34 -13 -31 -35C-29 -47 -18 -52 -17 -65C-11 -59 -8 -53 -8 -47C-2 -60 -3 -77 0 -92z" fill="url(#cf-f1)" /></g>
       <g className="cf-t2"><path d="M-23 -62C-17 -46 -7 -36 -11 -13C-14 2 -31 3 -34 -13C-36 -28 -24 -41 -23 -62z" fill="url(#cf-f1)" /></g>
       <g className="cf-t3"><path d="M24 -70C23 -53 37 -41 34 -17C32 2 12 3 10 -12C7 -32 24 -46 24 -70z" fill="url(#cf-f1)" /></g>
       <Log at="10 9" turn={13} flip />
-      <g className="cf-t4"><path d="M3 -69C8 -53 23 -44 22 -22C21 -5 11 3 0 3C-13 3 -22 -7 -21 -24C-20 -37 -9 -41 -7 -53C-2 -48 0 -43 0 -39C5 -48 5 -59 3 -69z" fill="url(#cf-f2)" /></g>
-      <g className="cf-t5"><path d="M-1 -46C5 -35 14 -28 13 -13C12 -2 6 3 0 3C-7 3 -14 -4 -13 -15C-12 -26 -4 -31 -1 -46z" fill="url(#cf-f3)" /></g>
-      <ellipse className="cf-t5" cy="-9" rx="9" ry="12" fill="url(#cf-core)" />
+      <g className="cf-core">
+        <path d="M3 -69C8 -53 23 -44 22 -22C21 -5 11 3 0 3C-13 3 -22 -7 -21 -24C-20 -37 -9 -41 -7 -53C-2 -48 0 -43 0 -39C5 -48 5 -59 3 -69z" fill="url(#cf-f2)" />
+        <path d="M-1 -46C5 -35 14 -28 13 -13C12 -2 6 3 0 3C-7 3 -14 -4 -13 -15C-12 -26 -4 -31 -1 -46z" fill="url(#cf-f3)" />
+        <ellipse cy="-9" rx="9" ry="12" fill="url(#cf-core)" />
+      </g>
       {[[-19, 10, 2], [-8, 12, 1.6], [5, 12, 2.1], [18, 10, 1.7]].map(([cx, cy, r], i) => (
-        <circle key={i} className={`cf-ember cf-ember--${i % 2}`} cx={cx} cy={cy} r={r} fill={i % 2 ? "#ffcf5a" : "#ff8a2e"} />
+        <circle key={i} cx={cx} cy={cy} r={r} fill={i % 2 ? "#ffcf5a" : "#ff8a2e"} />
       ))}
       {STONES.slice(4).map((s, i) => Stone(s, i + 1))}
       {SPARKS.map(([sx, dx, dy, r, s, d], i) => (

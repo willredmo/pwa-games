@@ -13,8 +13,8 @@
 //   how much is drawn, not how often.
 // - Idle motion (breathing, bobbing, blinking): High only; below it units
 //   stand still between actions, so a still board redraws less.
-// - Decorations (the title screen's duel, the result screen's confetti and
-//   embers): off below High. The HP bar blast stays on Medium.
+// - Decorations (the campfire's flames and sparks, the result screen's shower of
+//   confetti or embers): off below High. Medium keeps the fire's flicker. The HP bar blast stays on Medium.
 // - Low also drops screen shake, blood splats and wounds.
 // - Page blur behind panels (`backdrop-filter`): off on Medium and Low
 //   (App.css: html[data-graphics]).

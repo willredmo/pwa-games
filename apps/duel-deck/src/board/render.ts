@@ -34,6 +34,11 @@ const COLORS = {
   enemyEdge: "#f2a294",
   name: "#f6efe2",
   muted: "#b7abc9",
+  /** Your empty slots: dark wells with a dashed edge, clear of the paving (feedback jjwxxz51). */
+  empty: "rgba(18, 12, 34, 0.72)",
+  emptyEdge: "rgba(195, 184, 214, 0.55)",
+  emptyText: "#d6cce6",
+  frontEdge: "#9ecbf5",
   atkText: "#ffc65c",
   hpText: "#7fe0a0",
   hpTrack: "rgba(12, 9, 22, 0.55)",
@@ -754,7 +759,7 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
       const empty = !unit;
       roundRect(ctx, x, y, w, h, r);
       if (cute) ctx.fillStyle = empty ? "rgba(255, 143, 200, 0.07)" : side === "player" ? "rgba(122, 62, 128, 0.94)" : "rgba(96, 44, 82, 0.94)";
-      else ctx.fillStyle = empty ? "rgba(74, 48, 88, 0.32)" : spot === 0 ? COLORS.front[side] : COLORS.row[side];
+      else ctx.fillStyle = empty ? (side === "player" ? COLORS.empty : "rgba(18, 12, 34, 0.4)") : spot === 0 ? COLORS.front[side] : COLORS.row[side];
       ctx.fill();
       if (!cute && !empty) {
         ctx.fillStyle = weave(ctx);
@@ -764,7 +769,7 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
         const k = h * contentScale(h);
         ctx.font = `600 ${Math.round(Math.max(11, Math.min(17, (spot === 0 ? l.rowH : k) * 0.34)))}px ${FONT}`;
         ctx.textBaseline = "middle";
-        ctx.fillStyle = cute ? "rgba(255, 190, 224, 0.75)" : COLORS.muted;
+        ctx.fillStyle = cute ? "rgba(255, 190, 224, 0.75)" : spot === 0 || next ? COLORS.name : COLORS.emptyText;
         ctx.textAlign = spot === 0 ? "center" : "left";
         ctx.fillText(spot === 0 ? "Front slot" : next ? `Open slot ${spot + 1}` : `Slot ${spot + 1}`, spot === 0 ? x + w / 2 : x + k * 0.4, y + h / 2);
         if (next) {
@@ -798,6 +803,17 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = "rgba(255, 143, 200, 0.45)";
         ctx.stroke();
+      } else if (empty && side === "player") {
+        // Inset by half the line, so neighbouring slots' edges stay apart.
+        const lw = spot === 0 ? 2.5 : 1.75;
+        roundRect(ctx, x + lw / 2, y + lw / 2, w - lw, h - lw, r);
+        ctx.lineWidth = lw;
+        ctx.strokeStyle = spot === 0 ? COLORS.frontEdge : next ? COLORS.target : COLORS.emptyEdge;
+        if (next && !state.nextSlot!.can) ctx.globalAlpha = show * 0.6;
+        ctx.setLineDash(DASH_TARGET);
+        ctx.stroke();
+        ctx.setLineDash(NO_DASH);
+        ctx.globalAlpha = show;
       }
 
       if (isDrop && state.dropKind === "replace") {

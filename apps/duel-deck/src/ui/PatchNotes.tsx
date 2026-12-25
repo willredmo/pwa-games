@@ -19,10 +19,18 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
-    version: "2.0.3",
+    version: "2.0.4",
     date: "",
     draft: true,
     notes: [],
+  },
+  {
+    version: "2.0.3",
+    date: "2026-12-25",
+    notes: [
+      "👀 Empty slots are easy to see: dark with a dashed edge, blue for the front slot and gold for the one you can buy.",
+      "⚡ Lighter backgrounds for smoother play: a simpler campfire (still on Low graphics), and the victory confetti falls once instead of forever.",
+    ],
   },
   {
     version: "2.0.2",
