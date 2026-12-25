@@ -1421,7 +1421,7 @@ is the fallback while the art loads (and still draws Kawaii and Bloody details, 
   as its own chunk (~1.2 MB, ~48 KB gzipped; `preloadChibi()` in main.tsx). A unit's
   parts are rasterised the **first time it is drawn** on that side and look (300 px plus
   halvings, picked by drawn size), not at load: all twenty units on both sides would be
-  hundreds of MB of canvases on a phone. Until a set is ready the shape draws. Enemies
+  hundreds of MB of canvases on a phone. Until a set is ready nothing draws (2.0.0: the shapes used to flash up). Enemies
   are mirrored to face left and recoloured (`ENEMY_RECOLOUR`, blue to red); the Hoarder
   (pink) and Golden golem (gold) have little blue, so on them only details change.
   The board shows the mastered look at the cap (`masteredArt`).
