@@ -1,3 +1,5 @@
+> Superseded by `../GAME_DESIGN.md` (the whole-game plan). Kept as the first draft.
+
 # Ricochet Rogue — plan (draft, nothing built yet)
 
 Working title. A portrait, one-thumb brick breaker for iPhone, installed as a

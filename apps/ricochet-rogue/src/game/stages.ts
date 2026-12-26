@@ -8,14 +8,17 @@ import {
   type Vec, arcPts, circlePts, gothicArch, ngon, petalPts, polar, rectPts, rng, shrink, split2, starPts, subdiv,
 } from "./geom";
 
-export type BrickType = "gold" | "tnt" | "arm" | "wall";
+export type BrickType = "gold" | "tnt" | "arm" | "wall" | "regen" | "foil" | "ink" | "purse" | "seed" | "ghost" | "mirror" | "key";
 export interface DesignBrick { pts: Vec[]; v: number | null; role: string; type?: BrickType }
 export interface Design {
   id: string;
   name: string;
-  /** 1 easy … 3 hard; bosses come from designs with a core. */
-  tier: 1 | 2 | 3;
+  /** Which act the design belongs to. */
+  act: 1 | 2 | 3;
+  /** Has a gold core (good for elites). */
   boss?: boolean;
+  /** Rings that turn a step after each shot (phone coordinates). */
+  spins?: { roles: string[]; c: Vec; step: number }[];
   /** Health multiplier so designs that are harder to reach aren't also tougher. */
   hp?: number;
   colors: Record<string, string>;
@@ -191,7 +194,7 @@ function rose(): DesignBrick[] {
   }
   for (let i = 0; i < 16; i++) { const a0 = (i * Math.PI) / 8 + 0.04; b.push({ pts: arcPts(C[0], C[1], 77, 91, a0, a0 + Math.PI / 8 - 0.08), v: 14, role: "ring" }); }
   for (let i = 0; i < 16; i++) { const p = polar(C, 105, (i * Math.PI) / 8 + Math.PI / 16); b.push({ pts: circlePts(p[0], p[1], 10), v: 10, role: i % 2 ? "roundelA" : "roundelB" }); }
-  for (let i = 0; i < 24; i++) { const a0 = (i * Math.PI) / 12 + 0.03; b.push({ pts: arcPts(C[0], C[1], 120, 132, a0, a0 + Math.PI / 12 - 0.06), v: 8, role: i % 2 ? "outerA" : "outerB" }); }
+  for (let i = 0; i < 24; i++) { if (i % 6 === 3) continue; const a0 = (i * Math.PI) / 12 + 0.03; b.push({ pts: arcPts(C[0], C[1], 120, 132, a0, a0 + Math.PI / 12 - 0.06), v: 8, role: i % 2 ? "outerA" : "outerB" }); }
   for (const [x0, x1, ys] of [[66, 130, 500], [170, 223, 486], [263, 327, 500]]) {
     b.push({ pts: shrink(gothicArch(x0, x1, ys), 2.5), v: 12, role: "archhead" });
     const pw = (x1 - x0) / 2, ph = (612 - ys) / 3;
@@ -267,26 +270,38 @@ function lanterns(): DesignBrick[] {
 }
 
 const P = PAPER;
-export const DESIGNS: Design[] = [
-  { id: "lanterns", name: "Lanterns", tier: 1, build: lanterns, colors: { lantern0: P.red, lantern0b: P.crimson, lantern1: P.orange, lantern1b: P.rust, lantern2: P.gold, lantern2b: "#d6ad4e", cap: P.black, bird: P.blue, bird2: P.navy } },
-  { id: "crane", name: "Crane", tier: 1, hp: 0.85, build: crane, colors: { body: P.red, body2: P.crimson, wingL: P.red, wingR: P.crimson, neck: P.red, head: P.black, tail: P.crimson, boat0: P.blue, sail0: P.sky, boat1: P.teal, sail1: P.gold, boat2: P.plum, sail2: P.orange, confetti0: P.orange, confetti1: P.teal, confetti2: P.blue } },
-  { id: "composition", name: "Composition", tier: 1, hp: 0.85, build: composition, colors: { red: P.red, yellow: P.gold, blue: P.blue, black: P.black } },
-  { id: "jelly", name: "Jellyfish", tier: 1, hp: 0.7, build: jelly, colors: { bell0: P.pink, bell1: "#d97590", rim: P.plum, arm: P.sky, tentacle: P.mint, bubble: P.sky, starfish: P.orange } },
-  { id: "bloom", name: "Bloom", tier: 2, boss: true, hp: 0.85, build: bloom, colors: { core: P.gold, ring: P.orange, petalA: P.pink, petalB: "#d97590", stem: P.teal, leaf: P.mint } },
-  { id: "serpent", name: "Serpent", tier: 2, hp: 0.9, build: serpent, colors: { bodyA: P.teal, bodyB: P.mint, head: "#237a70", crystal: P.plum, gem: P.blue } },
-  { id: "geode", name: "Geode", tier: 2, boss: true, hp: 1.15, build: geode, colors: { core: P.gold, cluster: P.plum, shardA: "#8b6fa3", shardB: P.blue, rock: P.kraft } },
-  { id: "gears", name: "Gearworks", tier: 2, boss: true, hp: 1.15, build: gears, colors: { hub: P.gold, spoke: P.kraft, gbody: P.rust, tooth: "#b85a33", bolt: P.navy, rack: P.kraft } },
-  { id: "hive", name: "Hive", tier: 3, boss: true, hp: 1.5, build: hive, colors: { cell0: P.gold, cell1: P.orange, cell2: "#d6ad4e", drip: P.gold } },
-  { id: "fortress", name: "Fortress", tier: 3, hp: 0.9, build: fortress, colors: { wall: P.kraft, tower: "#b48a57", arch: P.rust, crenel: "#dcc093", window: P.sky } },
-  { id: "orbit", name: "Orbit", tier: 3, boss: true, hp: 0.9, build: orbit, colors: { core: P.gold, ring0: P.sky, ring1: P.blue, ring2: P.navy, ring3: P.plum, ring4: P.pink, moon: P.teal, moonring: P.mint, star: P.gold } },
-  { id: "rose", name: "Rose Window", tier: 3, boss: true, hp: 0.9, build: rose, colors: { core: P.gold, petalA: P.red, petalB: P.crimson, ring: P.navy, roundelA: P.gold, roundelB: P.teal, outerA: P.blue, outerB: P.plum, archhead: P.navy, pane0: P.red, pane1: P.blue, pane2: P.gold } },
+export const BASE_DESIGNS: Design[] = [
+  { id: "lanterns", name: "Lanterns", act: 1, build: lanterns, colors: { lantern0: P.red, lantern0b: P.crimson, lantern1: P.orange, lantern1b: P.rust, lantern2: P.gold, lantern2b: "#d6ad4e", cap: P.black, bird: P.blue, bird2: P.navy } },
+  { id: "crane", name: "Crane", act: 1, hp: 0.85, build: crane, colors: { body: P.red, body2: P.crimson, wingL: P.red, wingR: P.crimson, neck: P.red, head: P.black, tail: P.crimson, boat0: P.blue, sail0: P.sky, boat1: P.teal, sail1: P.gold, boat2: P.plum, sail2: P.orange, confetti0: P.orange, confetti1: P.teal, confetti2: P.blue } },
+  { id: "composition", name: "Composition", act: 1, hp: 0.85, build: composition, colors: { red: P.red, yellow: P.gold, blue: P.blue, black: P.black } },
+  { id: "jelly", name: "Jellyfish", act: 1, hp: 0.7, build: jelly, colors: { bell0: P.pink, bell1: "#d97590", rim: P.plum, arm: P.sky, tentacle: P.mint, bubble: P.sky, starfish: P.orange } },
+  { id: "bloom", name: "Bloom", act: 2, boss: true, hp: 0.65, build: bloom, colors: { core: P.gold, ring: P.orange, petalA: P.pink, petalB: "#d97590", stem: P.teal, leaf: P.mint } },
+  { id: "serpent", name: "Serpent", act: 2, hp: 0.9, build: serpent, colors: { bodyA: P.teal, bodyB: P.mint, head: "#237a70", crystal: P.plum, gem: P.blue } },
+  { id: "geode", name: "Geode", act: 2, boss: true, hp: 0.95, build: geode, colors: { core: P.gold, cluster: P.plum, shardA: "#8b6fa3", shardB: P.blue, rock: P.kraft } },
+  { id: "gears", name: "Gearworks", act: 2, boss: true, hp: 1.15, build: gears, colors: { hub: P.gold, spoke: P.kraft, gbody: P.rust, tooth: "#b85a33", bolt: P.navy, rack: P.kraft } },
+  { id: "hive", name: "Hive", act: 3, boss: true, hp: 1.5, build: hive, colors: { cell0: P.gold, cell1: P.orange, cell2: "#d6ad4e", drip: P.gold } },
+  { id: "fortress", name: "Fortress", act: 3, hp: 0.8, build: fortress, colors: { wall: P.kraft, tower: "#b48a57", arch: P.rust, crenel: "#dcc093", window: P.sky } },
+  { id: "orbit", name: "Orbit", act: 3, boss: true, spins: [{ roles: ["ring1"], c: [196.5, 300], step: 0.2 }, { roles: ["ring3"], c: [196.5, 300], step: -0.15 }], hp: 0.8, build: orbit, colors: { core: P.gold, ring0: P.sky, ring1: P.blue, ring2: P.navy, ring3: P.plum, ring4: P.pink, moon: P.teal, moonring: P.mint, star: P.gold } },
+  { id: "rose", name: "Rose Window", act: 3, boss: true, spins: [{ roles: ["outerA", "outerB"], c: [196.5, 288], step: 0.13 }], hp: 0.6, build: rose, colors: { core: P.gold, petalA: P.red, petalB: P.crimson, ring: P.navy, roundelA: P.gold, roundelB: P.teal, outerA: P.blue, outerB: P.plum, archhead: P.navy, pane0: P.red, pane1: P.blue, pane2: P.gold } },
 ];
 
-export const designById = (id: string) => DESIGNS.find((d) => d.id === id) ?? DESIGNS[0];
+export interface BuiltBrick extends DesignBrick { pivot?: Vec; spin?: number }
 
-/** A design's bricks in board space, mirrored left-right if asked. */
-export function buildDesign(d: Design, mirror: boolean): DesignBrick[] {
-  const out = T(d.build());
+/** A design's bricks in board space, mirrored left-right if asked; spinners get their pivot. */
+export function buildDesign(d: Design, mirror: boolean): BuiltBrick[] {
+  const out: BuiltBrick[] = T(d.build());
+  for (const sp of d.spins ?? []) {
+    const c: Vec = [sp.c[0] - X0, sp.c[1] - Y0];
+    for (const b of out) if (sp.roles.includes(b.role)) { b.pivot = c; b.spin = sp.step; }
+  }
   if (!mirror) return out;
-  return out.map((b) => ({ ...b, pts: b.pts.map(([x, y]) => [369 - x, y] as Vec).reverse() }));
+  return out.map((b) => ({
+    ...b,
+    pts: b.pts.map(([x, y]) => [369 - x, y] as Vec).reverse(),
+    pivot: b.pivot ? ([369 - b.pivot[0], b.pivot[1]] as Vec) : undefined,
+    spin: b.spin ? -b.spin : undefined,
+  }));
 }
+
+/** Phone coordinates to board coordinates, for designs written elsewhere. */
+export const toBoard = T;

@@ -1,5 +1,6 @@
-import { type ReactNode, useState } from "react";
-import { KINDS, PERKS, type Kind, type Loadout, type PerkId, type Perks, type Reward, rewardColor, rewardDesc, rewardTitle } from "./game/content";
+import { type ReactNode, useEffect, useState } from "react";
+import { onAchievement } from "./game/meta";
+import { KINDS, PERKS, RARITY_COLOR, type Kind, type Loadout, type PerkId, type Perks, type Reward, rewardColor, rewardDesc, rewardTitle } from "./game/content";
 
 /** A folded paper diamond in a colour (projectile icon). */
 export function Diamond({ color, size = 14 }: { color: string; size?: number }) {
@@ -59,26 +60,32 @@ export function Tray(p: {
   loadout: Loadout;
   order: Kind[];
   perks: Perks;
+  upgrades?: Kind[];
   onFront: (k: Kind) => void;
   busy: boolean;
   speed: number;
   onSpeed: () => void;
   onRecall: () => void;
 }) {
-  const [tip, setTip] = useState<PerkId | null>(null);
+  const [tip, setTip] = useState<{ t: string; d: string } | null>(null);
   const kinds = p.order.filter((k) => p.loadout[k] > 0);
   const perks = (Object.keys(p.perks) as PerkId[]).filter((id) => (p.perks[id] ?? 0) > 0);
   return (
     <footer className="tray">
       <div className="tray-sheet">
         <div className="chips" role="list" aria-label="Volley, in firing order">
-          {kinds.map((k, i) => (
-            <button key={k} className={"chip" + (i === 0 ? " first" : "")} role="listitem" disabled={p.busy || i === 0} onClick={() => p.onFront(k)} title={i === 0 ? "Fires first" : "Tap to fire these first"}>
-              <Diamond color={KINDS[k].color} size={18} />
-              <span className="chip-n">×{p.loadout[k]}</span>
-              <span className="chip-name">{KINDS[k].name}</span>
-            </button>
-          ))}
+          {kinds.map((k, i) => {
+            const up = p.upgrades?.includes(k);
+            return (
+              <button key={k} className={"chip" + (i === 0 ? " first" : "")} role="listitem" disabled={p.busy}
+                onClick={() => (i === 0 ? setTip({ t: KINDS[k].name + (up ? "+" : ""), d: up ? KINDS[k].up : KINDS[k].desc }) : p.onFront(k))}
+                aria-label={`${p.loadout[k]} ${KINDS[k].name}${up ? " upgraded" : ""}${i === 0 ? ", fires first" : ", tap to fire first"}`}>
+                <Diamond color={KINDS[k].color} size={18} />
+                <span className="chip-n">×{p.loadout[k]}</span>
+                <span className="chip-name">{KINDS[k].name}{up ? "+" : ""}</span>
+              </button>
+            );
+          })}
         </div>
         <div className="relics">
           {p.busy ? (
@@ -91,7 +98,7 @@ export function Tray(p: {
               <span className="relics-label">Relics</span>
               {perks.length === 0 && <span className="relics-none">none yet</span>}
               {perks.map((id) => (
-                <button key={id} className="relic" style={{ background: PERKS[id].color }} onClick={() => setTip(tip === id ? null : id)} aria-label={PERKS[id].name}>
+                <button key={id} className="relic" style={{ background: RARITY_COLOR[PERKS[id].rarity] }} onClick={() => setTip(tip?.t === PERKS[id].name ? null : { t: PERKS[id].name, d: PERKS[id].desc })} aria-label={PERKS[id].name}>
                   {PERKS[id].glyph}
                   {(p.perks[id] ?? 0) > 1 && <sub>{p.perks[id]}</sub>}
                 </button>
@@ -101,7 +108,7 @@ export function Tray(p: {
         </div>
         {tip && !p.busy && (
           <div className="relic-tip" onClick={() => setTip(null)}>
-            <b>{PERKS[tip].name}</b> {PERKS[tip].desc}
+            <b>{tip.t}</b> {tip.d}
           </div>
         )}
       </div>
@@ -110,13 +117,15 @@ export function Tray(p: {
 }
 
 export function RewardCard({ r, onPick, price, disabled, sold }: { r: Reward; onPick: () => void; price?: number; disabled?: boolean; sold?: boolean }) {
+  const rarity = r.kind === "perk" ? PERKS[r.id].rarity : null;
   return (
-    <button className={"card" + (sold ? " sold" : "")} onClick={onPick} disabled={disabled || sold}>
+    <button className={"card" + (sold ? " sold" : "") + (rarity ? " r-" + rarity : "")} onClick={onPick} disabled={disabled || sold}>
       <span className="card-icon">
-        {r.kind === "ball" ? <Diamond color={rewardColor(r)} size={30} /> : <span className="card-glyph" style={{ background: rewardColor(r) }}>{PERKS[r.id].glyph}</span>}
+        {r.kind === "perk" ? <span className="card-glyph" style={{ background: rewardColor(r) }}>{PERKS[r.id].glyph}</span>
+          : <span className="card-ball"><Diamond color={rewardColor(r)} size={30} />{r.kind === "upgrade" && <b>+</b>}</span>}
       </span>
       <span className="card-body">
-        <span className="card-title">{rewardTitle(r)}</span>
+        <span className="card-title">{rewardTitle(r)}{rarity && rarity !== "common" && <small className="rarity">{rarity}</small>}</span>
         <span className="card-desc">{rewardDesc(r)}</span>
       </span>
       {price != null && (
@@ -128,25 +137,49 @@ export function RewardCard({ r, onPick, price, disabled, sold }: { r: Reward; on
   );
 }
 
-export function Sheet({ title, children, sub }: { title: string; sub?: ReactNode; children: ReactNode }) {
+export function Sheet({ title, children, sub, onClose, wide }: { title: string; sub?: ReactNode; children: ReactNode; onClose?: () => void; wide?: boolean }) {
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="sheet">
+    <div className="overlay" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+      <div className={"sheet" + (wide ? " wide" : "")} onClick={(e) => e.stopPropagation()}>
+        {onClose && <button className="sheet-x" onClick={onClose} aria-label="Close">✕</button>}
         <h2>{title}</h2>
-        {sub && <p className="sheet-sub">{sub}</p>}
+        {sub && <div className="sheet-sub">{sub}</div>}
         {children}
       </div>
     </div>
   );
 }
 
+/** A small note that slides in at the top (achievements, chests). */
+export function Toasts() {
+  const [list, setList] = useState<{ id: number; text: string; sub: string }[]>([]);
+  useEffect(() => {
+    let n = 0;
+    const push = (text: string, sub: string) => {
+      const id = ++n;
+      setList((l) => [...l, { id, text, sub }]);
+      window.setTimeout(() => setList((l) => l.filter((x) => x.id !== id)), 3200);
+    };
+    toastFn = push;
+    onAchievement((a) => push(`Achievement: ${a.name}`, a.desc));
+    return () => { toastFn = null; onAchievement(null); };
+  }, []);
+  return (
+    <div className="toasts" aria-live="polite">
+      {list.map((t) => <div key={t.id} className="toast"><b>{t.text}</b><span>{t.sub}</span></div>)}
+    </div>
+  );
+}
+let toastFn: ((text: string, sub: string) => void) | null = null;
+export const toast = (text: string, sub = "") => toastFn?.(text, sub);
+
 export function Help() {
   return (
     <div className="help">
-      <p><b>Aim:</b> touch anywhere and drag back, like a slingshot. The dashed line shows where your volley goes. Let go to fire; drag back to where you started to cancel.</p>
-      <p><b>Bricks</b> lose 1 per hit (more with Heavy and upgrades) and tear away at 0. Grey striped bricks are armoured: always 1 per hit. Black ✸ bricks explode.</p>
-      <p><b>The launcher moves</b> to where your first ball lands.</p>
-      <p><b>Run:</b> clear each picture in a few shots. Out of shots costs a heart. Pick a reward after each stage; every fifth is a boss that heals between shots.</p>
+      <p><b>Aim:</b> touch anywhere and drag down, like a slingshot: the balls fly the opposite way. The dashed line shows where they go. Let go to fire; slide back up to where you started to cancel. (Prefer pointing at the target? Settings → Aim → Aim at finger.)</p>
+      <p><b>Bricks</b> lose 1 per hit (more with Heavy, relics and upgrades) and tear away at 0. The launcher moves to where your first ball lands.</p>
+      <p><b>Special bricks:</b> striped grey card stock takes 1 per hit · ✸ firecrackers explode · ¢ purses drop coins · ↻ folded paper heals if you miss it · a shiny foil edge blocks hits from that side · ● ink shortens your aim · ✿ seed packets sprout · dashed ghost paper is only there every other shot · striped mirrors split a ball · a key opens the chest.</p>
+      <p><b>Run:</b> three acts, each a map: pick your path to the boss. Clear each picture in a few shots; out of shots costs a heart and gives you 2 more. Bosses show their next move above the board.</p>
       <p><b>Endless:</b> bricks drop a row after every shot. Don't let them reach the bottom.</p>
       <p>Touch <b>+1</b> squares for another ball and gold for coins. Tap a ball type in the tray to fire it first.</p>
     </div>

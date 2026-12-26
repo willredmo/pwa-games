@@ -1,29 +1,86 @@
-import { useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { RunGame } from "./RunGame";
 import { EndlessGame } from "./EndlessGame";
-import { newRun, type RunState } from "./game/run";
-import { newEndless, type EndlessState } from "./game/endless";
-import { loadBest, loadEndless, loadRun, markHelpSeen, saveEndless, saveRun, seenHelp } from "./storage";
-import { Help, Sheet } from "./ui";
+import { newRun, ACT_NAMES, type RunState } from "./game/run";
+import { newEndless, type EndlessState, type Style } from "./game/endless";
+import { BASE_KINDS } from "./game/content";
+import { dailySeed, poolOf, today, workshopItems } from "./game/meta";
+import { setMusicAct } from "./game/music";
+import { hadOldRun, loadBest, loadEndless, loadMeta, loadRun, saveEndless, saveMeta, saveRun } from "./storage";
+import { getSettings, onSettings, reducedMotion, type Settings } from "./settings";
+import { Help, Sheet, Toasts } from "./ui";
 import { UpdatePrompt } from "./UpdatePrompt";
+import { PatchNotes, hasUnseenNotes } from "./PatchNotes";
+import { AlbumPage, NewRunSheet, SettingsPage, Shard, StyleSheet, WorkshopPage } from "./Menus";
+import { DevStages, showDevStages } from "./DevStages";
+import "./menus.css";
 
-type Screen = { at: "menu" } | { at: "run"; run: RunState; key: number } | { at: "endless"; st: EndlessState; key: number };
+type Screen =
+  | { at: "menu" }
+  | { at: "workshop" }
+  | { at: "album" }
+  | { at: "settings" }
+  | { at: "run"; run: RunState; key: number }
+  | { at: "endless"; st: EndlessState; key: number };
+
+type Popup = null | "help" | "notes" | "newRun" | "style" | "dailyConfirm" | "oldRun";
+
+/** Root classes for settings that change layout or motion. */
+function applyRoot(s: Settings) {
+  const c = document.documentElement.classList;
+  c.toggle("left", s.leftHanded);
+  c.toggle("reduce-motion", reducedMotion());
+}
 
 export default function App() {
+  if (showDevStages()) return <DevStages />;
+  return <Game />;
+}
+
+function Game() {
   const [screen, setScreen] = useState<Screen>({ at: "menu" });
-  const [help, setHelp] = useState(false);
-  const menu = () => setScreen({ at: "menu" });
-  const startRun = () => {
-    const run = newRun();
+  // hadOldRun has to be read before loadRun drops the old save
+  const [popup, setPopup] = useState<Popup>(() => (hadOldRun() ? "oldRun" : null));
+  const [, bump] = useReducer((x: number) => x + 1, 0);
+  const meta = loadMeta();
+
+  useEffect(() => {
+    applyRoot(getSettings());
+    const off = onSettings(applyRoot);
+    const mq = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+    const onMq = () => applyRoot(getSettings());
+    mq?.addEventListener?.("change", onMq);
+    return () => { off(); mq?.removeEventListener?.("change", onMq); };
+  }, []);
+  useEffect(() => { if (screen.at !== "run") setMusicAct(0); }, [screen.at]);
+
+  const menu = () => { setScreen({ at: "menu" }); bump(); };
+  const close = () => setPopup(null);
+
+  const startRun = (fold: string, crease: number) => {
+    const tutorial = !meta.tutorialDone;
+    const run = newRun({ fold, crease, pool: poolOf(meta), tutorial });
+    if (tutorial) { meta.tutorialDone = true; saveMeta(); }
     saveRun(run);
+    setPopup(null);
     setScreen({ at: "run", run, key: Date.now() });
-    if (!seenHelp()) { setHelp(true); markHelpSeen(); }
   };
-  const startEndless = () => {
-    const st = newEndless();
+  const startDaily = () => {
+    const date = today();
+    const run = newRun({ seed: dailySeed(date), fold: "classic", crease: 0, daily: date, pool: { kinds: BASE_KINDS.slice(), packs: ["base"] } });
+    saveRun(run);
+    setPopup(null);
+    setScreen({ at: "run", run, key: Date.now() });
+  };
+  const startEndless = (style: Style) => {
+    const st = newEndless(poolOf(meta), style);
     saveEndless(st);
+    setPopup(null);
     setScreen({ at: "endless", st, key: Date.now() });
-    if (!seenHelp()) { setHelp(true); markHelpSeen(); }
+  };
+  const newEndlessGame = () => {
+    if (meta.styles.length > 1) { setScreen({ at: "menu" }); setPopup("style"); }
+    else startEndless("classic");
   };
 
   return (
@@ -31,48 +88,104 @@ export default function App() {
       {screen.at === "menu" && (
         <Menu
           onContinue={(run) => setScreen({ at: "run", run, key: Date.now() })}
-          onNewRun={startRun}
-          onEndless={() => {
-            const st = loadEndless();
-            if (st) setScreen({ at: "endless", st, key: Date.now() });
-            else startEndless();
+          onNewRun={() => setPopup("newRun")}
+          onDaily={(run) => {
+            if (run?.daily === today()) setScreen({ at: "run", run, key: Date.now() });
+            else if (run) setPopup("dailyConfirm");
+            else startDaily();
           }}
-          onNewEndless={startEndless}
-          onHelp={() => setHelp(true)}
+          onEndless={(st) => (st ? setScreen({ at: "endless", st, key: Date.now() }) : newEndlessGame())}
+          onNewEndless={newEndlessGame}
+          go={(at) => setScreen({ at })}
+          onPopup={setPopup}
         />
       )}
-      {screen.at === "run" && <RunGame key={screen.key} initial={screen.run} onExit={menu} onNewRun={startRun} />}
-      {screen.at === "endless" && <EndlessGame key={screen.key} initial={screen.st} onExit={menu} onNew={startEndless} />}
-      {help && (
-        <Sheet title="How to play">
+      {screen.at === "workshop" && <WorkshopPage meta={meta} onBack={menu} onChange={bump} />}
+      {screen.at === "album" && <AlbumPage meta={meta} onBack={menu} />}
+      {screen.at === "settings" && <SettingsPage onBack={menu} onReset={bump} />}
+      {screen.at === "run" && <RunGame key={screen.key} initial={screen.run} onExit={menu} onNewRun={() => { menu(); setPopup("newRun"); }} />}
+      {screen.at === "endless" && <EndlessGame key={screen.key} initial={screen.st} onExit={menu} onNew={newEndlessGame} />}
+
+      {popup === "help" && (
+        <Sheet title="How to play" onClose={close}>
           <Help />
-          <div className="row"><button className="btn" onClick={() => setHelp(false)}>Got it</button></div>
+          <div className="row"><button className="btn" onClick={close}>Got it</button></div>
         </Sheet>
       )}
+      {popup === "notes" && <PatchNotes onClose={() => { close(); bump(); }} />}
+      {popup === "newRun" && <NewRunSheet meta={meta} onStart={startRun} onClose={close} />}
+      {popup === "style" && <StyleSheet meta={meta} onStart={startEndless} onClose={close} />}
+      {popup === "dailyConfirm" && (
+        <Sheet title="Daily Fold" sub="You have a run in progress. Starting today's fold ends it." onClose={close}>
+          <div className="stack">
+            <button className="btn" onClick={startDaily}>End it and start the daily</button>
+            <button className="btn ghost" onClick={close}>Keep my run</button>
+          </div>
+        </Sheet>
+      )}
+      {popup === "oldRun" && (
+        <Sheet title="Runs have changed" onClose={close}>
+          <p className="sheet-text">Runs now have three acts, so the run you had going in 0.1 couldn't carry over. Your bests are kept. Sorry about that!</p>
+          <div className="row"><button className="btn" onClick={close}>OK</button></div>
+        </Sheet>
+      )}
+      <Toasts />
       <UpdatePrompt />
     </>
   );
 }
 
-function Menu(p: { onContinue: (r: RunState) => void; onNewRun: () => void; onEndless: () => void; onNewEndless: () => void; onHelp: () => void }) {
+const ROMAN = ["", "I", "II", "III", "IV"];
+
+function Menu(p: {
+  onContinue: (r: RunState) => void;
+  onNewRun: () => void;
+  onDaily: (run: RunState | null) => void;
+  onEndless: (st: EndlessState | null) => void;
+  onNewEndless: () => void;
+  go: (at: "workshop" | "album" | "settings") => void;
+  onPopup: (p: Popup) => void;
+}) {
   const [run] = useState(loadRun);
   const [endless] = useState(loadEndless);
+  const meta = loadMeta();
   const best = loadBest();
+  const daily = meta.daily[today()];
+  const dailyInProgress = run?.daily === today();
+  const unseen = hasUnseenNotes();
+  const canBuy = workshopItems(meta).some((it) => it.cost <= meta.shards);
   return (
     <main className="menu">
+      <div className="menu-shards" aria-label={`${meta.shards} shards`}><Shard size={16} /> {meta.shards}</div>
       <Crane />
       <h1>Ricochet Rogue</h1>
       <p className="tagline">Fold, aim, tear through paper.</p>
       <div className="stack menu-buttons">
-        {run && <button className="btn" onClick={() => p.onContinue(run)}>Continue run <small>floor {run.floor}</small></button>}
-        <button className={"btn" + (run ? " ghost" : "")} onClick={p.onNewRun}>{run ? "New run" : "Start a run"}</button>
-        <button className="btn ghost" onClick={p.onEndless}>{endless ? <>Continue endless <small>turn {endless.turn}</small></> : "Endless"}</button>
+        {run && !run.daily && (
+          <button className="btn" onClick={() => p.onContinue(run)}>
+            Continue run <small>act {ROMAN[run.act] ?? run.act}{ACT_NAMES[run.act] ? ` · ${ACT_NAMES[run.act]}` : ""}</small>
+          </button>
+        )}
+        <button className={"btn" + (run && !run.daily ? " ghost" : "")} onClick={p.onNewRun}>{run ? "New run" : "Start a run"}</button>
+        <button className="btn ghost" onClick={() => p.onDaily(run)}>
+          {dailyInProgress ? <>Continue daily <small>act {ROMAN[run!.act] ?? run!.act}</small></> : "Daily Fold"}
+          {!dailyInProgress && daily && <small>today: {daily.won ? "won" : `${daily.best} stages`}</small>}
+        </button>
+        <button className="btn ghost" onClick={() => p.onEndless(endless)}>{endless ? <>Continue endless <small>turn {endless.turn}</small></> : "Endless"}</button>
         {endless && <button className="btn ghost quiet" onClick={p.onNewEndless}>New endless game</button>}
-        <button className="btn ghost quiet" onClick={p.onHelp}>How to play</button>
+        <div className="menu-trio">
+          <button className="btn ghost" onClick={() => p.go("workshop")}>Workshop{canBuy && <span className="dot" aria-label="(something to buy)" />}</button>
+          <button className="btn ghost" onClick={() => p.go("album")}>Album</button>
+          <button className="btn ghost" onClick={() => p.go("settings")}>Settings</button>
+        </div>
+        <div className="menu-duo">
+          <button className="btn ghost quiet" onClick={() => p.onPopup("help")}>How to play</button>
+          <button className="btn ghost quiet" onClick={() => p.onPopup("notes")}>What's new{unseen && <span className="dot" aria-label="(new)" />}</button>
+        </div>
       </div>
       <dl className="bests">
-        <div><dt>Best run</dt><dd>{best.floor ? `floor ${best.floor}` : "—"}</dd></div>
-        <div><dt>Best endless</dt><dd>{best.endless ? `${best.endless} turns` : "—"}</dd></div>
+        <div><dt>Best run</dt><dd>{meta.stats.wins ? `${meta.stats.wins} win${meta.stats.wins === 1 ? "" : "s"}` : best.floor ? `floor ${best.floor}` : "—"}</dd></div>
+        <div><dt>Best endless</dt><dd>{Math.max(best.endless, meta.stats.bestTurn) ? `${Math.max(best.endless, meta.stats.bestTurn)} turns` : "—"}</dd></div>
       </dl>
       <p className="version">v{__APP_VERSION__}</p>
     </main>
