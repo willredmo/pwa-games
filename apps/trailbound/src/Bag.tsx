@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BASE, ENEMIES, GEAR, SLOT, SLOTS, STAT, STATS, armsOf, chestsWith, dropper, gear, grantText, isBig, type Gear, type Slot, type Stat, type Stats } from "./data";
+import { BASE, ENEMIES, GEAR, RANKS, SLOT, SLOTS, STAT, STATS, armsOf, chestsWith, dropper, gear, grantText, isBig, itemLevel, rankOf, type Gear, type Slot, type Stat, type Stats } from "./data";
 import { HeroPicker } from "./HeroPicker";
 import { HeroFigure, heroLook } from "./heroes";
 import { SLOT_PATH, STAR_PATH, STAT_PATH, gearIcon } from "./icons";
@@ -200,11 +200,12 @@ function Items({ s, look, onChange }: { s: GameState; look: string; onChange: ()
         key={id}
         className={`slot ${slot === id ? "slot--pick" : ""} ${g ? "" : shut ? "slot--shut" : "slot--free"}`}
         aria-pressed={slot === id}
-        aria-label={`${SLOT[id].name}: ${g ? g.name : shut ? `opens at level ${SLOT[id].level}` : "empty"}${waiting ? ", better piece in the bag" : ""}`}
+        aria-label={`${SLOT[id].name}: ${g ? `${g.name}, level ${itemLevel(g)}` : shut ? `opens at level ${SLOT[id].level}` : "empty"}${waiting ? ", better piece in the bag" : ""}`}
         onClick={() => open(id)}
       >
         <span className="slot__box">
           <Icon d={g ? gearIcon(g) : SLOT_PATH[id]} size={30} color={g ? g.color : shut ? "#b9ab90" : "#a8946a"} />
+          {g && <span className="slot__lv" style={{ background: rankOf(g).color }}>{itemLevel(g)}</span>}
           {waiting && <span className="tile__up" aria-hidden>▲</span>}
         </span>
         <span className="slot__name">{shut ? `Level ${SLOT[id].level}` : SLOT[id].name}</span>
@@ -250,7 +251,7 @@ function Items({ s, look, onChange }: { s: GameState; look: string; onChange: ()
               key={g.id}
               className={`tile ${g === pick ? "tile--pick" : ""} ${n ? "" : "tile--none"}`}
               aria-pressed={g === pick}
-              aria-label={[g.name, worn ? "in use" : "", isNew ? "new" : "", up ? "better than what you wear" : "", n ? (n > 1 ? `${n} copies` : "") : "not found yet"].filter(Boolean).join(", ")}
+              aria-label={[g.name, `level ${itemLevel(g)}, ${rankOf(g).name}`, worn ? "in use" : "", isNew ? "new" : "", up ? "better than what you wear" : "", n ? (n > 1 ? `${n} copies` : "") : "not found yet"].filter(Boolean).join(", ")}
               onClick={() => {
                 choose(g);
                 // The card may be scrolled away above the grid.
@@ -258,7 +259,7 @@ function Items({ s, look, onChange }: { s: GameState; look: string; onChange: ()
               }}
             >
               <Icon d={gearIcon(g)} size={34} color={n ? g.color : "#b9ab90"} />
-              {worn && <span className="tile__worn">In use</span>}
+              <span className="tile__lv" style={{ background: rankOf(g).color }}>Lv {itemLevel(g)}{worn && " · In use"}</span>
               {up && <span className="tile__up" aria-hidden>▲</span>}
               {n > 1 && <span className="tile__n">×{n}</span>}
               {isNew && <span className="tile__new">New</span>}
@@ -267,6 +268,7 @@ function Items({ s, look, onChange }: { s: GameState; look: string; onChange: ()
           );
         })}
       </div>
+      <p className="note">Item levels run from 1 ({RANKS[0].name}) to {RANKS.length} ({RANKS[RANKS.length - 1].name}). Higher levels lie further from camp.</p>
       {count > 0 && (
         <button
           className={`scrap ${sure ? "scrap--sure" : ""}`}
@@ -311,6 +313,7 @@ function Detail({ g, s, onChange }: { g: Gear; s: GameState; onChange: () => voi
         <span className="detail__art"><Icon d={gearIcon(g)} size={40} color={own ? g.color : "#b9ab90"} /></span>
         <div className="gear__info">
           <div className="gear__name">{g.name}</div>
+          <div className="gear__lv" style={{ background: rankOf(g).color }}>Level {itemLevel(g)} · {rankOf(g).name}</div>
           <div className="muted">{SLOT[g.slot].name}{g.kind === "weapon" ? ` · ${LOOK_NAME[g.look] ?? g.look}` : ""}{own > 1 ? ` · ${own} copies` : ""}</div>
         </div>
         {own > 0 && (
@@ -334,7 +337,7 @@ function Detail({ g, s, onChange }: { g: Gear; s: GameState; onChange: () => voi
           })}
         </ul>
       )}
-      {out && <p className="muted">Compared with {out.name}, which you're {g.slot === "weapon" ? "using" : "wearing"}.</p>}
+      {out && <p className="muted">Compared with {out.name} (level {itemLevel(out)}), which you're {g.slot === "weapon" ? "using" : "wearing"}.</p>}
       {own > 0 ? (
         <div className="detail__acts">
           {on ? (

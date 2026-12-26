@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { BASE, DEADLY, ENEMIES, GEAR, LEVEL_BONUS, REVENGE, SKILLS, SLOTS, SPIRIT_LOSS, SPIRIT_TIME, STATS, armsOf, gear, grantText, isBig, levelOf, short, taper, tradeText, type StatInfo } from "./data";
+import { BASE, DEADLY, ENEMIES, GEAR, LEVEL_BONUS, REVENGE, SKILLS, SLOTS, SPIRIT_LOSS, SPIRIT_TIME, STATS, armsOf, gear, grantText, isBig, itemLevel, levelOf, rankOf, short, taper, tradeText, type StatInfo } from "./data";
 import { Bag } from "./Bag";
 import { BAG_PATH, CHART_PATH, MAP_PATH, SKILL_PATH, STAR_PATH, STAT_PATH } from "./icons";
 import { heroDps, leftIn, maxHp, newState, pointsLeft, rank, respawn, skillState, slotOpen, threat, toSave, travel, update, wakeSpot, wornList, type GameState } from "./sim";
@@ -142,7 +142,7 @@ export function Game({ save, settings, onSettings, onQuit }: { save: Save | null
           : st.worn[g.slot] === g ? "You put it on."
           : !slotOpen(st, g.slot) ? `Its slot opens at level ${SLOTS.find((x) => x.id === g.slot)!.level}.`
           : "It's in your bag.";
-        showBanner(ev.chest ? `Chest: ${g.name}` : g.name, sub, 4);
+        showBanner(ev.chest ? `Chest: ${g.name}` : g.name, `Level ${itemLevel(g)}, ${rankOf(g).name}. ${sub}`, 4);
       } else if (ev.levelUp) {
         const opened = SLOTS.filter((x) => x.level > level && x.level <= ev.levelUp!.level);
         showBanner(

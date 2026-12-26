@@ -19,6 +19,7 @@ game's `save.v1` is left alone and not read).
 - **The hero attacks at full reach**, sleeping creatures too; a dashed ring shows the reach. No hidden wake range.
 - To find: 30 chests off the trails (`CHEST_LOOT`), 12 campfires besides the camp's (`FIRES`: walk up to light; heal, travel
   between them when nothing is fighting, get up there), and a map under fog (`seen`).
+  The big map washes a zone gold with a tick once all its creatures are beaten; camps are red dots, green when beaten.
 - Every kill adds that creature's `grants` for good and gives XP. No gold. A level heals, adds
   `LEVEL_BONUS` health and damage and one skill point. No top level. XP isn't saved: `levelOf`
   works it out from the kill counts, as `statsFrom` does the stats.
@@ -27,6 +28,7 @@ game's `save.v1` is left alone and not read).
 - **Typed gear slots** (the user's call): weapon, body, helmet, boots, gloves, charm (`SLOTS`, opening
   at levels 1 to 18). One piece each, one weapon in hand (`s.weapon`). `swung` counts swings for
   every-Nth-hit traits. An item found for an empty open slot is worn at once.
+  Items show a level, 1 to 8 (`itemLevel`, `tier` + 1), with a rank name and colour (`RANKS`).
 - Weapon styles: `shoot` (arrow, orb, boomerang), `quake`, `lance`, `arc`, `combo`, `venom`,
   `blast`, `reap`, `sweep`, plus `pace` and `heft`.
 - **Dying loses nothing for good.** The hero's spirit stays at a grave where they

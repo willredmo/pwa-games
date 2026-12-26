@@ -824,6 +824,14 @@ export const CHEST_LOOT: string[] = [
 ];
 /** What a weapon does to each hit and to the pace of attacks. */
 export const armsOf = (w: Weapon): Arms => ({ mul: hitMul(w), pace: w.pace ?? 1 });
+/** Item levels, 1 to 8: how far out a piece comes from, so how strong it is. White text sits on `color`. */
+export const RANKS = [
+  { name: "Basic", color: "#6f675f" }, { name: "Common", color: "#5d7285" }, { name: "Uncommon", color: "#2f7d3f" }, { name: "Rare", color: "#2468b4" },
+  { name: "Epic", color: "#7a42b8" }, { name: "Heroic", color: "#b0318a" }, { name: "Legendary", color: "#b35a00" }, { name: "Mythic", color: "#c02f2f" },
+];
+export const itemLevel = (g: Gear) => g.tier + 1;
+export const rankOf = (g: Gear) => RANKS[g.tier];
+
 export const gear = (id: string) => GEAR.find((g) => g.id === id);
 /** Who drops an item; nobody if it only comes from chests. */
 export const dropper = (id: string) => Object.values(ENEMIES).find((e) => e.drops?.includes(id));

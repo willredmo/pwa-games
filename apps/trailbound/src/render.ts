@@ -2,9 +2,9 @@ import { drawEnemy, drawGrave, drawHero, drawIcon, drawStat } from "./characters
 import { DEADLY, PLAYER_RADIUS, STAT, isBig, short, type EnemyType, type Stat } from "./data";
 import { TAU, circle, drawGround, drawIsland, drawPonds, drawTrails, ellipse, hash, islandImage } from "./ground";
 import { SKILL_PATH } from "./icons";
-import { EMBER_TIME, FOG, MINE_R, WELL_R, WELL_TIME, METEOR_FALL, METEOR_R, executable, isGrudge, maxHp, reach, threat, type Enemy, type GameState } from "./sim";
+import { EMBER_TIME, FOG, MINE_R, WELL_R, WELL_TIME, METEOR_FALL, METEOR_R, executable, isGrudge, leftIn, maxHp, reach, threat, type Enemy, type GameState } from "./sim";
 import {
-  CENTER, FIRES, GRID, HOUSES, REGIONS, STALL, WORLD_H, WORLD_W, gridKey, homeOf, regionAt,
+  CENTER, FIRES, GRID, HOUSES, REGIONS, STALL, WORLD_H, WORLD_W, ZONES, gridKey, homeOf, inland, isLair, regionAt, zoneAt,
   type Chest, type Fire, type Obstacle, type Pt, type RegionId,
 } from "./world";
 
@@ -841,6 +841,73 @@ function heroSign(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
 
 const grudgeFoe = (s: GameState) => (s.grudge ? s.enemies.find((e) => e.state !== "dead" && isGrudge(s, e)) : undefined);
 
+/** A green tick: nothing left to beat here. */
+function tickSign(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  circle(ctx, x, y, r, "#2b2433");
+  circle(ctx, x, y, r * 0.8, "#3fa34d");
+  ctx.beginPath();
+  ctx.moveTo(x - r * 0.4, y + r * 0.02);
+  ctx.lineTo(x - r * 0.1, y + r * 0.34);
+  ctx.lineTo(x + r * 0.42, y - r * 0.32);
+  ctx.lineWidth = r * 0.26;
+  ctx.lineCap = ctx.lineJoin = "round";
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+}
+
+const WASH = 190;
+/** Cleared zones: a pale gold wash with a gold edge, and the points each one covers. */
+function clearedWash(cleared: Set<string>) {
+  const c = document.createElement("canvas");
+  c.width = c.height = WASH;
+  const ctx = c.getContext("2d")!;
+  const img = ctx.createImageData(WASH, WASH);
+  const cell = WORLD_W / WASH;
+  const names: (string | null)[] = [];
+  const spots = new Map<string, Pt[]>();
+  for (let i = 0; i < WASH * WASH; i++) {
+    const x = ((i % WASH) + 0.5) * cell, y = (Math.floor(i / WASH) + 0.5) * cell;
+    const name = inland(x, y) > 0 ? zoneAt(x, y).name : "";
+    names.push(cleared.has(name) ? name : null);
+    if (!cleared.has(name)) continue;
+    const list = spots.get(name);
+    if (list) list.push({ x, y });
+    else spots.set(name, [{ x, y }]);
+  }
+  for (let i = 0; i < names.length; i++) {
+    if (!names[i]) continue;
+    const edge = [1, -1, WASH, -WASH].some((d) => names[i + d] !== names[i]);
+    img.data.set(edge ? [255, 205, 60, 255] : [255, 236, 150, 105], i * 4);
+  }
+  ctx.putImageData(img, 0, 0);
+  return { image: c, spots };
+}
+
+/** Where a cleared zone's tick goes: near its middle (south of the camp for the meadow's ring), off other signs. */
+function tickSpot(s: GameState, spots: Pt[], signs: Pt[], k: number, gap: number): Pt | null {
+  let dx = 0, dy = 0, r = 0;
+  for (const p of spots) {
+    const d = Math.hypot(p.x - CENTER.x, p.y - CENTER.y) || 1;
+    dx += (p.x - CENTER.x) / d;
+    dy += (p.y - CENTER.y) / d;
+    r += d / spots.length;
+  }
+  const n = Math.hypot(dx, dy);
+  const [ux, uy] = n > spots.length * 0.2 ? [dx / n, dy / n] : [0, 1];
+  const mid = { x: CENTER.x + ux * r, y: CENTER.y + uy * r };
+  let best: Pt | null = null, low = Infinity;
+  for (const p of spots) {
+    if (!seenAt(s, p)) continue;
+    const near = signs.filter((q) => Math.hypot(q.x - p.x * k, q.y - p.y * k) < gap).length;
+    const cost = Math.hypot(p.x - mid.x, p.y - mid.y) + near * 900;
+    if (cost < low) {
+      low = cost;
+      best = p;
+    }
+  }
+  return best;
+}
+
 /** The big map: all you have explored, on a square of `size` CSS pixels. */
 export function drawWorldMap(ctx: CanvasRenderingContext2D, s: GameState, size: number, dpr: number, focus?: Pt) {
   const k = size / WORLD_W;
@@ -848,6 +915,9 @@ export function drawWorldMap(ctx: CanvasRenderingContext2D, s: GameState, size: 
   ctx.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
   drawIsland(ctx, s.world.obstacles);
   ctx.imageSmoothingEnabled = true;
+  const cleared = new Set(ZONES.filter((z) => !z.safe && !leftIn(s, z.name)).map((z) => z.name));
+  const wash = cleared.size ? clearedWash(cleared) : null;
+  if (wash) ctx.drawImage(wash.image, 0, 0, WORLD_W, WORLD_H);
   ctx.drawImage(fogImage(s), 0, 0, WORLD_W, WORLD_H);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -857,6 +927,13 @@ export function drawWorldMap(ctx: CanvasRenderingContext2D, s: GameState, size: 
     signs.push({ x: p.x * k, y: p.y * k });
     return signs[signs.length - 1];
   };
+  // Camps: a red dot while anything lives there, a green one once it's beaten. A cleared zone needs none.
+  const lived = new Set(s.enemies.filter((e) => e.state !== "dead").map((e) => e.camp));
+  s.world.camps.forEach((c, i) => {
+    if (isLair(c.type) || !seenAt(s, c) || cleared.has(homeOf(c.type).name)) return;
+    circle(ctx, c.x * k, c.y * k, 3.1 * u, "#2b2433");
+    circle(ctx, c.x * k, c.y * k, 2.2 * u, lived.has(i) ? "#ff5a4b" : "#5fd66f");
+  });
   for (const c of s.world.chests) {
     if (!seenAt(s, c)) continue;
     const p = sign(c);
@@ -881,6 +958,12 @@ export function drawWorldMap(ctx: CanvasRenderingContext2D, s: GameState, size: 
   const foe = grudgeFoe(s);
   if (foe) pin(foe, "#ff3b3b");
   if (s.grave) pin(s.grave, "#9fe8ff");
+  for (const spots of wash?.spots.values() ?? []) {
+    const at = tickSpot(s, spots, signs, k, 17 * u);
+    if (!at) continue;
+    const p = sign(at);
+    tickSign(ctx, p.x, p.y, 9 * u);
+  }
   // Each land's name, in the middle of what you have seen of it.
   const mid: Record<RegionId, [number, number, number]> = { valley: [0, 0, 0], frost: [0, 0, 0], ember: [0, 0, 0] };
   const cell = WORLD_W / FOG;

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { CHEST_PATH, FIRE_PATH, MAP_PATH, SKILL_PATH, STAT_PATH } from "./icons";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CHEST_PATH, FIRE_PATH, SKILL_PATH, STAT_PATH } from "./icons";
 import { drawWorldMap } from "./render";
-import { canTravel, champions, inVillage, leftIn, litFires, type GameState } from "./sim";
+import { FOG, canTravel, champions, inVillage, leftIn, litFires, type GameState } from "./sim";
 import { Icon, Sheet } from "./ui";
-import { REGIONS, WORLD_H, WORLD_W, homeOf, zoneAt, type Fire } from "./world";
+import { REGIONS, WORLD_H, WORLD_W, ZONES, homeOf, zoneAt, type Fire } from "./world";
 
 // The island as explored so far, what is left to do, and travel between lit campfires.
 
@@ -22,6 +22,18 @@ export function progress(s: GameState) {
 /** Creatures a zone started with. */
 export const zoneTotal = (s: GameState, zone: string) => s.world.camps.reduce((n, c) => n + (homeOf(c.type).name === zone ? c.count : 0), 0);
 
+/** Zones with creatures that the hero has seen some of, or has beaten someone in; safest first. */
+function knownZones(s: GameState) {
+  const seen = new Set<string>();
+  const cell = WORLD_W / FOG;
+  s.seen.forEach((v, i) => v && seen.add(zoneAt(((i % FOG) + 0.5) * cell, (Math.floor(i / FOG) + 0.5) * cell).name));
+  return ZONES.filter((z) => !z.safe)
+    .map((z) => ({ zone: z, left: leftIn(s, z.name), all: zoneTotal(s, z.name) }))
+    .filter((a) => seen.has(a.zone.name) || a.left < a.all)
+    .sort((a, b) => a.zone.tier - b.zone.tier);
+}
+const CLEARABLE = ZONES.filter((z) => !z.safe).length;
+
 export function WorldMap({ s, onTravel, onClose }: { s: GameState; onTravel: (f: Fire) => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -32,6 +44,7 @@ export function WorldMap({ s, onTravel, onClose }: { s: GameState; onTravel: (f:
   const zone = zoneAt(s.hero.x, s.hero.y);
   const p = progress(s);
   const free = canTravel(s);
+  const areas = useMemo(() => knownZones(s), [s]);
 
   // Square, as wide as the sheet allows but short enough to leave Travel in view.
   useEffect(() => {
@@ -70,6 +83,9 @@ export function WorldMap({ s, onTravel, onClose }: { s: GameState; onTravel: (f:
         <span><Icon d={SKILL_PATH.execute} size={14} color="#d8433a" /> Great boss</span>
         <span><Icon d={CROWN} size={14} color="#d9a010" /> Miniboss</span>
         <span><Icon d={STAT_PATH.lifesteal} size={14} color="#3fa5c8" /> Spirit</span>
+        <span><i className="dot dot--foe" /> Creatures</span>
+        <span><i className="dot dot--done" /> Beaten</span>
+        <span><i className="wash" /> Area cleared</span>
       </div>
 
       <div className="go">
@@ -87,9 +103,18 @@ export function WorldMap({ s, onTravel, onClose }: { s: GameState; onTravel: (f:
         <div><dt>Minibosses</dt><dd>{p.minis}/{p.minisAll}</dd></div>
         <div><dt>Chests</dt><dd>{p.chests}/{p.chestsAll}</dd></div>
       </dl>
-      <p className="note">
-        <Icon d={MAP_PATH} size={14} color="#7a6a58" /> {zone.name}: {zone.safe ? "no creatures here, and you heal fast." : leftIn(s, zone.name) ? `${leftIn(s, zone.name)} of ${zoneTotal(s, zone.name)} creatures left.` : "every creature beaten."}
-      </p>
+
+      <h3>Areas cleared {areas.filter((a) => !a.left).length}/{CLEARABLE}</h3>
+      <ul className="areas">
+        {areas.map(({ zone: z, left, all }) => (
+          <li key={z.name} className={left ? "area" : "area area--done"}>
+            <span className="area__name">{z.name}{z === zone && <small> You are here</small>}</span>
+            <span className="muted">{left ? `${left} of ${all} left` : "✓ Cleared"}</span>
+            <span className="area__bar" aria-hidden><i style={{ transform: `scaleX(${1 - left / all})` }} /></span>
+          </li>
+        ))}
+      </ul>
+      <p className="note">Areas join the list once you've been near them.</p>
 
       <h3>Lit campfires</h3>
       <div className="fires">

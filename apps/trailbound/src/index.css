@@ -251,8 +251,11 @@ button:disabled { cursor: default; opacity: 0.5; }
 .tile:active { transform: scale(0.96); }
 .tile--none { background: #e3d7bd; }
 .tile--pick { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px #ffb02e; z-index: 1; }
-.tile__worn { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 0 0 14px 14px; background: var(--green); color: #fff; font-size: 11px; line-height: 17px; font-weight: 900; text-align: center; }
-.tile__up { position: absolute; bottom: 5px; right: 6px; color: #7fe08a; font-size: 13px; line-height: 1; text-shadow: 0 1px 2px #000; }
+.tile__lv { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 0 0 14px 14px; color: #fff; font-size: 11px; line-height: 17px; font-weight: 900; text-align: center; white-space: nowrap; }
+.tile--none .tile__lv { opacity: 0.55; }
+.slot__lv { position: absolute; top: -5px; left: -5px; min-width: 20px; border-radius: 10px; color: #fff; font-size: 12px; line-height: 20px; font-weight: 900; text-align: center; }
+.gear__lv { display: inline-block; margin: 2px 0; padding: 0 8px; border-radius: 9px; color: #fff; font-size: 12px; line-height: 19px; font-weight: 800; }
+.tile__up { position: absolute; bottom: 21px; right: 6px; color: #7fe08a; font-size: 13px; line-height: 1; text-shadow: 0 1px 2px #000; }
 
 /* The hero with a column of slots each side. */
 .doll { display: flex; justify-content: space-between; align-items: center; flex: none; }
@@ -263,6 +266,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 .slot__box { position: relative; width: 52px; height: 52px; border-radius: 13px; background: #4a3d38; display: grid; place-items: center; }
 .slot__name { font-size: 12px; font-weight: 800; line-height: 15px; color: var(--muted); }
 .slot--free .slot__box { background: none; border: 3px dashed #c9b891; }
+.slot .tile__up { bottom: 5px; }
 .slot--free .tile__up { color: #2c7d3a; text-shadow: none; bottom: 1px; right: 2px; }
 .slot--shut .slot__box { background: #e3d7bd; }
 .slot--pick .slot__box { box-shadow: 0 0 0 3px #ffb02e; }
@@ -274,6 +278,18 @@ button:disabled { cursor: default; opacity: 0.5; }
 
 /* ---------- map ---------- */
 .map { flex: none; display: flex; justify-content: center; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #2b2433; }
+.dot--foe { background: #ff5a4b; }
+.dot--done { background: #5fd66f; }
+.wash { display: inline-block; width: 13px; height: 11px; border: 2px solid #ffcd3c; border-radius: 3px; background: #fff0b0; }
+.areas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.area { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 10px 12px; border-radius: 12px; background: #fff; }
+.area--done { background: #fff0b0; }
+.area--done .muted { color: #26702f; font-weight: 800; }
+.area__name { font-weight: 800; }
+.area__name small { font-weight: 600; color: #6d5d4b; }
+.area__bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; overflow: hidden; background: #e9dcc5; }
+.area__bar i { display: block; height: 100%; transform-origin: left; background: #3fa34d; }
 .map canvas { display: block; border-radius: 16px; touch-action: manipulation; }
 .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .legend svg, .note svg { vertical-align: -2px; }
