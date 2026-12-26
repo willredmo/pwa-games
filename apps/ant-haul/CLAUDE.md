@@ -90,12 +90,16 @@ rule run `pnpm deals` (only new or changed pictures; `--all` takes about an hour
   came out too easy shrinks colonies and lengthens runs.
 - A level takes ~4–7 minutes at 1x, ~1–2.5 for the small first ones.
 
-## Levels 1–30 playable (for now)
-`PLAYABLE` in App.tsx. Levels 1–10 were rebuilt for the bottom-row-first pick
-order on 2026-12-20 and 11–30 on 2026-12-25 (14 of those pictures redrawn
-too). Many old puzzles for 31–54 can't be won under that order, so the menu
-only counts them ("24 more pictures are on their way") until they are rebuilt:
-`pnpm deals --levels=31-54`, then raise `PLAYABLE`.
+## All 54 levels playable
+`PLAYABLE` in App.tsx is 54. Every puzzle was rebuilt for the bottom-row-first
+pick order: 1–10 on 2026-12-20, 11–54 on 2026-12-26, with most of those
+pictures redrawn (at most 9 colours each, none close to the board colour). To
+add pictures before their puzzles are ready, set it to the last finished
+level: the menu then counts the rest as "on their way".
+Volcano is Easy and Pirate Ship Medium because no deal made them harder: large
+areas of few colours open from the edge, so there is always something to pick.
+When a level misses its win-rate target, try other seeds and starting `room`
+before relabelling.
 
 ## Portrait only
 The user's rule (2026-12-20). The manifest says portrait, but iPhones ignore it

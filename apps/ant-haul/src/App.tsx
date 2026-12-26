@@ -40,7 +40,7 @@ const START_OPEN = 4;
  * rest wait for their puzzles to be rebuilt for the bottom-row-first pick
  * order, under which many of the old ones can't be won. Raise as they're done.
  */
-const PLAYABLE = 30;
+const PLAYABLE = 54;
 
 export default function App() {
   const [progress, setProgress] = useState(loadProgress);
