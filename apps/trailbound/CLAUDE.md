@@ -85,6 +85,6 @@ game's `save.v1` is left alone and not read).
 - Haptics: `navigator.vibrate` only (Android) on hits, dodges, skills.
 
 ## Deploy and updates
-- Hosting target `trailbound`, site https://trailbound-game.web.app (not deployed live yet); phone channel https://trailbound-game--phone-xbyesqtr.web.app.
+- Hosting target `trailbound`, site https://trailbound-game.web.app (live since 2026-12-26); phone channel https://trailbound-game--phone-xbyesqtr.web.app.
 - `pnpm run phone` → preview channel first; `pnpm run release` → live, only
   when the user asks.
