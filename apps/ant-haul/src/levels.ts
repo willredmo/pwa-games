@@ -156,8 +156,8 @@ const PICTURES: Def[] = [
       p.fill("wall");
       for (let i = -1; i < 9; i++) p.line("paper", 1.6, [i * 8 - 8, 42, i * 8 + 12, -2]);
       for (const s of [-1, 1]) {
-        p.poly("fur", [22 + s * 18, 2, 22 + s * 5, 10, 22 + s * 18, 22]);
-        p.poly("pink", [22 + s * 15.6, 7, 22 + s * 9, 11, 22 + s * 15.6, 16]);
+        p.poly("fur", [22 + s * 15.6, 1, 22 + s * 3, 11, 22 + s * 17, 20]);
+        p.poly("pink", [22 + s * 14, 5, 22 + s * 7.6, 10.6, 22 + s * 14.4, 14]);
       }
       p.blob("fur", [4, 22, 8, 12, 22, 8, 36, 12, 40, 22, 37, 32, 22, 38, 7, 32]);
       p.on(["fur"], () => {
@@ -166,7 +166,8 @@ const PICTURES: Def[] = [
         p.ell("cream", 17.5, 30, 6.5, 5.6); p.ell("cream", 26.5, 30, 6.5, 5.6);
       });
       for (const s of [-1, 1]) {
-        p.ell("ink", 22 + s * 8.5, 20.5, 4.2, 4); p.ell("eye", 22 + s * 8.5, 20.5, 3.1, 3); p.ell("ink", 22 + s * 8.2, 20.5, 1.1, 2.7);
+        p.ell("ink", 22 + s * 8.5, 20.5, 4.1, 4.5); p.ell("eye", 22 + s * 8.5, 20.5, 3.1, 3.5); p.ell("ink", 22 + s * 8, 20.5, 1.6, 2.7); p.rect("cream", 22 + s * 8.5 - 1.5, 18, 1, 2);
+        p.line("cream", 1, [22 + s * 13, 29, 22 + s * 21, 27.6]); p.line("cream", 1, [22 + s * 13, 32, 22 + s * 20, 33.6]);
       }
       p.poly("pink", [19, 25.4, 25, 25.4, 22, 29]);
       p.line("ink", 1, [22, 29, 22, 31.6]); p.curve("ink", 1.1, [17, 32, 19.5, 33.8, 22, 32, 24.5, 33.8, 27, 32]);
@@ -174,7 +175,7 @@ const PICTURES: Def[] = [
   },
   {
     name: "Cupcake", w: 42, h: 42,
-    palette: { wall: "#fac8da", dot: "#ee86ad", ice: "#ffffff", swirl: "#8fd9d0", shade: "#3aa6a0", case: "#e2557f", pleat: "#a52c5c", cherry: "#d4202f", gold: "#ffc93c", choc: "#6b3a22" },
+    palette: { wall: "#fac8da", dot: "#ee86ad", ice: "#ffffff", swirl: "#8fd9d0", shade: "#3aa6a0", case: "#e2557f", pleat: "#a52c5c", cherry: "#d4202f", gold: "#ffc93c" },
     draw(p) {
       p.fill("wall");
       for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) p.ell("dot", c * 8 + (r % 2) * 4 + 1, r * 8 + 2, 1.3);
@@ -186,18 +187,18 @@ const PICTURES: Def[] = [
         p.curve("ice", 1.5, [8, 22, 13, 20.5, 18, 22.6]); p.curve("ice", 1.5, [12, 16, 16, 14.6, 20, 16.4]); p.curve("ice", 1.4, [16, 10, 19, 9.4]);
       });
       p.ell("cherry", 21, 6, 3.6, 3.5); p.ell("ice", 19.8, 5, 1.1);
-      for (const [x, y, d] of [[26, 24, 1], [31, 22, 0], [20, 25, 0], [25, 18, 0], [29, 16, 1], [14, 24.6, 1], [23, 12, 1]]) p.line(d ? "gold" : "choc", 1.2, d ? [x, y, x + 1.6, y + 1.2] : [x, y, x + 1.8, y - 1]);
+      for (const [x, y, d] of [[26, 24, 1], [31, 22, 0], [20, 25, 0], [25, 18, 0], [29, 16, 1], [14, 24.6, 1], [23, 12, 1]]) p.line(d ? "gold" : "cherry", 1.5, d ? [x, y, x + 1.6, y + 1.2] : [x, y, x + 1.8, y - 1]);
     },
   },
   {
     name: "Hot Air Balloon", w: 42, h: 44,
-    palette: { sky: "#8fd0f2", cloud: "#ffffff", red: "#e4413b", gold: "#ffc531", blue: "#3558b8", plum: "#7c2f78", rope: "#5d3a20", wicker: "#c98844", hill: "#6bbf59", far: "#2f8f5b" },
+    palette: { sky: "#8fd0f2", cloud: "#ffffff", red: "#e4413b", gold: "#ffc531", blue: "#3558b8", plum: "#7c2f78", wicker: "#c98844", hill: "#6bbf59", far: "#2f8f5b" },
     draw(p) {
       p.fill("sky");
       for (const [x, y] of [[6, 10], [35, 25], [5, 27]]) { p.ell("cloud", x, y, 4.6, 2); p.ell("cloud", x + 1, y - 1.5, 2.4, 2); }
       p.blob("far", [-2, 40, 8, 35, 18, 38, 30, 34, 44, 38, 44, 46, -2, 46]);
       p.blob("hill", [-2, 42, 12, 39, 26, 41, 44, 40, 44, 46, -2, 46]);
-      p.line("rope", 1, [14, 25, 18.4, 33]); p.line("rope", 1, [28, 25, 23.6, 33]);
+      p.line("plum", 1, [14, 25, 18.4, 33]); p.line("plum", 1, [28, 25, 23.6, 33]);
       p.blob("red", [21, 1, 31, 4, 35.5, 13, 32, 22, 25, 29, 21, 29.8, 17, 29, 10, 22, 6.5, 13, 11, 4]);
       p.on(["red"], () => {
         p.blob("gold", [21, 0, 29, 5, 30.4, 13, 28, 22, 22.5, 31, 19.5, 31, 14, 22, 11.6, 13, 13, 5]);
@@ -205,16 +206,16 @@ const PICTURES: Def[] = [
       p.on(["gold"], () => p.blob("blue", [21, 0, 25, 6, 25.6, 13, 24.4, 22, 21.8, 31, 20.2, 31, 17.6, 22, 16.4, 13, 17, 6]));
       p.on(["red", "gold", "blue"], () => p.curve("plum", 2.4, [4, 16, 12, 19.5, 21, 20.8, 30, 19.5, 38, 16]));
       p.rect("wicker", 17, 32.6, 8, 6.4, 1.4);
-      p.on(["wicker"], () => { p.rect("rope", 16, 32.6, 10, 1.4); p.rect("rope", 16, 36, 10, 1); });
+      p.on(["wicker"], () => { p.rect("plum", 16, 32.6, 10, 1.4); p.rect("plum", 16, 36, 10, 1); });
     },
   },
   {
     name: "Owl", w: 44, h: 42,
-    palette: { night: "#263463", moon: "#ffe06e", star: "#9fb4f5", brown: "#9c6236", dark: "#54301f", tan: "#d3a27c", cream: "#fff3de", amber: "#ff9500", ink: "#171520", leaf: "#3f9b62" },
+    palette: { night: "#263463", moon: "#ffe06e", brown: "#9c6236", dark: "#54301f", tan: "#d3a27c", cream: "#fff3de", amber: "#ff9500", ink: "#171520", leaf: "#3f9b62" },
     draw(p) {
       p.fill("night");
       p.ell("moon", 33, 10, 8.4);
-      for (const [x, y] of [[4, 5], [9, 13], [3, 21], [40, 24], [15, 3]]) { p.ell("star", x + 0.5, y + 0.5, 1.1); }
+      for (const [x, y] of [[4, 5], [9, 13], [3, 21], [40, 24], [15, 3]]) { p.ell("moon", x + 0.5, y + 0.5, 1.1); }
       p.line("dark", 3.4, [-1, 37, 45, 35]);
       p.poly("brown", [9, 4, 18, 9, 10, 16]); p.poly("brown", [35, 4, 26, 9, 34, 16]);
       p.blob("brown", [10, 14, 15, 8, 22, 7, 29, 8, 34, 14, 34, 26, 30, 35, 22, 38, 14, 35, 10, 26]);
@@ -231,7 +232,7 @@ const PICTURES: Def[] = [
   },
   {
     name: "Lighthouse", w: 44, h: 42,
-    palette: { dusk: "#f7a072", high: "#7d5ba6", glow: "#ffe38a", white: "#fff7ea", red: "#d93a3f", iron: "#2c2f45", rock: "#9a8880", shade: "#624a56", sea: "#2f86a8", deep: "#1a4f73" },
+    palette: { dusk: "#f7a072", high: "#7d5ba6", glow: "#ffe38a", white: "#fff7ea", red: "#d93a3f", rock: "#9a8880", shade: "#624a56", sea: "#2f86a8", deep: "#173a5e" },
     draw(p) {
       p.fill("dusk");
       p.blob("high", [-2, -2, 46, -2, 46, 12, 34, 15, 20, 12, 8, 15, -2, 13]);
@@ -242,9 +243,9 @@ const PICTURES: Def[] = [
       p.on(["rock"], () => p.blob("shade", [24, 30, 36, 31, 40, 41, 22, 42, 26, 36]));
       p.poly("white", [17.6, 13, 26.4, 13, 29, 33, 15, 33]);
       p.on(["white"], () => { p.rect("red", 0, 16.5, 44, 4.4); p.rect("red", 0, 25.4, 44, 4.4); });
-      p.rect("iron", 15.5, 11.6, 13, 1.8); p.rect("iron", 18, 5.6, 8, 6); p.rect("glow", 19.4, 6.8, 5.2, 4.6);
+      p.rect("deep", 15.5, 11.6, 13, 1.8); p.rect("deep", 18, 5.6, 8, 6); p.rect("glow", 19.4, 6.8, 5.2, 4.6);
       p.poly("red", [16.6, 6, 27.4, 6, 22, 1]);
-      p.rect("iron", 20.6, 29, 2.8, 4.4, 1); p.rect("iron", 21, 21.8, 2, 2.6);
+      p.rect("deep", 20.6, 29, 2.8, 4.4, 1); p.rect("deep", 21, 21.8, 2, 2.6);
       for (const [x, y] of [[4, 34.4], [36, 34], [10, 40], [37, 40.4]]) p.line("white", 1.1, [x, y, x + 4, y]);
     },
   },
@@ -269,19 +270,19 @@ const PICTURES: Def[] = [
   },
   {
     name: "Fox", w: 46, h: 42,
-    palette: { wood: "#23594a", pine: "#4f9c6b", mist: "#b9e0b4", fox: "#ef6c2a", dark: "#a03a1c", white: "#fff6ea", ink: "#231c2b", gold: "#ffc540", blush: "#f5a08a" },
+    palette: { wood: "#23594a", pine: "#4f9c6b", mist: "#b9e0b4", fox: "#ef6c2a", dark: "#a03a1c", white: "#fff6ea", ink: "#231c2b", blush: "#f5a08a" },
     draw(p) {
       p.fill("mist");
       for (const [x, y, s] of [[5, 4, 1], [41, 3, 1.1], [14, 0, 0.9], [32, 0, 0.9]]) for (let i = 0; i < 4; i++) p.poly(x > 10 && x < 36 ? "pine" : "wood", [x, y + i * 8 * s, x - 7 * s, y + (i * 8 + 13) * s, x + 7 * s, y + (i * 8 + 13) * s]);
       p.blob("pine", [-2, 35, 12, 33, 34, 33, 48, 35, 48, 44, -2, 44]);
-      for (const s of [-1, 1]) { p.poly("fox", [23 + s * 18, 2, 23 + s * 4, 12, 23 + s * 16, 22]); p.poly("ink", [23 + s * 16, 6.4, 23 + s * 9, 11.4, 23 + s * 15, 16.5]); }
+      for (const s of [-1, 1]) { p.poly("fox", [23 + s * 16, 1, 23 + s * 3, 12, 23 + s * 17, 21]); p.poly("ink", [23 + s * 14.4, 5, 23 + s * 7.6, 11, 23 + s * 14.6, 14.5]); }
       p.blob("fox", [4, 23, 11, 12, 23, 9.5, 35, 12, 42, 23, 33, 31, 23, 40, 13, 31]);
       p.on(["fox"], () => {
         p.blob("white", [3, 23, 12, 22, 19, 26, 23, 33, 27, 26, 34, 22, 43, 23, 34, 33, 23, 42, 12, 33]);
         p.blob("dark", [20, 8, 26, 8, 24.4, 18, 23, 24, 21.6, 18]);
       });
       p.on(["white"], () => { p.ell("blush", 12, 27, 2.8, 1.8); p.ell("blush", 34, 27, 2.8, 1.8); });
-      for (const s of [-1, 1]) { p.ell("ink", 23 + s * 9, 20.5, 3.3, 3); p.ell("gold", 23 + s * 9, 20.3, 2.1, 2); p.ell("ink", 23 + s * 8.8, 20.4, 0.9, 1.7); }
+      for (const s of [-1, 1]) { p.ell("ink", 23 + s * 8.5, 19.5, 2.6, 3.1); p.rect("white", 23 + s * 8.5 - 1.5, 17, 2, 2); }
       p.ell("ink", 23, 36.5, 3.2, 2.5); p.dots("white", [21, 35]);
     },
   },
@@ -411,27 +412,27 @@ const PICTURES: Def[] = [
   },
   {
     name: "Castle", w: 48, h: 44,
-    palette: { sky: "#74c0f8", cloud: "#ffffff", stone: "#d8cfc2", shade: "#9b8d94", line: "#43353a", roof: "#3c62c4", tile: "#22397f", flag: "#f04a5d", gold: "#ffc83a", gate: "#7b4a28", grass: "#7cc85a", bush: "#2f8a4d", path: "#f3e6c4" },
+    palette: { sky: "#74c0f8", stone: "#f0e7d8", shade: "#a99aa3", roof: "#3c62c4", tile: "#22397f", flag: "#f04a5d", gate: "#7b4a28", grass: "#7cc85a", bush: "#2f8a4d" },
     draw(p) {
       p.fill("sky");
-      for (const [x, y] of [[7, 8], [41, 11], [31, 4]]) { p.ell("cloud", x, y, 4.2, 1.9); p.ell("cloud", x + 1.4, y - 1.4, 2.4, 1.9); }
+      for (const [x, y] of [[7, 8], [41, 11], [31, 4]]) { p.ell("stone", x, y, 4.2, 1.9); p.ell("stone", x + 1.4, y - 1.4, 2.4, 1.9); }
       p.blob("grass", [-2, 36, 12, 33, 36, 33, 50, 36, 50, 46, -2, 46]);
       const tower = (x: number, w: number, top: number, base: number) => {
         p.rect("stone", x, top, w, base - top); p.rect("shade", x + w * 0.66, top, w * 0.34, base - top);
         p.poly("roof", [x - 1.6, top, x + w / 2, top - w * 1.25, x + w + 1.6, top]); p.on(["roof"], () => p.poly("tile", [x + w * 0.55, top + 1, x + w / 2, top - w * 1.25, x + w + 2, top + 1]));
-        p.line("line", 0.9, [x + w / 2, top - w * 1.25, x + w / 2, top - w * 1.25 - 4]); p.poly("flag", [x + w / 2 + 0.4, top - w * 1.25 - 4.6, x + w / 2 + 5, top - w * 1.25 - 3, x + w / 2 + 0.4, top - w * 1.25 - 1.4]);
-        p.rect("line", x + w / 2 - 1, top + 3, 2, 3.6, 0.9);
+        p.line("tile", 0.9, [x + w / 2, top - w * 1.25, x + w / 2, top - w * 1.25 - 4]); p.poly("flag", [x + w / 2 + 0.4, top - w * 1.25 - 4.6, x + w / 2 + 5, top - w * 1.25 - 3, x + w / 2 + 0.4, top - w * 1.25 - 1.4]);
+        p.rect("tile", x + w / 2 - 1, top + 3, 2, 3.6, 0.9);
       };
-      tower(19, 10, 17, 32);
+      tower(19, 10, 18, 32);
       p.rect("stone", 11, 23, 26, 14); p.on(["stone"], () => p.rect("shade", 11, 34, 26, 3));
       for (let i = 0; i < 7; i++) p.rect("stone", 11 + i * 4, 20.6, 2.4, 3);
       tower(5, 8, 18, 38); tower(35, 8, 18, 38);
-      p.on(["stone"], () => { for (const [x, y] of [[14, 26], [31, 27], [15, 31], [6, 29], [36, 31], [7, 34], [20, 25]]) p.rect("line", x, y, 2.4, 1); });
-      p.rect("line", 19, 26, 10, 12, 4.8); p.rect("gate", 20.2, 27.4, 7.6, 10.6, 3.6);
-      p.on(["gate"], () => { p.rect("line", 23.5, 26, 1, 12); p.rect("gold", 20, 31, 8, 1.2); });
-      p.poly("path", [20, 38, 28, 38, 35, 45, 13, 45]);
+      p.on(["stone"], () => { for (const [x, y] of [[14, 26], [31, 27], [15, 31], [6, 29], [36, 31], [7, 34], [20, 25]]) p.rect("shade", x, y, 2.4, 1); });
+      p.rect("tile", 19, 26, 10, 12, 4.8); p.rect("gate", 20.2, 27.4, 7.6, 10.6, 3.6);
+      p.on(["gate"], () => { p.rect("tile", 23.5, 26, 1, 12); p.rect("tile", 20, 31, 8, 1.2); });
+      p.poly("stone", [20, 38, 28, 38, 35, 45, 13, 45]);
       for (const [x, y] of [[3, 40], [10, 41], [38, 41], [45, 40]]) p.ell("bush", x, y, 3.6, 2.8);
-      for (const [x, y] of [[4, 39], [11, 42], [38, 40], [44, 41]]) p.ell("gold", x, y, 0.9);
+      for (const [x, y] of [[4, 39], [11, 42], [38, 40], [44, 41]]) p.ell("flag", x, y, 0.9);
     },
   },
   {

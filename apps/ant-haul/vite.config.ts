@@ -23,8 +23,8 @@ export default defineConfig({
         name: "Ant Haul",
         short_name: "Ant Haul",
         description: "Send ant colonies to carry off pixel pictures, block by block, from the outside in.",
-        theme_color: "#ffe3c8",
-        background_color: "#ffe3c8",
+        theme_color: "#f3dcc0",
+        background_color: "#f3dcc0",
         display: "standalone",
         orientation: "portrait",
         icons: [

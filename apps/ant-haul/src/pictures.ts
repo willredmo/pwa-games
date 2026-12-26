@@ -111,14 +111,16 @@ export const MORE: Def[] = [
     name: "Crab", w: 44, h: 36,
     palette: { crab: "#f25a35", deep: "#a82a30", light: "#ffa67a", eye: "#1e2538", white: "#ffffff", sand: "#f3d48c", dune: "#c99a52", shell: "#f58fb5", sea: "#46b5d6" },
     draw(p) {
+      p.blob("sea", [-1, 20, 5, 19, 11, 20.4, 22, 19, 33, 20.4, 39, 19, 45, 20, 45, 29, -1, 29]);
       p.blob("sand", [-1, 27, 10, 25, 22, 26.4, 34, 25, 45, 27, 45, 38, -1, 38]);
       p.on(["sand"], () => p.blob("dune", [-1, 33, 12, 31.6, 26, 33.4, 45, 31.6, 45, 38, -1, 38]));
-      p.blob("sea", [-1, 20, 5, 19, 10, 21, 10, 25, -1, 27]); p.blob("sea", [45, 20, 39, 19, 34, 21, 34, 25, 45, 27]);
+     
       for (const s of [-1, 1]) {
         const x = (v: number) => 22 + s * v;
         p.curve("deep", 1.9, [x(9), 22, x(15), 23, x(17), 30]); p.curve("deep", 1.9, [x(8), 25, x(12), 27, x(13), 32]); p.curve("deep", 1.9, [x(6), 26, x(8), 29, x(8), 33]);
         p.curve("crab", 2.6, [x(10), 18, x(16), 17, x(16), 12]);
-        p.ell("crab", x(16), 7.6, 5, 5.4); p.on(["crab"], () => p.poly("deep", [x(16), 8, x(13.6), 0, x(18), 0]));
+        p.ell("crab", x(16), 9.6, 4.8, 4); p.blob("crab", [x(20.8), 10, x(21.4), 5, x(18), 0.4, x(17.6), 4, x(16.4), 8]); p.blob("crab", [x(11.2), 10, x(10.8), 6, x(13), 1.6, x(14.2), 5, x(15.6), 8]);
+        p.on(["crab"], () => p.curve("deep", 1.6, [x(11.6), 11, x(14), 13.2, x(18), 13.2, x(20.6), 11]));
         p.line("crab", 1.5, [x(4), 14, x(4.6), 8]); p.ell("white", x(4.8), 7, 2.6); p.ell("eye", x(4.4), 7, 1.35);
       }
       p.blob("crab", [10, 20, 13, 14, 22, 12, 31, 14, 34, 20, 30, 26, 22, 28, 14, 26]);
@@ -129,7 +131,7 @@ export const MORE: Def[] = [
   },
   {
     name: "Hamburger", w: 44, h: 38,
-    palette: { bun: "#eaa04a", crust: "#b4652a", shine: "#ffd08a", sesame: "#fff6df", lettuce: "#6cc04a", frill: "#2f8a3f", tomato: "#e8392f", cheese: "#ffc91f", patty: "#5d3222", char: "#33201c" },
+    palette: { bun: "#eaa04a", crust: "#b4652a", shine: "#ffedc4", lettuce: "#6cc04a", frill: "#2f8a3f", tomato: "#e8392f", cheese: "#ffc91f", patty: "#5d3222", char: "#33201c" },
     draw(p) {
       p.blob("crust", [4, 30, 22, 29, 40, 30, 39, 35, 34, 37, 10, 37, 5, 35]);
       p.on(["crust"], () => p.rect("bun", 0, 28, 44, 5));
@@ -140,15 +142,15 @@ export const MORE: Def[] = [
       p.curve("lettuce", 2.4, [2, 17, 7, 15.8, 12, 18, 17, 16, 22, 18, 27, 16, 32, 18, 37, 15.8, 42, 17]);
       p.blob("bun", [4, 16, 5, 9, 12, 3, 22, 1.4, 32, 3, 39, 9, 40, 16, 22, 16.6]);
       p.on(["bun"], () => { p.blob("crust", [42, 6, 42, 20, 2, 20, 2, 14.6, 20, 14.8, 33, 13.6, 37, 8]); p.ell("shine", 13, 6.6, 5, 1.8, -24); });
-      for (const [x, y] of [[20, 4.6], [27, 5.6], [33, 9], [24, 9.6], [16, 10.4], [9, 11], [30, 12]]) p.ell("sesame", x, y, 1.3, 0.9, 20);
+      for (const [x, y] of [[20, 4.6], [27, 5.6], [33, 9], [24, 9.6], [16, 10.4], [9, 11], [30, 12]]) p.ell("shine", x, y, 1.3, 0.9, 20);
     },
   },
   {
     name: "Frog", w: 44, h: 38,
-    palette: { frog: "#63c04a", dark: "#2c7f3c", belly: "#e4f2a0", eye: "#1f2433", gold: "#ffc83a", pad: "#1f9c86", rim: "#0f6660", water: "#4b8fdc", tongue: "#f0567a", lily: "#ffd3e6" },
+    palette: { frog: "#63c04a", dark: "#2c7f3c", belly: "#e4f2a0", eye: "#1f2433", gold: "#ffc83a", pad: "#1f9c86", water: "#4b8fdc", tongue: "#f0567a", lily: "#ffd3e6" },
     draw(p) {
       p.blob("water", [0, 30, 10, 27, 34, 27, 44, 30, 44, 38, 0, 38]);
-      p.ell("rim", 22, 32.4, 20, 5); p.ell("pad", 22, 31.4, 20, 4.8);
+      p.ell("dark", 22, 32.4, 20, 5); p.ell("pad", 22, 31.4, 20, 4.8);
       p.ell("dark", 9.6, 26, 6.6, 6.4); p.ell("dark", 34.4, 26, 6.6, 6.4); p.ell("frog", 10.4, 24.8, 5.6, 5.4); p.ell("frog", 33.6, 24.8, 5.6, 5.4);
       p.ell("frog", 22, 23.6, 11.6, 9.4); p.ell("belly", 22, 26.4, 7.8, 6.4);
       p.ell("frog", 22, 13.6, 14.6, 9); p.ell("frog", 12, 6.8, 5.4); p.ell("frog", 32, 6.8, 5.4);
@@ -161,7 +163,7 @@ export const MORE: Def[] = [
   },
   {
     name: "Octopus", w: 46, h: 42,
-    palette: { deep: "#14406e", sea: "#2676a8", glow: "#6fc6d8", body: "#b55be0", dark: "#6b2f9e", sucker: "#ffc2ec", white: "#ffffff", eye: "#1a1830", coral: "#ff7a59", sand: "#f0cf8c" },
+    palette: { deep: "#14406e", sea: "#2676a8", glow: "#6fc6d8", body: "#b55be0", dark: "#6b2f9e", white: "#ffffff", eye: "#1a1830", coral: "#ff9ab8", sand: "#f0cf8c" },
     draw(p) {
       p.fill("sea");
       p.blob("glow", [-2, -2, 48, -2, 48, 3, 34, 6, 20, 3, 8, 7, -2, 4]); p.blob("deep", [-2, 22, 8, 26, 12, 44, -2, 44]); p.blob("deep", [48, 18, 38, 26, 34, 44, 48, 44]);
@@ -169,9 +171,9 @@ export const MORE: Def[] = [
       const arms = [[17, 24, 8, 26, 4, 20, 7, 16], [16, 26, 8, 32, 3, 30, 3, 26], [18, 27, 14, 35, 7, 37, 5, 35], [21, 28, 20, 36, 16, 40, 13, 39], [25, 28, 26, 36, 30, 40, 33, 39], [28, 27, 32, 35, 39, 37, 41, 35], [30, 26, 38, 32, 43, 30, 43, 26], [29, 24, 38, 26, 42, 20, 39, 16]];
       for (const a of arms) p.curve("dark", 4.6, a);
       for (const a of arms) p.curve("body", 2.9, a.map((v, i) => (i % 2 ? v - 0.6 : v)));
-      for (const [x, y] of [[9, 26.4], [5, 22], [8.4, 31.4], [13.4, 34.6], [19.6, 35], [26.4, 35], [32.6, 34.6], [37.6, 31.4], [37, 26.4], [41, 22]]) p.ell("sucker", x, y, 1);
+      for (const [x, y] of [[9, 26.4], [5, 22], [8.4, 31.4], [13.4, 34.6], [19.6, 35], [26.4, 35], [32.6, 34.6], [37.6, 31.4], [37, 26.4], [41, 22]]) p.ell("coral", x, y, 1);
       p.blob("body", [12, 16, 14, 7, 23, 3, 32, 7, 34, 16, 31, 25, 23, 29, 15, 25]);
-      p.on(["body"], () => p.blob("dark", [30, 4, 38, 14, 33, 28, 23, 31, 18, 28, 27, 24, 31, 15])); p.ell("sucker", 17.6, 8.6, 2.4, 1.4, -40);
+      p.on(["body"], () => p.blob("dark", [30, 4, 38, 14, 33, 28, 23, 31, 18, 28, 27, 24, 31, 15])); p.ell("coral", 17.6, 8.6, 2.4, 1.4, -40);
       for (const x of [18.4, 27.6]) { p.ell("white", x, 16.6, 3.2, 3.6); p.ell("eye", x + (x < 23 ? 0.7 : -0.7), 17.2, 1.7, 2.1); }
       p.curve("eye", 1.2, [20.4, 22.6, 23, 24, 25.6, 22.6]);
       for (const [x, s] of [[3, 1], [42, -1]]) { p.line("coral", 1.8, [x, 41, x, 34]); p.line("coral", 1.6, [x, 38, x + 3 * s, 35]); }
@@ -179,7 +181,7 @@ export const MORE: Def[] = [
   },
   {
     name: "Bee", w: 46, h: 40,
-    palette: { sky: "#bfe8f7", wing: "#ffffff", vein: "#8fb4d8", yellow: "#ffcb2e", amber: "#e08a1e", black: "#2a2530", pink: "#f46a9a", rose: "#b52c66", leaf: "#58b058", dark: "#2c7848" },
+    palette: { sky: "#bfe8f7", wing: "#ffffff", vein: "#8fb4d8", yellow: "#ffcb2e", amber: "#e08a1e", black: "#2a2530", pink: "#f46a9a", rose: "#b52c66", dark: "#2c7848" },
     draw(p) {
       p.fill("sky");
       p.ell("vein", 17, 9, 5.4, 9, -24); p.ell("wing", 17, 9, 4.3, 7.8, -24); p.ell("vein", 26, 8, 5.6, 8.6, 16); p.ell("wing", 26, 8, 4.5, 7.4, 16);
@@ -189,20 +191,20 @@ export const MORE: Def[] = [
       p.on(["yellow"], () => { p.blob("amber", [6, 24, 20, 26, 34, 22, 34, 32, 6, 32]); });
       p.on(["yellow", "amber"], () => { for (const x of [10, 17, 24]) p.curve("black", 3, [x, 10, x + 1.6, 21, x, 32]); });
       p.ell("yellow", 34, 18.6, 6.6, 6.4); p.on(["yellow"], () => p.blob("amber", [30, 24, 36, 23.4, 41, 20, 42, 27, 30, 27]));
-      p.ell("black", 36, 17, 1.9, 2.4); p.dots("wing", [36, 15]); p.curve("black", 1.1, [36.6, 22, 38.4, 22, 39.6, 20.6]);
+      p.ell("black", 35.5, 17.5, 2.1, 2.7); p.rect("wing", 35, 15, 2, 2); p.rect("rose", 32, 21, 2, 1); p.dots("black", [35, 21, 36, 22, 37, 22, 38, 21]);
       p.curve("black", 1.2, [33, 13, 34, 8, 37.4, 7]); p.curve("black", 1.2, [36.6, 13, 39, 9.4, 42, 10]); p.ell("black", 38, 7, 1.3); p.ell("black", 42.4, 10, 1.3);
-      p.curve("leaf", 2, [38, 41, 38, 34, 37, 30]); p.curve("leaf", 2, [9, 41, 9, 36]); p.blob("dark", [-2, 40, 8, 36.6, 22, 38.6, 34, 36.8, 48, 39, 48, 42, -2, 42]);
+      p.curve("dark", 2, [38, 41, 38, 34, 37, 30]); p.curve("dark", 2, [9, 41, 9, 36]); p.blob("dark", [-2, 40, 8, 36.6, 22, 38.6, 34, 36.8, 48, 39, 48, 42, -2, 42]);
       for (const [x, y, r] of [[38, 31, 3.1], [9, 34, 2.7]]) { for (let k = 0; k < 5; k++) { const a = k * 1.2566 - 1.57; p.ell("pink", x + Math.cos(a) * r, y + Math.sin(a) * r, r * 0.72); } p.ell("rose", x, y, r * 0.55); }
     },
   },
   {
     name: "Pumpkin", w: 46, h: 40,
-    palette: { night: "#2c2456", moon: "#fff0b8", cloud: "#5c4a94", orange: "#f58220", rib: "#b8480f", light: "#ffb35c", glow: "#ffe94a", mouth: "#4a1a14", stem: "#4f8a3a", vine: "#93c35a", ground: "#3d6b4f" },
+    palette: { night: "#2c2456", cloud: "#5c4a94", orange: "#f58220", rib: "#b8480f", light: "#ffb35c", glow: "#ffe94a", mouth: "#4a1a14", stem: "#4f8a3a", ground: "#3d6b4f" },
     draw(p) {
       p.fill("night");
-      p.ell("moon", 37, 8, 6); p.blob("cloud", [26, 11, 32, 8, 40, 10, 48, 8, 48, 13, 28, 13]); p.blob("cloud", [-2, 6, 6, 3, 14, 6, 10, 9, -2, 9]);
+      p.ell("glow", 37, 8, 6); p.blob("cloud", [26, 11, 32, 8, 40, 10, 48, 8, 48, 13, 28, 13]); p.blob("cloud", [-2, 6, 6, 3, 14, 6, 10, 9, -2, 9]);
       p.blob("ground", [-2, 35, 12, 33, 34, 33, 48, 35, 48, 42, -2, 42]);
-      p.curve("stem", 4, [23, 13, 22, 8, 26, 4]); p.curve("vine", 1.4, [24, 10, 31, 8, 33, 12, 30, 13]);
+      p.curve("stem", 4, [23, 13, 22, 8, 26, 4]); p.curve("stem", 1.4, [24, 10, 31, 8, 33, 12, 30, 13]);
       p.ell("rib", 11, 24, 9, 11.4); p.ell("rib", 35, 24, 9, 11.4); p.ell("orange", 11.6, 23.4, 7.6, 10.4); p.ell("orange", 34.4, 23.4, 7.6, 10.4);
       p.ell("rib", 16.6, 24, 8.4, 12.4); p.ell("rib", 29.4, 24, 8.4, 12.4); p.ell("orange", 17, 23.8, 7.2, 11.6); p.ell("orange", 29, 23.8, 7.2, 11.6);
       p.ell("rib", 23, 24.4, 7, 12.8); p.ell("orange", 23, 24.2, 5.8, 12);
@@ -285,7 +287,7 @@ export const MORE: Def[] = [
   },
   {
     name: "Submarine", w: 48, h: 40,
-    palette: { sea: "#1f6fa5", light: "#49a6cf", deep: "#113c66", sub: "#ffc52e", shade: "#d9861c", red: "#e4473c", glass: "#8ee8e2", rim: "#6f5a4a", fish: "#ff7fa8", weed: "#2fa06a", bubble: "#e9fbff" },
+    palette: { sea: "#1f6fa5", light: "#49a6cf", deep: "#113c66", sub: "#ffc52e", shade: "#d9861c", red: "#e4473c", glass: "#8ee8e2", rim: "#6f5a4a", weed: "#2fa06a" },
     draw(p) {
       p.fill("sea"); p.blob("light", [-2, -2, 50, -2, 50, 5, 36, 8, 22, 5, 8, 9, -2, 6]); p.blob("deep", [-2, 34, 12, 31.6, 24, 34, 38, 31, 50, 34, 50, 42, -2, 42]);
       p.poly("red", [39, 15, 46, 12, 46, 29, 39, 26]); p.rect("rim", 43, 18.4, 4.6, 4, 1);
@@ -293,9 +295,8 @@ export const MORE: Def[] = [
       p.ell("sub", 23, 21, 18.6, 9.8);
       p.on(["sub"], () => { p.blob("shade", [2, 24, 14, 26.4, 30, 26, 44, 21, 44, 34, 2, 34]); p.rect("red", 33.6, 8, 2.2, 28); });
       for (const x of [11, 20, 29]) { p.ell("rim", x, 20, 3.7); p.ell("glass", x, 20, 2.6); }
-      p.on(["glass"], () => p.ell("bubble", 10.2, 19, 1.2));
-      p.ell("bubble", 6, 8, 1.4); p.ell("bubble", 9.4, 4, 1.1); p.ell("bubble", 44, 8, 1.3);
-      for (const [x, y] of [[37, 6], [8, 35], [33, 35.6]]) { p.ell("fish", x, y, 2.8, 1.7); p.poly("fish", [x + 2, y, x + 4.8, y - 2, x + 4.8, y + 2]); p.dots("deep", [x - 2, y - 1]); }
+      p.ell("glass", 6, 8, 1.4); p.ell("glass", 9.4, 4, 1.1); p.ell("glass", 44, 8, 1.3);
+      for (const [x, y] of [[37, 6], [8, 35], [33, 35.6]]) { p.ell("red", x, y, 2.8, 1.7); p.poly("red", [x + 2, y, x + 4.8, y - 2, x + 4.8, y + 2]); p.dots("deep", [x - 2, y - 1]); }
       for (const [x, d] of [[2.4, 1], [18, -1], [22, 1], [45, -1]]) p.curve("weed", 2, [x, 42, x + d, 37, x - d, 34, x + d, 30.6]);
     },
   },

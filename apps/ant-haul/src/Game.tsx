@@ -210,6 +210,14 @@ export function Game({ level, settings, onSettings, onWin, onNext, onMenu }: Pro
   const [feedback, setFeedback] = useState<Where | null>(null);
   const [look, setLook] = useState(false);
   const [vibe, setVibe] = useState(false);
+  // The win sheet waits a moment, so the last block and the confetti are seen.
+  const [cheered, setCheered] = useState(false);
+  const isWon = g.phase === "won";
+  useEffect(() => {
+    if (!isWon) return setCheered(false);
+    const id = window.setTimeout(() => setCheered(true), prefersReducedMotion() ? 0 : 900);
+    return () => window.clearTimeout(id);
+  }, [isWon]);
   // Turned sideways: the cover hides the board, so pause (see main.tsx).
   useEffect(() => {
     const side = matchMedia("(orientation: landscape) and (max-height: 540px) and (pointer: coarse)");
@@ -258,10 +266,10 @@ export function Game({ level, settings, onSettings, onWin, onNext, onMenu }: Pro
 
       <Queue columns={g.columns} colors={g.pic.colors} onPick={pick} shake={shake} look={settings.tile} switches={settings.haptics && usesSwitches()} />
 
-      {g.phase === "won" && (
+      {isWon && cheered && (
         <Overlay>
           <h2>Picture cleared!</h2>
-          <PictureThumb level={level} size={180} />
+          <div className="prize"><PictureThumb level={level} size={220} /></div>
           <p className="muted">{def.name} is safely underground.</p>
           {onNext && <button className="btn btn--primary" onClick={onNext}>Next picture</button>}
           <button className="btn btn--ghost" onClick={onMenu}>Menu</button>
@@ -450,7 +458,7 @@ function Queue({ columns, colors, onPick, shake, look, switches }: { columns: Ti
                   data-id={t.id}
                   data-link={linked && !far ? t.link : undefined}
                   className={`tile tile--r${r} ${r === 0 ? "tile--front" : "tile--back"}${hidden ? " tile--hidden" : ""}${far ? " tile--far" : ""}${art ? ` tile--3d tile--${look}` : ""}`}
-                  style={art ? undefined : { background: hex, boxShadow: `inset 0 -7px 0 ${sh.dark}, inset 0 4px 0 ${sh.light}` }}
+                  style={art ? undefined : { background: `linear-gradient(${sh.light}, ${hex} 38%)`, boxShadow: `inset 0 -7px 0 ${sh.dark}, 0 3px 4px rgba(70, 35, 10, 0.28)` }}
                   disabled={r !== 0}
                   onClick={(e) => onPick(c, e.currentTarget)}
                   aria-label={`${t.count} ants${hidden ? ", colour hidden" : ""}${linked ? ", linked" : ""}`}

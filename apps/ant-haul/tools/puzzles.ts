@@ -317,12 +317,16 @@ function attempt(level: number, d: Difficulty, again: number, room: number): (Ma
     const moves = solve(level, r, slots, rand);
     if (!moves) continue;
     const t = build(moves, spread(moves.length, Math.max(1, r.run * (0.6 + rand() * 3)), rand), slots, seed0 + k * 17, 14);
-    // It must also work with real, walking ants, whose timing differs a little.
-    if (t && replay(level, t.text, t.taps)) pool.push(t);
+    if (t) pool.push(t);
   }
   pool.sort((a, b) => a.miss - b.miss);
+  // It must also work with real, walking ants, whose timing differs a little.
+  // That's slow, so only finalists are replayed, stepping back through a
+  // climb's earlier versions until one works.
+  const works = (t: Try) => replay(level, t.text, t.taps);
   const done: Try[] = [];
   for (let best of pool.slice(0, 3)) {
+    const trail = [best];
     for (let n = 0; n < steps / 3 && best.miss > 0.08; n++) {
       const cols = best.cols.slice();
       for (let k = 0; k < 2; k++) {
@@ -332,15 +336,20 @@ function attempt(level: number, d: Difficulty, again: number, room: number): (Ma
       const tall = [0, 1, 2, 3].map((c) => cols.filter((x) => x === c).length);
       if (Math.max(...tall) > cols.length / COLUMNS + 6 || Math.min(...tall) < 3) continue;
       const t = build(best.moves, cols, best.slots, best.seed, 16);
-      if (t && t.miss <= best.miss && replay(level, t.text, t.taps)) best = t;
+      if (t && t.miss <= best.miss) trail.push((best = t));
     }
-    done.push(best);
-    if (best.miss <= 0.08) break;
+    const good = trail.reverse().slice(0, 12).find(works);
+    if (!good) continue;
+    done.push(good);
+    if (good.miss <= 0.08) break;
   }
   // Rate the finalists again, properly: the climb favours lucky scores.
   const final = [...done, ...pool].map((t, k) => ({ t, x: k < done.length ? rate(t.text, 60) : null })).map(({ t, x }) => ({ t, x, miss: x ? missBy(x) : 9 + t.miss })).sort((a, b) => a.miss - b.miss);
   if (!final.length) return null;
-  const { t, x } = final[0];
+  // (The climbs are checked already; the pool isn't.)
+  const pick = final.find(({ t }) => done.includes(t) || works(t));
+  if (!pick) return null;
+  const { t, x } = pick;
   const x1 = x ?? rate(t.text, 60);
   return { text: t.text, ...x1, miss: missBy(x1), colonies: t.moves.length };
 }

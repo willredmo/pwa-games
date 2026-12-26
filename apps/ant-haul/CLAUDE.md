@@ -35,7 +35,14 @@ in localStorage; the only thing that touches a server is player feedback.
   (`rounded`) that they steer round while walking (`WALK_TURN`), the user's
   ask 2026-12-20; only big turns, like heading back after a pickup, are made on
   the spot (`TURN_RATE`). They stand still at their block
-  for `PICKUP_TIME` (0.3 s) to pick it up. The hole gulps on each drop.
+  for `PICKUP_TIME` (0.3 s) to pick it up.
+- Ants grab with their jaws (the user, 2026-12-25): a route ends `GRIP` (12.6
+  units, jaw to body centre) short of the block, and the ant turns to face it
+  (`Ant.face`) before the bite, so it never stands on the block it takes. An
+  ant is wider than a block, so routes cost more beside blocks (`HUG_COST`) and
+  when biting from a hemmed-in spot (`TIGHT_COST`); in narrow notches bodies
+  still overlap neighbours a little.
+- The hole gulps on each drop.
 - A picked tile flies from the queue into its dock slot (`FLY_MS`, a WAAPI
   copy over the canvas); the slot is drawn and its ants leave once it lands.
 - A colony leaves the dock once all its ants have set off. Linked colonies stay
@@ -83,12 +90,12 @@ rule run `pnpm deals` (only new or changed pictures; `--all` takes about an hour
   came out too easy shrinks colonies and lengthens runs.
 - A level takes ~4–7 minutes at 1x, ~1–2.5 for the small first ones.
 
-## Only levels 1–10 playable (for now)
-`PLAYABLE` in App.tsx (the user, 2026-12-20). Under the bottom-row-first pick
-order many old puzzles for levels 11–54 can't be won (careful player 0 of 40
-on 14 of them), so they show locked, "Coming soon", until the user is happy
-with 1–10 and the rest are rebuilt (`pnpm deals --levels=11-54`, then raise
-`PLAYABLE`).
+## Levels 1–30 playable (for now)
+`PLAYABLE` in App.tsx. Levels 1–10 were rebuilt for the bottom-row-first pick
+order on 2026-12-20 and 11–30 on 2026-12-25 (14 of those pictures redrawn
+too). Many old puzzles for 31–54 can't be won under that order, so the menu
+only counts them ("24 more pictures are on their way") until they are rebuilt:
+`pnpm deals --levels=31-54`, then raise `PLAYABLE`.
 
 ## Portrait only
 The user's rule (2026-12-20). The manifest says portrait, but iPhones ignore it
@@ -153,6 +160,19 @@ simulator. Guaranteed haptics for timed events need a native wrapper.
   ~70 ants a frame went from ~2.4 ms to ~0.8 ms on desktop. In dev,
   `window.__ah.current` is the live game. `Game.tsx` — loop + queue
   (DOM, FLIP on shifts) + overlays. Speed 2x is a saved setting.
+
+## Visual rules (2026-12-25)
+From a research pass on readability; the blocks are the star, the rest is quiet.
+- Blocks have a small gap all round (`GAP` in render.ts, the user's ask).
+  Classic blocks sit on whole device pixels so the gaps are even.
+- The board is a recessed mid-tone tray (`MAT`), so pale and dark blocks both
+  stand out. Keep it flat: cleared cells are repainted with it. Check new
+  picture colours against it.
+- Empty dock slots are sunken wells, drawn once with the board (`drawFrame`),
+  as is the hole's mound.
+- Bursts are kept to rewards: crumbs when a cube drops in the hole, confetti in
+  the picture's colours on a win, before the win sheet rises (0.9 s later). No
+  screen shake, no particles per pickup, none of it with Reduce Motion.
 
 ## Feedback
 "Send feedback" (menu, pause, win and stuck sheets) is `FeedbackSheet.tsx` +

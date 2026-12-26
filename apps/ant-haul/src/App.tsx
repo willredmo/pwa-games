@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { drawAnt } from "./ants";
 import { FeedbackSheet } from "./FeedbackSheet";
 import { Game, PictureThumb } from "./Game";
 import { LEVELS } from "./levels";
@@ -10,6 +11,28 @@ import { setHaptics } from "./haptics";
 import { setSound, unlock } from "./sound";
 import { loadProgress, loadSettings, saveProgress, saveSettings, type Settings } from "./storage";
 
+/** The ant beside the title. */
+function TitleAnt() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current!, dpr = Math.min(window.devicePixelRatio || 1, 3);
+    c.width = c.height = 52 * dpr;
+    const ctx = c.getContext("2d")!;
+    ctx.scale(dpr, dpr);
+    drawAnt(ctx, { x: 19, y: 29, heading: -0.35, carrying: true, wait: 0, seed: 1 }, "#d9472f", 0.1, 31, "classic", true);
+  }, []);
+  return <canvas ref={ref} className="menu__ant" aria-hidden="true" />;
+}
+
+const Lock = () => (
+  <svg width="30" height="34" viewBox="0 0 30 34" aria-hidden="true">
+    <path d="M8 15V10a7 7 0 0 1 14 0v5" fill="none" stroke="#b08c68" strokeWidth="4" />
+    <rect x="3" y="14" width="24" height="18" rx="5" fill="#c9a57f" />
+    <path d="M3 27h24a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z" fill="#ab8661" />
+    <circle cx="15" cy="22" r="2.8" fill="#7d5a3a" />
+  </svg>
+);
+
 /** Pictures open from the start. */
 const START_OPEN = 4;
 /**
@@ -17,7 +40,7 @@ const START_OPEN = 4;
  * rest wait for their puzzles to be rebuilt for the bottom-row-first pick
  * order, under which many of the old ones can't be won. Raise as they're done.
  */
-const PLAYABLE = 10;
+const PLAYABLE = 30;
 
 export default function App() {
   const [progress, setProgress] = useState(loadProgress);
@@ -77,11 +100,11 @@ export default function App() {
       ) : (
         <main className="menu">
           <h1 className="menu__title">
-            <span className="menu__ant" aria-hidden>🐜</span> Ant Haul
+            <TitleAnt /> Ant Haul
           </h1>
           <p className="muted menu__tag">Send the colonies out. Bring every block home.</p>
           <div className="menu__hero">
-            <PictureThumb level={upNext} size={170} />
+            <PictureThumb level={upNext} size={236} />
           </div>
           <button className="btn btn--primary btn--big" onClick={() => play(upNext)}>
             Play {LEVELS[upNext].name}
@@ -89,21 +112,21 @@ export default function App() {
           <button className="btn btn--soft" onClick={() => setLook(true)}>
             Change the look <span className="muted">blocks, ants, colonies</span>
           </button>
-          <h2 className="menu__h2">Pictures <small className="muted">{total} of {LEVELS.length} cleared</small></h2>
-          <p className="muted menu__note">Each picture you clear opens another. More pictures are coming soon.</p>
+          <h2 className="menu__h2">Pictures <small className="muted">{total} of {PLAYABLE} cleared</small></h2>
+          <p className="muted menu__note">Each picture you clear opens another.</p>
           <div className="levels">
-            {LEVELS.map((l, i) => {
+            {LEVELS.slice(0, PLAYABLE).map((l, i) => {
               const open = i < opened;
-              const soon = i >= PLAYABLE;
               return (
                 <button key={l.name} className={`level ${cleared(i) ? "level--done" : ""}`} disabled={!open} onClick={() => play(i)}>
-                  {open ? <PictureThumb level={i} size={64} /> : <span className="level__lock">🔒</span>}
+                  {open ? <PictureThumb level={i} size={84} /> : <span className="level__lock"><Lock /></span>}
                   <span className="level__name">{i + 1}. {open ? l.name : "???"}</span>
-                  {soon ? <span className="level__mode muted">Coming soon</span> : <span className={`level__mode mode mode--${l.difficulty}`}>{DIFFICULTIES.find((d) => d.id === l.difficulty)!.name}</span>}
+                  <span className={`level__mode mode mode--${l.difficulty}`}>{DIFFICULTIES.find((d) => d.id === l.difficulty)!.name}</span>
                 </button>
               );
             })}
           </div>
+          {PLAYABLE < LEVELS.length && <p className="more">{LEVELS.length - PLAYABLE} more pictures are on their way</p>}
           <details className="how">
             <summary>How to play</summary>
             <p>Tap a colony at the front of the queue to send it to the dock. Its ants fetch blocks of their own colour, but only ones they can walk right up to, so the picture is eaten from the outside in.</p>

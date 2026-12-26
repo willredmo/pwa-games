@@ -71,6 +71,8 @@ export interface Ant {
   /** Seconds left standing at its block while picking it up. */
   wait: number;
   back: Pt[];
+  /** Which way it faces to bite its block. */
+  face: number;
   /** Random phase for leg wiggle. */
   seed: number;
   /** Own pace, around 1. */
@@ -194,15 +196,27 @@ export function cellCenter(g: Game, i: number): Pt {
 
 interface Route {
   cell: number;
+  /** Which way the ant faces to bite its block. */
+  face: number;
   /** Waypoints from the slot to the block (corners only). */
   out: Pt[];
   /** Waypoints from the block to the hole. */
   back: Pt[];
 }
 
+/**
+ * From an ant's centre to the middle of a block held in its jaws (cargo() in
+ * ants.ts: 0.7 of an 18-unit ant). Ants stop this far short of a block, so the
+ * jaws are on it and the body isn't (the user, 2026-12-25).
+ */
+export const GRIP = 12.6;
+
+/** Centre of a cell. The ring outside the picture sits a jaw's reach from its edge blocks. */
 function extCenter(g: Game, r: number, c: number): Pt {
   const { cell, bx, by } = g.layout;
-  return { x: bx + (c + 0.5) * cell, y: by + (r + 0.5) * cell };
+  const out = Math.max(0, GRIP - cell);
+  const push = (k: number, n: number) => (k < 0 ? -out : k >= n ? out : 0);
+  return { x: bx + (c + 0.5) * cell + push(c, g.pic.w), y: by + (r + 0.5) * cell + push(r, g.pic.h) };
 }
 
 /** Keep only the points where the direction changes. */
@@ -234,7 +248,7 @@ function rounded(pts: Pt[], radius: number): Pt[] {
     const la = Math.hypot(b.x - a.x, b.y - a.y), lc = Math.hypot(c.x - b.x, c.y - b.y);
     const ux = (b.x - a.x) / la, uy = (b.y - a.y) / la, vx = (c.x - b.x) / lc, vy = (c.y - b.y) / lc;
     const r = Math.min(radius, la / 2, lc / 2);
-    if (ux * vx + uy * vy < -0.5 || r < 1) {
+    if (r < 1 || ux * vx + uy * vy < -0.5) {
       out.push(b);
       continue;
     }
@@ -318,17 +332,12 @@ export function chooseCell(g: Game, i: number): number {
   const { w, h } = g.pic;
   const { cells, reserved } = g;
   const color = g.slots[i]!.tile.color;
-  let best = -1, bestScore = Infinity;
-  for (let k = 0; k < cells.length; k++) {
-    if (cells[k] !== color || reserved[k]) continue;
-    const up = h - 1 - Math.floor(k / w);
-    const score = up * 1000 + (k % w);
-    if (score < bestScore && reachable(g, k)) {
-      bestScore = score;
-      best = k;
+  for (let r = h - 1; r >= 0; r--) {
+    for (let k = r * w; k < (r + 1) * w; k++) {
+      if (cells[k] === color && !reserved[k] && reachable(g, k)) return k;
     }
   }
-  return best;
+  return -1;
 }
 
 /** A small binary min-heap of (id, key). */
@@ -383,40 +392,55 @@ function findRoute(g: Game, i: number): Route | null {
   // picked zigzag staircases, so ants swung left and right (the user,
   // 2026-12-20). Dijkstra over (cell, heading); a step costs TURN_COST more
   // when it turns. Ants set off heading up.
-  const TURN_COST = 1 / 64;
-  const N = W * H * 4;
-  const cost = new Float64Array(N).fill(Infinity);
-  const prev = new Int32Array(N).fill(-1);
+  const TURN_COST = 1 / 64, HUG_COST = 0.3, TIGHT_COST = 1.5;
+  // An ant is wider than a block, so cells beside blocks cost more (it keeps to
+  // open ground), and so does biting from a spot hemmed in by them.
+  const block = (r: number, c: number) => r > 0 && c > 0 && r <= h && c <= w && g.cells[(r - 1) * w + c - 1] >= 0;
+  const N = W * H * 4; // state N is the block itself
+  const cost = new Float64Array(N + 1).fill(Infinity);
+  const prev = new Int32Array(N + 1).fill(-1);
   const heap = new MinHeap();
+  // Aim at the block (A*): no route is shorter than the straight-line steps left.
+  const goalR = Math.floor(goal / W), goalC = goal % W;
+  const ahead = (state: number) => (state === N ? 0 : Math.abs(Math.floor((state >> 2) / W) - goalR) + Math.abs(((state >> 2) % W) - goalC));
   const s0 = start * 4;
   cost[s0] = 0;
-  heap.push(s0, 0);
+  heap.push(s0, ahead(s0));
   let bestFrom = -1;
   while (heap.size) {
-    const [state, c0] = heap.pop();
-    if (c0 > cost[state]) continue;
+    const [state, key] = heap.pop();
+    const c0 = cost[state];
+    if (key > c0 + ahead(state) + 1e-9) continue; // a dearer copy of a state already done
+    if (state === N) {
+      bestFrom = prev[N];
+      break;
+    }
     const node = state >> 2, dir = state & 3;
     const er = Math.floor(node / W);
     const ec = node % W;
-    let found = false;
     for (let k = 0; k < 4; k++) {
       const nr = er + (k === 0 ? -1 : k === 1 ? 1 : 0), nc = ec + (k === 2 ? -1 : k === 3 ? 1 : 0);
       if (nr < 0 || nc < 0 || nr >= H || nc >= W) continue;
       const n = nr * W + nc;
       if (n === goal) {
-        bestFrom = state;
-        found = true;
-        break;
+        const br = er - (nr - er), bc = ec - (nc - ec), sr = nc - ec, sc = nr - er;
+        const tight = +block(er + sr, ec + sc) + +block(er - sr, ec - sc) + +block(br, bc) * 2 + +block(br + sr, bc + sc) + +block(br - sr, bc - sc);
+        const total = c0 + 1 + (k === dir ? 0 : TURN_COST) + tight * TIGHT_COST;
+        if (total < cost[N]) {
+          cost[N] = total;
+          prev[N] = state;
+          heap.push(N, total);
+        }
+        continue;
       }
       const open = nr === 0 || nc === 0 || nr === H - 1 || nc === W - 1 || g.cells[(nr - 1) * w + nc - 1] < 0;
       if (!open) continue;
-      const ns = n * 4 + k, nc2 = c0 + 1 + (k === dir ? 0 : TURN_COST);
+      const ns = n * 4 + k, nc2 = c0 + 1 + (k === dir ? 0 : TURN_COST) + (block(nr - 1, nc) || block(nr + 1, nc) || block(nr, nc - 1) || block(nr, nc + 1) ? HUG_COST : 0);
       if (nc2 >= cost[ns]) continue;
       cost[ns] = nc2;
       prev[ns] = state;
-      heap.push(ns, nc2);
+      heap.push(ns, nc2 + ahead(ns));
     }
-    if (found) break;
   }
   if (bestFrom < 0) return null;
   const chain: Pt[] = [];
@@ -424,10 +448,14 @@ function findRoute(g: Game, i: number): Route | null {
   chain.reverse();
   const target = extCenter(g, Math.floor(best / w), best % w);
   const ringY = chain[0].y;
+  // Stop with the jaws at the block, not on top of it.
+  const beside = Math.floor(bestFrom >> 2);
+  const dx = Math.sign(best % w - ((beside % W) - 1)), dy = Math.sign(Math.floor(best / w) - (Math.floor(beside / W) - 1));
+  chain[chain.length - 1] = { x: target.x - dx * GRIP, y: target.y - dy * GRIP };
   const aside = upX !== fromX ? [{ x: fromX, y: dockY - 20 }, { x: upX, y: dockY - 20 }] : [];
-  const out = rounded(corners([{ x: fromX, y: dockY + INSIDE }, ...aside, { x: upX, y: ringY }, ...chain, target]), cell * 1.1).slice(1);
-  const back = rounded(corners([target, ...chain.slice().reverse(), { x: hole.x, y: ringY }, { ...hole }]), cell * 1.1).slice(1);
-  return { cell: best, out, back };
+  const out = rounded(corners([{ x: fromX, y: dockY + INSIDE }, ...aside, { x: upX, y: ringY }, ...chain]), cell * 1.1).slice(1);
+  const back = rounded(corners([...chain.slice().reverse(), { x: hole.x, y: ringY }, { ...hole }]), cell * 1.1).slice(1);
+  return { cell: best, face: Math.atan2(dy, dx), out, back };
 }
 
 export function slotCount(g: Game): number {
@@ -491,6 +519,8 @@ export function pickColumn(g: Game, col: number, arriveIn = 0): number[] {
 export const PICKUP_TIME = 0.3;
 const TURN_RATE = 16; // radians per second: a 90° corner takes ~0.1 s
 
+/** How far from its block an ant starts swinging round to face it, in world units. */
+const SWING = 9;
 /** Turns smaller than this are steered while walking; bigger ones are made on the spot. */
 const STEER = 0.7;
 const WALK_TURN = 9; // radians per second while walking
@@ -511,9 +541,11 @@ function step(ant: Ant, dt: number): boolean {
       ant.path.shift();
       continue;
     }
-    const face = Math.atan2(dy, dx);
+    // Over the last few steps to its block it already swings round to face it.
+    const swing = !ant.carrying && ant.path.length === 1 && d < SWING;
+    const face = swing ? ant.face : Math.atan2(dy, dx);
     const diff = Math.atan2(Math.sin(face - ant.heading), Math.cos(face - ant.heading));
-    if (Math.abs(diff) > STEER) {
+    if (!swing && Math.abs(diff) > STEER) {
       const need = Math.abs(diff) / TURN_RATE;
       if (need > time) {
         ant.heading += Math.sign(diff) * TURN_RATE * time;
@@ -589,6 +621,7 @@ export function update(g: Game, dt: number): boolean {
         carrying: false,
         wait: 0,
         back: route.back,
+        face: route.face,
         seed: Math.random() * 10,
         pace: 0.9 + Math.random() * 0.2,
         stray: 0,
@@ -625,6 +658,13 @@ export function update(g: Game, dt: number): boolean {
     } else {
       if (!step(a, dt)) return true;
       if (!a.carrying) {
+        // Finish swinging round to face the block, then bite.
+        const diff = Math.atan2(Math.sin(a.face - a.heading), Math.cos(a.face - a.heading));
+        if (Math.abs(diff) > TURN_RATE * dt) {
+          a.heading += Math.sign(diff) * TURN_RATE * dt;
+          return true;
+        }
+        a.heading = a.face;
         a.wait = PICKUP_TIME;
         return true;
       }
