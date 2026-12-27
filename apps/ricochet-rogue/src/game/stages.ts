@@ -15,6 +15,8 @@ export interface Design {
   name: string;
   /** Which act the design belongs to. */
   act: 1 | 2 | 3;
+  /** Which world's fights it turns up in (boss.ts ENVS); default The Paper House. */
+  env?: string;
   /** Has a gold core (good for elites). */
   boss?: boolean;
   /** Rings that turn a step after each shot (phone coordinates). */

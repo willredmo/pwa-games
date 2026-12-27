@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { CREASES, FOLDS, KINDS } from "./game/content";
 import { ACHIEVEMENTS, award, buyItem, type Meta, STYLES, type ShopItem, workshopItems, PACKS } from "./game/meta";
 import { buildDesign, PAPER, type Design } from "./game/stages";
-import { BOSS_DESIGNS, DESIGNS } from "./game/designs";
+import { ALL_BOSS_DESIGNS, DESIGNS } from "./game/designs";
 import { BOSSES } from "./game/boss";
 import { SPECIAL_COLORS } from "./game/run";
 import type { Style } from "./game/endless";
@@ -245,7 +245,7 @@ export function WorkshopPage({ meta, onBack, onChange }: { meta: Meta; onBack: (
 const FINAL_TROPHY = { id: "final", name: "The Folding", desc: "Beat the final boss." };
 
 export function AlbumPage({ meta, onBack }: { meta: Meta; onBack: () => void }) {
-  const designs = [...DESIGNS, ...BOSS_DESIGNS];
+  const designs = [...DESIGNS, ...ALL_BOSS_DESIGNS];
   const got = (d: Design) => !!meta.album[d.id] || meta.trophies.includes(d.id);
   const torn = designs.filter(got).length;
   const trophies = [...BOSSES.map((b) => ({ id: b.id, name: b.name, desc: b.desc })), FINAL_TROPHY];

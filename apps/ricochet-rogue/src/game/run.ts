@@ -167,9 +167,9 @@ function genLine(run: RunState): MapNode[] {
     }
     for (let i = 0; i < plan.fights; i++) {
       const elite = i === plan.elite;
-      let pool = actDesigns(act).filter((d) => !used.has(d.id) && (!elite || d.boss));
-      if (!pool.length) pool = actDesigns(act).filter((d) => !used.has(d.id));
-      if (!pool.length) pool = actDesigns(act);
+      let pool = actDesigns(act, run.env).filter((d) => !used.has(d.id) && (!elite || d.boss));
+      if (!pool.length) pool = actDesigns(act, run.env).filter((d) => !used.has(d.id));
+      if (!pool.length) pool = actDesigns(act, run.env);
       const d = pool[Math.floor(R() * pool.length)];
       used.add(d.id);
       nodes.push({
@@ -188,12 +188,12 @@ function genMap(run: RunState): MapNode[] {
   const R = rng(run.seed + run.act * 7919);
   if (run.act === 4) return [{ id: 0, row: 0, x: 0.5, type: "final", next: [] }];
   const eliteP = run.crease >= 1 ? 0.22 : 0.12;
-  const pool = actDesigns(run.act).filter((d) => !run.recent.includes(d.id));
+  const pool = actDesigns(run.act, run.env).filter((d) => !run.recent.includes(d.id));
   const used = new Set<string>();
   const pickDesign = (elite: boolean) => {
     let p = pool.filter((d) => !used.has(d.id) && (!elite || d.boss));
     if (!p.length) p = pool.filter((d) => !used.has(d.id));
-    if (!p.length) p = actDesigns(run.act);
+    if (!p.length) p = actDesigns(run.act, run.env);
     const d = p[Math.floor(R() * p.length)];
     used.add(d.id);
     return d.id;

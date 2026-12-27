@@ -12,6 +12,13 @@ interface Release { version: string; date: string; notes: string[]; draft?: bool
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "0.2.2",
+    date: "2026-12-27",
+    notes: [
+      "The Paper Sea and The Paper Sky now have their own stages: 36 new pictures, six for every act. Lighthouses, coral and shipwrecks at sea; rooftops, hot-air balloons, rockets and a spiral galaxy in the sky.",
+    ],
+  },
+  {
     version: "0.2.1",
     date: "2026-12-27",
     notes: [
