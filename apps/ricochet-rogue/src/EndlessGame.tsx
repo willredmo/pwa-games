@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Board } from "./Board";
-import { type Kind, applyReward, rollRewards } from "./game/content";
+import { applyReward, rollRewards } from "./game/content";
 import { sfx } from "./game/audio";
 import { CELL, DANGER_ROW, type EndlessState, type TurnResult, buildEndless, endTurn, endlessVolley, rowY } from "./game/endless";
 import { rng } from "./game/geom";
@@ -92,11 +92,6 @@ export function EndlessGame({ initial, onExit, onNew }: { initial: EndlessState;
     return () => clearInterval(id);
   }, [aiming, sim]);
 
-  const front = (k: Kind) => {
-    st.order = [k, ...st.order.filter((x) => x !== k)];
-    persist();
-    force();
-  };
 
   const pick = (i: number | null) => {
     if (i == null) st.coins += 5;
@@ -147,7 +142,7 @@ export function EndlessGame({ initial, onExit, onNew }: { initial: EndlessState;
           canAim={!paused && !st.over && !st.rewards.length} speed={paused ? 0 : speed} onFire={onFire} onDone={onDone} dropFrom={drop} danger={danger} />
         {danger && !sim.busy && <div className="hint warn">A brick is one row from the bottom</div>}
       </div>
-      <Tray loadout={st.loadout} order={st.order} perks={st.perks} upgrades={st.upgrades} onFront={front} busy={sim.busy} speed={speed}
+      <Tray loadout={st.loadout} order={st.order} perks={st.perks} upgrades={st.upgrades} volley={endlessVolley(st)} onOrder={(o) => { st.order = o; persist(); force(); }} busy={sim.busy} speed={speed}
         onSpeed={() => setSpeed(speed > 1 ? 1 : 2)} onRecall={() => sim.recall()} />
 
       {st.rewards.length > 0 && !st.over && (

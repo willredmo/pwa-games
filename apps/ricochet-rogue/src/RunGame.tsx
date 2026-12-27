@@ -6,12 +6,13 @@ import type { Brick } from "./game/engine";
 import { sfx } from "./game/audio";
 import { setMusicAct } from "./game/music";
 import { fmt } from "./game/render";
-import { INTENTS, bossById, intentOf } from "./game/boss";
+import { INTENTS, bossById, envById, intentOf } from "./game/boss";
 import { eventById } from "./game/events";
 import { BOSSES } from "./game/boss";
-import { award, recordTorn } from "./game/meta";
+import { award, recordTorn, today } from "./game/meta";
+import { PLANS } from "./game/daily";
 import {
-  ACT_NAMES, MOD_INFO, type RunState, type ShotResult, type StageInfo, buildStage, buyShop, canMend, chooseEvent, chooseNode, gain, healPrice,
+  actName, MOD_INFO, type RunState, type ShotResult, type StageInfo, buildStage, buyShop, canMend, chooseEvent, chooseNode, gain, healPrice,
   leaveNode, removeKind, removePrice, rerollPrice, rerollRewards, rest, shotDone, shotsFor, takeReward, upgradable, volley,
 } from "./game/run";
 import { loadMeta, recordBest, saveMeta, saveRun } from "./storage";
@@ -27,7 +28,7 @@ const BRICK_TIPS: Record<string, string> = {
   key: "Key: tear it to unlock the chest, then hit the chest for a relic.", gold: "Gold core: the heart of an elite or boss.",
 };
 
-export function RunGame({ initial, onExit, onNewRun }: { initial: RunState; onExit: () => void; onNewRun: () => void }) {
+export function RunGame({ initial, onExit, onNewRun, onCalendar }: { initial: RunState; onExit: () => void; onNewRun: () => void; onCalendar?: () => void }) {
   const run = useRef(initial).current;
   const meta = loadMeta();
   const [, force] = useReducer((x: number) => x + 1, 0);
@@ -41,7 +42,14 @@ export function RunGame({ initial, onExit, onNewRun }: { initial: RunState; onEx
   const [removing, setRemoving] = useState(false);
   const ended = useRef(false);
 
-  const persist = () => { saveRun(run.phase === "over" || run.phase === "victory" ? null : run); saveMeta(); };
+  // the page around the board takes the world's desk colour while the run is open
+  useEffect(() => {
+    const root = document.documentElement.style;
+    root.setProperty("--desk", envById(run.env).desk);
+    return () => { root.removeProperty("--desk"); };
+  }, [run.env]);
+
+  const persist = () => { saveRun(run.phase === "over" || run.phase === "victory" ? null : run, !!run.daily); saveMeta(); };
   useEffect(() => { persist(); setMusicAct(run.act); }, []);
   useEffect(() => setMusicAct(run.act), [run.act]);
 
@@ -55,7 +63,7 @@ export function RunGame({ initial, onExit, onNewRun }: { initial: RunState; onEx
     if (i) {
       const types = [...new Set(i.sim.bricks.filter((b) => b.alive && b.type && b.type !== "wall").map((b) => b.type!))];
       const fresh = types.filter((t) => !meta.seenBricks.includes(t) && BRICK_TIPS[t]);
-      if (fresh.length) { setTip(fresh.map((t) => BRICK_TIPS[t]).join(" ")); meta.seenBricks.push(...fresh); }
+      if (fresh.length) { setTip(fresh.map((t) => BRICK_TIPS[t]).join(" ") + " All bricks: Pause → Brick guide."); meta.seenBricks.push(...fresh); }
       else setTip(null);
     }
   };
@@ -89,8 +97,8 @@ export function RunGame({ initial, onExit, onNewRun }: { initial: RunState; onEx
       if (run.crease === meta.crease && meta.crease < CREASES.length - 1 && !run.daily) meta.crease++;
     }
     if (run.daily) {
-      const d = meta.daily[run.daily] ?? { best: 0, won: false };
-      meta.daily[run.daily] = { best: Math.max(d.best, run.stats.stages), won: d.won || won };
+      const d = meta.daily[run.daily] ?? { best: 0, won: false, tries: 0 };
+      meta.daily[run.daily] = { best: Math.max(d.best, run.stats.stages), won: d.won || won, tries: (d.tries ?? 0) + 1 };
       award(meta, "daily");
       if (won) award(meta, "dailywin");
     }
@@ -132,7 +140,7 @@ export function RunGame({ initial, onExit, onNewRun }: { initial: RunState; onEx
         break;
       case "phase":
         sfx.clear();
-        toast("The Folding unfolds…", bossById(run.stage!.boss!).desc);
+        toast(`${actName(run, 4)}: next phase`, bossById(run.stage!.boss!).desc);
         enterStage();
         break;
       case "race":
@@ -170,11 +178,6 @@ export function RunGame({ initial, onExit, onNewRun }: { initial: RunState; onEx
     onExit();
   };
 
-  const front = (k: Kind) => {
-    run.order = [k, ...run.order.filter((x) => x !== k)];
-    persist();
-    force();
-  };
 
   const choose = (id: number) => {
     sfx.click();
@@ -190,10 +193,11 @@ export function RunGame({ initial, onExit, onNewRun }: { initial: RunState; onEx
   const bossDef = st?.boss ? bossById(st.boss) : null;
   const intent = bossDef && info?.core?.alive ? INTENTS[intentOf(bossDef, st!.intentTurn)] : null;
   const left = shots - (st?.shotsUsed ?? 0);
-  const label = run.phase === "stage" && st
+  const dailyLabel = run.daily && run.diff ? `${PLANS[run.diff].label} daily · ${(run.at ?? 0) + 1}/${run.map.length}` : null;
+  const label = dailyLabel ?? (run.phase === "stage" && st
     ? st.kind === "tutorial" ? `Tutorial · ${run.tutorial} of 3` : st.kind === "race" ? "Event · boat race" : st.kind === "final" ? `The Folding · phase ${st.phase + 1} of 3` : `Act ${ROMAN[run.act]} · ${st.kind === "boss" ? "Boss" : st.kind === "elite" ? "Elite" : `Row ${(node?.row ?? 0) + 1}`}`
-    : `Act ${ROMAN[run.act]} · ${ACT_NAMES[run.act]}${run.crease ? ` · Crease ${run.crease}` : ""}${run.daily ? " · Daily" : ""}`;
-  const title = info?.name ?? (run.phase === "shop" ? "Paper Shop" : run.phase === "rest" ? "Workshop" : run.phase === "event" ? "A paper note" : run.phase === "treasure" ? "Treasure" : "Map");
+    : `Act ${ROMAN[run.act]} · ${actName(run, run.act)}${run.crease ? ` · Crease ${run.crease}` : ""}`);
+  const title = info?.name ?? (run.phase === "shop" ? "Paper Shop" : run.phase === "rest" ? "Workshop" : run.phase === "event" ? "A paper note" : run.phase === "treasure" ? "Treasure" : run.daily ? "Daily Fold" : "Map");
 
   return (
     <div className="game">
@@ -220,6 +224,8 @@ export function RunGame({ initial, onExit, onNewRun }: { initial: RunState; onEx
         {run.phase === "map" && <MapView run={run} onChoose={choose} />}
         {sim && run.phase === "stage" && (
           <Board
+            desk={envById(run.env).desk}
+            theme={{ env: envById(run.env).id, act: run.act }}
             sim={sim}
             count={volley(run).length}
             sight={(run.perks.sight ?? 0) + 3 * (run.perks.inkMaster ?? 0)}
@@ -240,17 +246,26 @@ export function RunGame({ initial, onExit, onNewRun }: { initial: RunState; onEx
         )}
         {tip && sim && !sim.busy && st?.kind !== "tutorial" && <div className="hint tip" onClick={() => setTip(null)}><b>New:</b> {tip}</div>}
       </div>
-      <Tray loadout={run.loadout} order={run.order} perks={run.perks} upgrades={run.upgrades} onFront={front} busy={!!sim?.busy && run.phase === "stage"} speed={speed}
+      <Tray loadout={run.loadout} order={run.order} perks={run.perks} upgrades={run.upgrades} volley={volley(run)} onOrder={(o) => { run.order = o; persist(); force(); }} busy={!!sim?.busy && run.phase === "stage"} speed={speed}
         onSpeed={() => setSpeed(speed > 1 ? 1 : 2)} onRecall={() => sim?.recall()} />
 
-      {run.phase === "reward" && (
+      {run.phase === "reward" && run.daily && (
+        <Sheet title={run.rewardKind === "boss" ? "Boss beaten" : "Stage cleared"}
+          sub={cleared && <span className="coin-lines">{cleared.parts.map(([t, n]) => <span key={t}>{t} <b>+{n}</b></span>)}{cleared.shards > 0 && <span>Shards <b>+{cleared.shards}</b></span>}</span>}>
+          <p className="sheet-note">Today's gift (the same for everyone):</p>
+          <div className="cards">{run.rewards.map((r, i) => <RewardCard key={i} r={r} onPick={() => { sfx.click(); setCleared(null); takeReward(run, 0); checkHold(); refresh(); }} />)}</div>
+          <div className="row"><button className="btn" onClick={() => { sfx.click(); setCleared(null); takeReward(run, 0); checkHold(); refresh(); }}>Take it · next stage</button></div>
+        </Sheet>
+      )}
+
+      {run.phase === "reward" && !run.daily && (
         <Sheet
           title={run.rewardKind === "boss" ? "Boss relic" : run.rewardKind === "elite" ? "Elite reward" : "Stage cleared"}
           sub={cleared && <span className="coin-lines">{cleared.parts.map(([t, n]) => <span key={t}>{t} <b>+{n}</b></span>)}{cleared.shards > 0 && <span>Shards <b>+{cleared.shards}</b></span>}</span>}
         >
           {run.rewardKind === "boss" && <p className="sheet-note">Boss relics are strong, with a catch.</p>}
           <div className="cards">
-            {run.rewards.map((r, i) => <RewardCard key={i} r={r} onPick={() => { sfx.click(); setCleared(null); takeReward(run, i); checkHold(); refresh(); if (run.phase === "map" && run.at == null) toast(`Act ${ROMAN[run.act]}`, ACT_NAMES[run.act]); }} />)}
+            {run.rewards.map((r, i) => <RewardCard key={i} r={r} onPick={() => { sfx.click(); setCleared(null); takeReward(run, i); checkHold(); refresh(); if (run.phase === "map" && run.at == null) toast(`Act ${ROMAN[run.act]}`, actName(run, run.act)); }} />)}
           </div>
           <div className="row">
             <button className="btn ghost" disabled={run.coins < rerollPrice(run)} onClick={() => { rerollRewards(run); persist(); force(); }}>
@@ -351,7 +366,11 @@ export function RunGame({ initial, onExit, onNewRun }: { initial: RunState; onEx
       )}
 
       {(run.phase === "over" || run.phase === "victory") && (
-        <Sheet title={run.phase === "victory" ? "Unfolded!" : "Run over"} sub={run.phase === "victory" ? `You beat The Folding${run.crease ? ` on Crease ${run.crease}` : ""}.` : `You reached act ${ROMAN[run.act]}, ${ACT_NAMES[run.act]}.`}>
+        <Sheet
+          title={run.daily ? (run.phase === "victory" ? "Daily folded!" : "Daily over") : run.phase === "victory" ? "Unfolded!" : "Run over"}
+          sub={run.daily
+            ? `${run.daily} · ${run.diff ? PLANS[run.diff].label : ""}: ${run.phase === "victory" ? "every stage cleared." : `${run.stats.stages} of ${run.map.length} stages cleared.`} ${run.daily === today() ? "Come back tomorrow for a new one." : "Try it again any time from the calendar."}`
+            : run.phase === "victory" ? `You beat ${actName(run, 4)}${run.crease ? ` on Crease ${run.crease}` : ""}.` : `You reached act ${ROMAN[run.act]}, ${actName(run, run.act)}.`}>
           <ul className="stats">
             <li><span>Stages cleared</span><b>{run.stats.stages}</b></li>
             <li><span>Bosses beaten</span><b>{run.stats.bosses}</b></li>
@@ -362,15 +381,17 @@ export function RunGame({ initial, onExit, onNewRun }: { initial: RunState; onEx
           </ul>
           {run.phase === "victory" && !run.daily && meta.crease > run.crease && <p className="sheet-note">Crease {meta.crease} unlocked: {CREASES[meta.crease]}</p>}
           <div className="row">
-            <button className="btn ghost" onClick={() => { saveRun(null); onExit(); }}>Menu</button>
-            <button className="btn" onClick={() => { saveRun(null); onNewRun(); }}>New run</button>
+            <button className="btn ghost" onClick={() => { saveRun(null, !!run.daily); onExit(); }}>Menu</button>
+            {run.daily && onCalendar
+              ? <button className="btn" onClick={() => { saveRun(null, true); onCalendar(); }}>Calendar</button>
+              : <button className="btn" onClick={() => { saveRun(null, !!run.daily); onNewRun(); }}>New run</button>}
           </div>
         </Sheet>
       )}
 
       {paused && (
         <PauseSheet onResume={() => setPaused(false)} onQuit={quit} quitLabel="Save and quit"
-          onAbandon={() => { finishRun(false); saveMeta(); saveRun(null); onExit(); }} />
+          onAbandon={() => { finishRun(false); saveMeta(); saveRun(null, !!run.daily); onExit(); }} />
       )}
     </div>
   );

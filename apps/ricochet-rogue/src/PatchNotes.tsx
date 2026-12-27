@@ -13,9 +13,20 @@ interface Release { version: string; date: string; notes: string[]; draft?: bool
 export const PATCH_NOTES: Release[] = [
   {
     version: "0.2.1",
-    date: "",
-    draft: true,
-    notes: [],
+    date: "2026-12-27",
+    notes: [
+      "Basic balls are now dark ink with a light rim, and every ball leaves a short trail, so they're easy to follow on the paper.",
+      "Burning bricks glow orange with little flames, and each ball fired puffs at the launcher.",
+      "Your relics stay on screen during a shot (speed and Recall float above the tray).",
+      "New Bag: tap the tray to see every relic and ball with what it does, the firing order as a strip, and move ball types up or down. Balls slide into their new place as you reorder them.",
+      "The Daily Fold is new: one line of stages with no choices and a gift after each stage, several bosses, and a calendar where every day is easy, medium or hard. Play past days and see your result for each.",
+      "When the last brick tears, the stage ends at once; balls still flying are called back, and pickups left on the board are collected.",
+      "Two new worlds to pick when you start a run: The Paper Sea (Hermit Crab, Moon Jelly, Paper Whale, then The Undertow) and The Paper Sky (Paper Owl, Storm Cloud, Moon Moth, then The Eclipse). Six new bosses with new moves.",
+      "Each world has its own scenery, changing act by act: the Sea goes from sunlit harbour with paper waves to a reef of seaweed and coral to the dark deep; the Sky from rooftops to clouds to a starry night with a paper moon.",
+      "Moving pieces: the new Drift stages slide bricks back and forth while your balls are in the air, the Moon Jelly's tentacles sway and the Moon Moth's stars circle it.",
+      "Wind now comes in gusts. The aim line bends with the wind and sways as it rises and falls, and a meter shows how strong it is: fire when the gust suits you.",
+      "Brick guide: every kind of brick and what it does, from the menu or the pause menu.",
+    ],
   },
   {
     version: "0.2.0",

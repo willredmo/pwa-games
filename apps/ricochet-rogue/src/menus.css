@@ -165,3 +165,36 @@
   .album-item, .trophies li, .ach li { animation: fade 0.25s ease-out backwards; }
   .page-body { animation: rise 0.24s cubic-bezier(0.2, 0.8, 0.3, 1.1) backwards; }
 }
+
+/* Daily Fold calendar */
+.cal { background: var(--sheet-2); border: 1px solid var(--fold); padding: 10px; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.cal-month { font-size: 17px; font-weight: 500; }
+.cal-nav { width: 44px; height: 44px; border: 1px solid var(--fold); background: var(--sheet); font-size: 22px; color: var(--ink); }
+.cal-nav:disabled { opacity: 0.3; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-wd { text-align: center; font-size: 11px; color: var(--muted); padding: 2px 0; }
+.cal-day { position: relative; aspect-ratio: 1; min-height: 44px; border: 1px solid var(--fold); background: var(--sheet); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--ink); padding: 0; }
+.cal-day:disabled { opacity: 0.35; background: transparent; }
+.cal-day.today { border: 2px solid var(--ink); }
+.cal-day.sel { background: #fffaf0; box-shadow: 0 2px 0 var(--red) inset, 0 -2px 0 var(--red) inset; }
+.cal-day.won { background: #eef6ef; }
+.cal-n { font-size: 14px; line-height: 1; }
+.cal-diff { width: 14px; height: 4px; }
+.cal-mark { position: absolute; top: 2px; right: 4px; font-size: 11px; color: #2a9d8f; }
+.cal-best { font-size: 9px; color: var(--muted); line-height: 1; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.cal-legend i { display: inline-block; width: 14px; height: 4px; margin-right: 5px; vertical-align: middle; }
+.cal-card { margin: 12px 0 24px; background: var(--sheet-2); border: 1px solid var(--fold); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.cal-card-top { display: flex; align-items: center; justify-content: space-between; font-size: 18px; }
+.cal-card-top b { font-weight: 500; }
+.diff-pill { font-size: 12px; padding: 3px 10px; letter-spacing: 0.05em; }
+.cal-sub, .cal-line, .cal-res { margin: 0; font-size: 13px; color: var(--muted); }
+.cal-path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 0; }
+.cal-path .pdot { width: 10px; height: 10px; background: var(--fold); transform: rotate(45deg); }
+.cal-path .pdot.pelite { background: #f4a261; }
+.cal-path .pdot.pboss { width: 22px; height: 22px; transform: none; background: var(--red); color: #fffaf0; font-size: 12px; display: flex; align-items: center; justify-content: center; margin: 0 4px; }
+.cal-path .pdot.pfinal { background: var(--ink); }
+.daily-btn > span { display: inline-flex; align-items: center; gap: 8px; }
+.diff-tag { font-style: normal; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 6px; color: #fffaf0; }
+.env-swatch { border: 1px solid var(--fold); width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; }

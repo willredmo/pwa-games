@@ -6,7 +6,7 @@ import type { RunState } from "./game/run";
 import type { EndlessState } from "./game/endless";
 import { type Meta, newMeta } from "./game/meta";
 
-const KEYS = { run: "rr.run", endless: "rr.endless", best: "rr.best", seen: "rr.seenHelp", meta: "rr.meta" };
+const KEYS = { run: "rr.run", daily: "rr.dailyRun", endless: "rr.endless", best: "rr.best", seen: "rr.seenHelp", meta: "rr.meta" };
 
 export interface Best { floor: number; stages: number; endless: number }
 
@@ -33,9 +33,17 @@ export const hadOldRun = (): boolean => {
 export const loadRun = (): RunState | null => {
   const r = read<RunState>(KEYS.run);
   if (r && (r as { v: number }).v === 1) { write(KEYS.run, null); return null; }
+  // early 0.2 dailies lived in this slot as map runs: drop them
+  if (r?.daily) { write(KEYS.run, null); return null; }
   return r && r.v === 2 && r.phase !== "over" && r.phase !== "victory" ? r : null;
 };
-export const saveRun = (r: RunState | null) => write(KEYS.run, r);
+/** The Daily Fold in progress has its own slot, so it never replaces a normal run. */
+export const loadDailyRun = (): RunState | null => {
+  const r = read<RunState>(KEYS.daily);
+  return r && r.v === 2 && r.daily && r.diff && r.phase !== "over" && r.phase !== "victory" ? r : null;
+};
+/** Saves a run to its slot (normal or daily); null clears that slot. */
+export const saveRun = (r: RunState | null, daily = false) => write(r ? (r.daily ? KEYS.daily : KEYS.run) : daily ? KEYS.daily : KEYS.run, r);
 export const loadEndless = (): EndlessState | null => {
   const e = read<EndlessState>(KEYS.endless);
   return e && e.v === 2 && !e.over ? e : null;

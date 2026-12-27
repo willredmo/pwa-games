@@ -8,17 +8,22 @@ import {
 } from "./content";
 import { type BrickType, PAPER, buildDesign } from "./stages";
 import { actDesigns, designById } from "./designs";
-import { type Brick, type Mod, type Pickup, Sim, buildVolley, makeBrick } from "./engine";
-import { BOSSES, FINAL_PHASES, applyIntent, bossById, intentOf } from "./boss";
+import { type Brick, type Drift, type Mod, type Pickup, Sim, buildVolley, makeBrick, placeDrift } from "./engine";
+import { applyIntent, bossById, envById, guardFor, intentOf } from "./boss";
 import { EVENTS, eventById } from "./events";
+import { type Diff, dailyPlan } from "./daily";
 
 export type NodeType = "fight" | "elite" | "shop" | "rest" | "event" | "treasure" | "boss" | "final";
-export interface MapNode { id: number; row: number; x: number; type: NodeType; design?: string; mirror?: boolean; mods?: Mod[]; event?: string; next: number[] }
+export interface MapNode {
+  id: number; row: number; x: number; type: NodeType; design?: string; mirror?: boolean; mods?: Mod[]; event?: string; next: number[];
+  /** Daily line only: which boss segment (0-based) and the depth used for health. */
+  seg?: number; depth?: number; boss?: string;
+}
 export type StageKind = "fight" | "elite" | "boss" | "final" | "tutorial" | "race";
 
 export interface SavedBrick {
   pts: Vec[]; hp: number; max: number; color: string; type?: BrickType; role?: string; alive: boolean; burn: number; lit: number; tempArm: number;
-  immune: boolean; core: boolean; shield?: Vec; ghostOn: boolean; pivot?: Vec; spin?: number;
+  immune: boolean; core: boolean; shield?: Vec; ghostOn: boolean; pivot?: Vec; spin?: number; drift?: Drift;
 }
 export interface StageState {
   kind: StageKind;
@@ -58,6 +63,10 @@ export interface RunState {
   fold: string;
   crease: number;
   daily?: string;
+  /** Which world (boss.ts ENVS); older saves are The Paper House. */
+  env?: string;
+  /** Daily Fold: the day's difficulty. */
+  diff?: Diff;
   pool: Pool;
   phase: "map" | "stage" | "reward" | "shop" | "rest" | "event" | "treasure" | "over" | "victory";
   stage: StageState | null;
@@ -83,15 +92,16 @@ export interface RunState {
 
 export const BASE_SHOTS = 5;
 export const ROWS = 7;
-const MODS: Mod[] = ["wind", "glue", "fog", "fold", "regrow", "edges", "rush"];
+const MODS: Mod[] = ["wind", "glue", "fog", "fold", "regrow", "edges", "rush", "drift"];
 export const MOD_INFO: Record<Mod, { name: string; desc: string }> = {
-  wind: { name: "Wind", desc: "Balls drift sideways." },
+  wind: { name: "Wind", desc: "Gusts push balls sideways. The aim line sways with the wind; fire when the gust suits you." },
   glue: { name: "Glue", desc: "Bricks hold a ball for a moment." },
   fog: { name: "Fog", desc: "The aim guide is short." },
   fold: { name: "Fold", desc: "The picture mirrors after each shot." },
   regrow: { name: "Regrow", desc: "Bricks you don't hit heal a little." },
   edges: { name: "Card edges", desc: "The outer bricks are card stock." },
   rush: { name: "Rush", desc: "One fewer shot, half again the coins." },
+  drift: { name: "Drift", desc: "Pieces slide back and forth while your balls are in the air. Lead your shots." },
 };
 
 /**
@@ -114,7 +124,7 @@ export function stageTotal(depth: number, kind: StageKind, crease: number, perks
   return Math.round(20 * balls * power * mult * c);
 }
 
-export function newRun(o: { seed?: number; fold?: string; crease?: number; daily?: string; pool: Pool; tutorial?: boolean }): RunState {
+export function newRun(o: { seed?: number; fold?: string; crease?: number; daily?: string; env?: string; pool: Pool; tutorial?: boolean }): RunState {
   const seed = o.seed ?? (Math.random() * 2 ** 31) | 0;
   const fold = FOLDS.find((f) => f.id === o.fold) ?? FOLDS[0];
   const loadout = emptyLoadout();
@@ -128,12 +138,51 @@ export function newRun(o: { seed?: number; fold?: string; crease?: number; daily
     racePending: false, lastRace: null, heartsLostAct: 0, seenEvents: [], recent: [],
     stats: { broken: 0, stages: 0, bosses: 0, elites: 0, maxChain: 0, bought: 0, events: 0, shards: 0 },
   };
+  run.env = envById(o.env).id;
+  if (o.daily) {
+    run.diff = dailyPlan(o.daily).diff;
+    run.env = dailyPlan(o.daily).env;
+    run.map = genLine(run);
+    run.phase = "map";
+    chooseNode(run, 0);
+    return run;
+  }
   run.map = genMap(run);
   if (o.tutorial) { run.tutorial = 1; startStage(run, "tutorial", "tut1", false, []); }
   return run;
 }
 
 // ---------- the map ----------
+
+/** Daily Fold: one line of stages, a few fights then a boss, segment after segment. */
+function genLine(run: RunState): MapNode[] {
+  const plan = dailyPlan(run.daily!), R = rng(run.seed + 4093);
+  const nodes: MapNode[] = [];
+  const used = new Set<string>();
+  plan.bosses.forEach((boss, seg) => {
+    const act = Math.min(3, seg + 1);
+    if (boss === "final") {
+      nodes.push({ id: nodes.length, row: nodes.length, x: 0.5, type: "final", next: [], seg, depth: seg * (plan.fights + 1) + 2, boss: envById(run.env).final[0].id });
+      return;
+    }
+    for (let i = 0; i < plan.fights; i++) {
+      const elite = i === plan.elite;
+      let pool = actDesigns(act).filter((d) => !used.has(d.id) && (!elite || d.boss));
+      if (!pool.length) pool = actDesigns(act).filter((d) => !used.has(d.id));
+      if (!pool.length) pool = actDesigns(act);
+      const d = pool[Math.floor(R() * pool.length)];
+      used.add(d.id);
+      nodes.push({
+        id: nodes.length, row: nodes.length, x: 0.5, type: elite ? "elite" : "fight", design: d.id, mirror: R() < 0.5, seg, next: [],
+        depth: seg * (plan.fights + 1) + i + 1,
+        mods: elite ? [MODS[Math.floor(R() * MODS.length)]] : i === 1 && seg > 0 ? ["drift"] : undefined,
+      });
+    }
+    nodes.push({ id: nodes.length, row: nodes.length, x: 0.5, type: "boss", design: bossById(boss).design, boss, next: [], seg, depth: seg * (plan.fights + 1) + plan.fights + 1 });
+  });
+  nodes.forEach((n, i) => { n.next = i + 1 < nodes.length ? [i + 1] : []; });
+  return nodes;
+}
 
 function genMap(run: RunState): MapNode[] {
   const R = rng(run.seed + run.act * 7919);
@@ -169,7 +218,8 @@ function genMap(run: RunState): MapNode[] {
       const node: MapNode = { id: nodes.length, row, x: (i + 0.5) / w + (w > 1 ? (R() - 0.5) * 0.08 : 0), type, next: [] };
       if (type === "fight" || type === "elite") { node.design = pickDesign(type === "elite"); node.mirror = R() < 0.5; }
       if (type === "elite") node.mods = [MODS[Math.floor(R() * MODS.length)]];
-      if (type === "boss") node.design = BOSSES[run.act - 1].design;
+      else if (type === "fight" && row >= 2 && R() < [0.15, 0.25, 0.35][run.act - 1]) node.mods = ["drift"];
+      if (type === "boss") node.design = envById(run.env).bosses[run.act - 1].design;
       nodes.push(node);
       list.push(node);
     }
@@ -212,6 +262,7 @@ export function reachable(run: RunState): number[] {
 }
 
 export function depthOf(run: RunState): number {
+  if (run.daily && run.at != null && run.map[run.at]?.depth != null) return run.map[run.at].depth!;
   if (run.act === 4) return 21;
   const row = run.at != null ? run.map[run.at].row : 0;
   return (run.act - 1) * ROWS + row;
@@ -222,17 +273,18 @@ export function chooseNode(run: RunState, id: number): void {
   const n = run.map[id];
   run.at = id;
   run.visited.push(id);
+  if (run.daily) run.act = n.type === "final" ? 4 : Math.min(3, (n.seg ?? 0) + 1);
   switch (n.type) {
     case "fight": case "elite":
       startStage(run, n.type, n.design!, !!n.mirror, n.mods ?? []);
       break;
     case "boss": {
-      const def = BOSSES[run.act - 1];
+      const def = n.boss ? bossById(n.boss) : envById(run.env).bosses[run.act - 1];
       startStage(run, "boss", def.design, false, [], def.id);
       break;
     }
     case "final":
-      startStage(run, "final", FINAL_PHASES[0].design, false, [], FINAL_PHASES[0].id);
+      startStage(run, "final", envById(run.env).final[0].design, false, [], envById(run.env).final[0].id);
       break;
     case "shop": openShop(run); break;
     case "rest": run.phase = "rest"; break;
@@ -306,18 +358,25 @@ export function buildStage(run: RunState): StageInfo {
     const sim = simFor(run, st, avg, seedX);
     st.bricks.forEach((s, i) => {
       const b = makeBrick(i, s.pts, s.hp < 0 ? Infinity : s.hp, s.color, s.type);
-      Object.assign(b, { max: s.max < 0 ? Infinity : s.max, role: s.role, alive: s.alive, burn: s.burn, lit: s.lit, tempArm: s.tempArm, immune: s.immune, core: s.core, shield: s.shield, ghostOn: s.ghostOn, pivot: s.pivot, spin: s.spin });
+      Object.assign(b, { max: s.max < 0 ? Infinity : s.max, role: s.role, alive: s.alive, burn: s.burn, lit: s.lit, tempArm: s.tempArm, immune: s.immune, core: s.core, shield: s.shield, ghostOn: s.ghostOn, pivot: s.pivot, spin: s.spin, drift: s.drift ? { ...s.drift } : undefined });
       sim.bricks.push(b);
     });
     sim.pickups = (st.picks ?? []).map((p) => ({ ...p }));
     sim.launcherX = st.launcherX;
     const core = st.coreIdx >= 0 ? sim.bricks[st.coreIdx] : null;
-    if (core?.immune) sim.guardCheck = () => sim.bricks.filter((b) => b.role === "lantern" && !b.alive).length >= 2;
+    if (core?.immune) sim.guardCheck = guardFor(sim);
     return { sim, core, total: st.total, name: bossDef?.name ?? d.name, bossName: bossDef?.name ?? null };
   }
   const raw = buildDesign(d, st.mirror);
   const depth = st.kind === "tutorial" || st.kind === "race" ? 0 : depthOf(run);
-  const total = Math.round(stageTotal(depth, st.kind, run.crease, run.perks) * (d.hp ?? 1));
+  // the daily line: the day's difficulty, then the first boss (fewest balls) and The Folding (3 phases) eased
+  const node = run.daily && run.at != null ? run.map[run.at] : null;
+  // Everyone gets the same gifts on a daily, so health follows the balls you
+  // actually carry (no gift luck); relic power still counts through stageTotal.
+  const expect = 10 + 2 * depth + 0.12 * depth * depth;
+  const carry = run.daily ? Math.max(0.6, Math.min(1.8, volley(run).length / expect)) : 1;
+  const daily = run.daily ? carry * dailyPlan(run.daily).hp * (node?.type === "final" ? 0.7 : node?.type === "boss" && node.seg === 0 ? 0.75 : 1) : 1;
+  const total = Math.round(stageTotal(depth, st.kind, run.crease, run.perks) * (d.hp ?? 1) * daily);
   st.total = total;
   const sumV = raw.reduce((s, b) => s + (b.v ?? 0), 0) || 1;
   const avg = total / Math.max(1, raw.filter((b) => b.v != null).length);
@@ -330,6 +389,11 @@ export function buildStage(run: RunState): StageInfo {
     const brick = makeBrick(i, b.pts, hp, color, wall ? "wall" : b.type);
     brick.role = b.role;
     if (b.pivot) { brick.pivot = b.pivot; brick.spin = b.spin; }
+    const dr = d.drifts?.find((x) => x.roles.includes(b.role));
+    if (dr) {
+      brick.drift = { ax: st.mirror ? -dr.ax : dr.ax, ay: dr.ay, amp: dr.amp, w: dr.w, t: dr.t0 ?? 0, base: b.pts, circ: dr.circ };
+      placeDrift(brick);
+    }
     sim.bricks.push(brick);
   });
   // the core: the biggest gold brick
@@ -366,6 +430,11 @@ export function buildStage(run: RunState): StageInfo {
     const cut = ds[Math.floor(ds.length * 0.75)] ?? Infinity;
     for (const b of sim.bricks) if (!b.type && Math.hypot(b.c[0] - cx, b.c[1] - cy) >= cut) setType(b, "arm");
   }
+  if (st.mods.includes("drift")) {
+    if (!st.mods.includes("fold")) addDrift(sim, avg, R);
+    // a picture with no room to move (or spinners of its own) just loses the tag
+    if (!sim.bricks.some((b) => b.drift)) st.mods = st.mods.filter((m) => m !== "drift");
+  }
   // two +1 squares in Act I, one after (the volley snowballed); Crease 6 takes one away
   const plus = st.kind === "tutorial" && st.design === "tut3" ? 5 : st.kind === "race" ? 0 : Math.max(run.act === 1 ? 1 : 0, (run.act === 1 ? 2 : 1) - (run.crease >= 6 ? 1 : 0));
   sim.pickups = placePickups(sim.bricks, rng(run.seed + seedX + 31), plus, st.kind === "race" || st.kind === "tutorial" ? 0 : 2);
@@ -386,6 +455,44 @@ function setType(b: Brick, t: BrickType): void {
   b.ver++;
 }
 
+/**
+ * The Drift modifier: the picture sways sideways if there's room, and two
+ * small drifters slide across a band below (or above) it, all while balls fly.
+ */
+export function addDrift(sim: Sim, avg: number, R: () => number): void {
+  const live = sim.bricks.filter((b) => b.alive);
+  if (!live.length) return;
+  const x0 = Math.min(...live.map((b) => b.bb[0])), x1 = Math.max(...live.map((b) => b.bb[2]));
+  const margin = Math.min(x0 - 4, BOARD.w - 4 - x1);
+  if (margin >= 12 && !live.some((b) => b.pivot)) {
+    const amp = Math.min(28, margin);
+    for (const b of live) b.drift = { ax: 1, ay: 0, amp, w: 1.3, t: 0, base: b.pts.map((p) => [p[0], p[1]] as Vec) };
+  }
+  // the lowest clear strip across the board (drifters sweep most of its width)
+  let band: number | null = null;
+  for (let y = BOARD.h - 170; y >= 30; y -= 6) {
+    if (!live.some((b) => b.bb[1] < y + 20 && b.bb[3] > y - 20)) { band = y; break; }
+  }
+  if (band == null) {
+    // no room to slide and no clear strip: the picture bobs up and down instead
+    if (!live.some((b) => b.drift)) {
+      const top = Math.min(...live.map((b) => b.bb[1])), bottom = Math.max(...live.map((b) => b.bb[3]));
+      const amp = Math.min(14, top - 4, BOARD.h - 130 - bottom);
+      if (amp >= 6 && !live.some((b) => b.pivot)) for (const b of live) b.drift = { ax: 0, ay: 1, amp, w: 1.6, t: 0, base: b.pts.map((p) => [p[0], p[1]] as Vec) };
+    }
+    return;
+  }
+  const hp = Math.max(1, Math.round(avg * 1.2)), w = 1 + R() * 0.3;
+  [0.3, 0.7].forEach((fx, i) => {
+    const cx = BOARD.w * fx, pts: Vec[] = [[cx, band - 13], [cx + 16, band], [cx, band + 13], [cx - 16, band]];
+    const b = makeBrick(sim.bricks.length, pts, hp, PAPER.blue);
+    b.role = "drifter";
+    const d: Drift = { ax: 1, ay: 0, amp: BOARD.w * 0.22, w, t: i ? Math.PI / w : 0, base: pts };
+    b.drift = d;
+    sim.bricks.push(b);
+  });
+}
+
 export function placePickups(bricks: Brick[], R: () => number, plus: number, coins: number, existing: Pickup[] = []): Pickup[] {
   const out: Pickup[] = [];
   const clear = (x: number, y: number) =>
@@ -403,7 +510,7 @@ export function saveProgress(run: RunState, sim: Sim): void {
   const st = run.stage!;
   st.bricks = sim.bricks.map((b) => ({
     pts: b.pts, hp: b.hp === Infinity ? -1 : b.hp, max: b.max === Infinity ? -1 : b.max, color: b.color, type: b.type, role: b.role, alive: b.alive, burn: b.burn,
-    lit: b.lit, tempArm: b.tempArm, immune: b.immune, core: b.core, shield: b.shield, ghostOn: b.ghostOn, pivot: b.pivot, spin: b.spin,
+    lit: b.lit, tempArm: b.tempArm, immune: b.immune, core: b.core, shield: b.shield, ghostOn: b.ghostOn, pivot: b.pivot, spin: b.spin, drift: b.drift ? { ...b.drift } : undefined,
   }));
   st.picks = sim.pickups.map((p) => ({ ...p }));
   st.launcherX = sim.launcherX;
@@ -453,7 +560,7 @@ export function shotDone(run: RunState, info: StageInfo): ShotResult {
   if (sim.cleared) {
     if (st.kind === "final" && st.phase < 2) {
       st.phase++;
-      const next = FINAL_PHASES[st.phase];
+      const next = envById(run.env).final[st.phase];
       Object.assign(st, { design: next.design, boss: next.id, shotsUsed: 0, extra: 0, bricks: null, picks: null, intentTurn: 0, coreIdx: -1, secondWind: false, launcherX: BOARD.w / 2 });
       res.outcome = "phase";
       return res;
@@ -517,6 +624,20 @@ function stageCleared(run: RunState, sim: Sim): Partial<ShotResult> {
     return { outcome: "cleared", coins, parts, shards };
   }
   if (tut) run.tutorial = 0;
+  if (run.daily) {
+    const node = run.at != null ? run.map[run.at] : null;
+    if (!node || node.next.length === 0) { run.phase = "victory"; run.stage = null; return { outcome: "cleared", coins, parts, shards }; }
+    // no choices on the daily: one gift, the same for everyone
+    const boss = st.kind === "boss" || st.kind === "elite";
+    // a beaten boss mends a heart: there are no rests on the daily line
+    if (st.kind === "boss") run.hearts = Math.min(run.maxHearts, run.hearts + 1);
+    run.rewardKind = st.kind === "boss" ? "boss" : st.kind === "elite" ? "elite" : "fight";
+    run.rewards = rollRewards(run.perks, R, run.pool, { mode: "run", count: 1, noBalls: boss, minRarity: boss ? "uncommon" : undefined, upgrades: run.upgrades, owned: run.loadout });
+    if (!run.rewards.length) run.rewards = [{ kind: "ball", k: "basic", n: 4 }];
+    run.stage = null;
+    run.phase = "reward";
+    return { outcome: "cleared", coins, parts, shards };
+  }
   run.rewardKind = st.kind === "boss" ? "boss" : st.kind === "elite" ? "elite" : "fight";
   run.rewards = rollRewards(run.perks, R, run.pool, {
     mode: "run", count: st.kind === "fight" && run.crease >= 7 ? 2 : 3, minRarity: st.kind === "elite" ? "uncommon" : undefined,
@@ -549,6 +670,11 @@ export function leaveNode(run: RunState): void {
   const n = run.at != null ? run.map[run.at] : null;
   run.event = null;
   if (run.racePending) { run.racePending = false; startStage(run, "race", "race", false, []); return; }
+  if (run.daily) {
+    if (n && n.next.length) { run.phase = "map"; chooseNode(run, n.next[0]); }
+    else run.phase = "victory";
+    return;
+  }
   if (n?.type === "boss") {
     run.act++;
     run.at = null;
@@ -631,3 +757,5 @@ export function chooseEvent(run: RunState, i: number): void {
 export const creaseRule = (c: number) => CREASES[c] ?? "";
 export const nodeLabel: Record<NodeType, string> = { fight: "Fight", elite: "Elite", shop: "Shop", rest: "Workshop", event: "Event", treasure: "Treasure", boss: "Boss", final: "The Folding" };
 export const ACT_NAMES = ["", "The Desk", "The Garden", "The Temple", "The Folding"];
+/** The act's name in this run's world. */
+export const actName = (run: { env?: string }, act: number) => envById(run.env).acts[act] ?? "";

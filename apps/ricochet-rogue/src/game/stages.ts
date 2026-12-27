@@ -19,6 +19,8 @@ export interface Design {
   boss?: boolean;
   /** Rings that turn a step after each shot (phone coordinates). */
   spins?: { roles: string[]; c: Vec; step: number }[];
+  /** Pieces that move while balls fly: slide along (ax, ay) by amp, or circle (circ); t0 sets the phase. */
+  drifts?: { roles: string[]; ax: number; ay: number; amp: number; w: number; t0?: number; circ?: boolean }[];
   /** Health multiplier so designs that are harder to reach aren't also tougher. */
   hp?: number;
   colors: Record<string, string>;

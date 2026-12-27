@@ -39,10 +39,13 @@ export interface Brick {
   /** Spinner: rotates about this point by this angle after each shot. */
   pivot?: Vec;
   spin?: number;
+  /** Moves while balls are in the air: slides along (ax, ay) by up to amp, w rad/s; t is its clock. */
+  drift?: Drift;
   row?: number;
   col?: number;
   spawn?: number;
 }
+export interface Drift { ax: number; ay: number; amp: number; w: number; t: number; base: Vec[]; /** Circle instead of a line (orbits). */ circ?: boolean }
 export type PickKind = "plus" | "coin" | "chest";
 export interface Pickup { id: number; x: number; y: number; kind: PickKind; taken: boolean; locked?: boolean; row?: number; col?: number }
 interface QItem { k: Kind; rec?: boolean }
@@ -51,7 +54,7 @@ interface Ball {
   speed: number; wall: number; pierce: number; bursts: number; split: boolean; first: boolean; last: boolean; passing: number[];
   hits: number; corner: number; boom: number; floor: number; stuck: number; glued: number; rec: boolean;
 }
-export type Mod = "wind" | "glue" | "fog" | "fold" | "regrow" | "edges" | "rush";
+export type Mod = "wind" | "glue" | "fog" | "fold" | "regrow" | "edges" | "rush" | "drift";
 
 export type SimEvent =
   | { t: "hit"; b: Brick; x: number; y: number; dmg: number; crit: boolean; blocked?: boolean }
@@ -81,8 +84,21 @@ export function setPts(b: Brick, pts: Vec[]): void {
   b.c = centroid(pts);
   b.ver++;
 }
+/** Puts a drifting brick where its clock says (no art re-cache: the renderer follows the box). */
+export function placeDrift(b: Brick): void {
+  const d = b.drift!, ox = d.ax * d.amp * Math.sin(d.w * d.t), oy = d.ay * d.amp * (d.circ ? Math.cos(d.w * d.t) : Math.sin(d.w * d.t));
+  b.pts = d.base.map(([x, y]) => [x + ox, y + oy] as Vec);
+  b.bb = bboxOf(b.pts);
+  b.c = centroid(b.pts);
+}
 export function moveBrick(b: Brick, dx: number, dy: number): void {
+  if (b.drift) { b.drift.base = b.drift.base.map(([x, y]) => [x + dx, y + dy] as Vec); placeDrift(b); b.ver++; return; }
   setPts(b, b.pts.map(([x, y]) => [x + dx, y + dy] as Vec));
+}
+/** Turns a brick about o (a drifting brick turns its whole path). */
+export function rotBrick(b: Brick, o: Vec, a: number): void {
+  if (b.drift) { b.drift.base = rotPts(b.drift.base, o, a); if (!b.drift.circ) { const c = Math.cos(a), s2 = Math.sin(a); [b.drift.ax, b.drift.ay] = [b.drift.ax * c - b.drift.ay * s2, b.drift.ax * s2 + b.drift.ay * c]; } placeDrift(b); b.ver++; return; }
+  setPts(b, rotPts(b.pts, o, a));
 }
 
 export function clampAngle(a: number): number {
@@ -126,6 +142,10 @@ export class Sim {
   private stamp = 0;
   private seen = new Map<number, number>();
   private wind: number;
+  /** Wind gusts: real seconds since the stage opened (Board advances it while aiming). */
+  windClock = 0;
+  /** The gust strength locked in when the shot was fired. */
+  private shotWind = 0;
   /** Boss shield: the core stays immune until this returns true. */
   guardCheck?: () => boolean;
 
@@ -136,7 +156,16 @@ export class Sim {
 
   get busy(): boolean { return this.phase === "fire"; }
   get inFlight(): number { return this.balls.length + this.queue.length; }
-  get windDir(): number { return this.wind; }
+  /** A boss's gust: wind for the next shot only (-1, 0, 1). */
+  gust = 0;
+  get windDir(): number { return this.wind || this.gust; }
+  /** Wind right now: a gust that rises and falls (0.25–1 of full strength, signed). */
+  get windNow(): number {
+    const dir = this.wind || this.gust;
+    if (!dir) return 0;
+    const t = this.windClock;
+    return dir * (0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 1.7) * Math.cos(t * 0.6)));
+  }
   has(m: Mod): boolean { return !!this.opt.mods?.includes(m); }
   up(k: Kind): boolean { return !!this.opt.upgrades?.includes(k); }
   markDirty(): void { this.gridDirty = true; }
@@ -155,6 +184,7 @@ export class Sim {
     for (const b of this.bricks) { b.hitThisShot = false; b.mirrorUsed = false; }
     this.gridDirty = true;
     this.shotNo++;
+    this.shotWind = this.windNow;
     this.phase = "fire";
   }
 
@@ -191,7 +221,13 @@ export class Sim {
     this.grid.clear();
     for (const b of this.bricks) {
       if (!b.alive) continue;
-      const [x0, y0, x1, y1] = b.bb;
+      // a drifting brick sits in every cell of its whole path, so moving never dirties the grid
+      let [x0, y0, x1, y1] = b.bb;
+      if (b.drift) {
+        const bb = bboxOf(b.drift.base), d = b.drift;
+        x0 = bb[0] - Math.abs(d.ax) * d.amp; x1 = bb[2] + Math.abs(d.ax) * d.amp;
+        y0 = bb[1] - Math.abs(d.ay) * d.amp; y1 = bb[3] + Math.abs(d.ay) * d.amp;
+      }
       for (let gy = Math.floor(y0 / CELL); gy <= Math.floor(y1 / CELL); gy++)
         for (let gx = Math.floor(x0 / CELL); gx <= Math.floor(x1 / CELL); gx++) {
           const k = gy * 1000 + gx;
@@ -232,6 +268,7 @@ export class Sim {
   private step(): void {
     const interval = this.opt.perks.tempo ? 0.04 : 0.075;
     this.resolveTime += STEP;
+    for (const b of this.bricks) if (b.drift && b.alive) { b.drift.t += STEP; placeDrift(b); }
     if (this.queue.length) {
       this.fireTimer -= STEP;
       if (this.fireTimer <= 0) {
@@ -248,7 +285,7 @@ export class Sim {
       const ball = this.balls[i];
       if (ball.stuck > 0) { ball.stuck -= STEP; continue; }
       if (late) ball.vy += 260 * STEP * Math.min(4, this.resolveTime - 19);
-      if (this.wind) ball.vx += this.wind * 70 * STEP;
+      if (this.shotWind) ball.vx += this.shotWind * 110 * STEP;
       if (ball.kind === "plane" && !ball.child) this.steer(ball, this.target(ball), 2.4);
       if (ball.kind === "magnet" && !ball.child) {
         const p = this.nearestPick(ball, this.up("magnet") ? 200 : 120);
@@ -282,6 +319,20 @@ export class Sim {
       // keep speed constant after wind and steering
       const sp = Math.hypot(ball.vx, ball.vy) || 1;
       ball.vx *= ball.speed / sp; ball.vy *= ball.speed / sp;
+    }
+    // nothing left to tear: end the shot now instead of waiting for balls in flight,
+    // and sweep up whatever pickups were still on the board
+    if (this.phase === "fire" && this.cleared) {
+      for (const p of this.pickups) {
+        if (p.taken || p.locked) continue;
+        p.taken = true;
+        if (p.kind === "plus") this.stats.plus++;
+        else if (p.kind === "coin") this.stats.coins++;
+        else this.stats.chests++;
+        this.events.push({ t: "pickup", p });
+      }
+      this.queue = [];
+      this.balls = [];
     }
     if (!this.queue.length && !this.balls.length) this.finish();
   }
@@ -527,7 +578,7 @@ export class Sim {
     return this.bricks.some((b) => b.alive && b.type === "ink");
   }
 
-  ballList(): readonly { x: number; y: number; r: number; kind: Kind; child: boolean }[] {
+  ballList(): readonly { x: number; y: number; vx: number; vy: number; r: number; kind: Kind; child: boolean }[] {
     return this.balls;
   }
 
@@ -539,7 +590,10 @@ export class Sim {
     let left = bounces + 1, dist = 0;
     const maxDist = this.has("fog") || this.inkAlive ? 240 : 1800;
     const stepLen = 2;
+    // with wind the guide bends the way the current gust would push the ball
+    const push = this.windNow * 110 * (stepLen / BASE_SPEED) / BASE_SPEED;
     while (left > 0 && dist < maxDist) {
+      if (push) { dx += push; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; if (Math.abs(dy) < 0.1) { dy = (dy < 0 ? -1 : 1) * 0.1; const s2 = Math.sqrt(0.99); dx = (dx < 0 ? -1 : 1) * s2; } }
       x += dx * stepLen; y += dy * stepLen; dist += stepLen;
       let hit = false;
       if (x < r) { x = r; dx = -dx; hit = true; }

@@ -3,14 +3,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Vec, circlePoly, closestOnPoly, inPoly, rectPts } from "../src/game/geom";
-import { type Brick, Sim, buildVolley, makeBrick } from "../src/game/engine";
+import { type Brick, Sim, buildVolley, makeBrick, placeDrift } from "../src/game/engine";
 import { BASE_KINDS, KIND_ORDER, emptyLoadout, type Perks, type Pool } from "../src/game/content";
 import {
   type RunState, ROWS, buildStage, chooseNode, chooseEvent, leaveNode, newRun, reachable, saveProgress, shotDone, shotsFor, volley,
 } from "../src/game/run";
 import { ROWS as E_ROWS, buildEndless, endTurn, newEndless } from "../src/game/endless";
 import { EVENTS } from "../src/game/events";
-import { BOSSES, FINAL_PHASES, INTENTS, type IntentId, applyIntent } from "../src/game/boss";
+import { ENVS, INTENTS, type IntentId, applyIntent, guardFor } from "../src/game/boss";
+import { dailyDifficulty, dailyPlan, stageCount } from "../src/game/daily";
 
 const POOL: Pool = { kinds: BASE_KINDS, packs: ["base"] };
 const UP = -Math.PI / 2;
@@ -355,7 +356,7 @@ test("events: every choice applies without throwing on a fresh run", () => {
 
 // ---------- bosses ----------
 
-test("bosses: every intent applies on every boss design", () => {
+test("bosses: every intent applies on every boss design, in every world", () => {
   const run = newRun({ seed: 13, pool: POOL });
   run.at = run.map.find((n) => n.row === ROWS - 2)!.id;
   const bossNode = run.map.find((n) => n.type === "boss")!;
@@ -363,7 +364,7 @@ test("bosses: every intent applies on every boss design", () => {
   chooseNode(run, bossNode.id);
   const base = run.stage!;
   assert.equal(base.kind, "boss");
-  for (const def of [...BOSSES, ...FINAL_PHASES]) {
+  for (const def of ENVS.flatMap((e) => [...e.bosses, ...e.final])) {
     for (const id of Object.keys(INTENTS) as IntentId[]) {
       run.stage = { ...base, design: def.design, boss: def.id, bricks: null, picks: null, coreIdx: -1 };
       const info = buildStage(run);
@@ -373,7 +374,7 @@ test("bosses: every intent applies on every boss design", () => {
       const hp0 = info.core!.hp;
       assert.doesNotThrow(() => applyIntent(id, { sim: info.sim, core: info.core!, crease: 0, turn: 1, seed: 5 }), `${def.id}: ${id}`);
       if (id === "heal") assert.ok(info.core!.hp > hp0);
-      if (id === "glow") assert.equal(info.core!.immune, true);
+      if ((id === "glow" || id === "dive" || id === "eclipse") && guardFor(info.sim)) assert.equal(info.core!.immune, true, `${def.id}: ${id} shields`);
       if (id === "chicks" || id === "breathe") assert.ok(info.sim.bricks.length >= n0);
       // the board still saves and rebuilds
       saveProgress(run, info.sim);
@@ -389,4 +390,66 @@ test("bosses: every intent applies on every boss design", () => {
       run.stage!.shotsUsed = 0;
     }
   }
+});
+
+test("worlds: each has 3 bosses and a 3-phase final whose designs exist, and runs use them", () => {
+  for (const e of ENVS) {
+    assert.equal(e.bosses.length, 3);
+    assert.equal(e.final.length, 3);
+    const run = newRun({ seed: 3, env: e.id, pool: POOL });
+    assert.equal(run.env, e.id);
+    const boss = run.map.find((n) => n.type === "boss")!;
+    assert.equal(boss.design, e.bosses[0].design);
+  }
+});
+
+test("drift: a drifting brick moves while balls fly, never re-dirtying the grid, and saves", () => {
+  const s = sim();
+  const b = brick(s, rectPts(150, 200, 40, 20), 50);
+  b.drift = { ax: 1, ay: 0, amp: 30, w: 2, t: 0, base: b.pts };
+  placeDrift(b);
+  const x0 = b.bb[0];
+  s.fire(UP + 0.4, ["basic"]);
+  s.update(0.3, 1);
+  assert.notEqual(b.bb[0], x0, "it moved during the shot");
+  assert.ok(Math.abs(b.bb[0] - 150) <= 30.001, "within its amplitude");
+  settle(s);
+  const run = newRun({ seed: 9, pool: POOL });
+  run.tutorial = 0;
+  chooseNode(run, run.map.find((n) => n.row === 0)!.id);
+  run.stage!.mods = ["drift"];
+  run.stage!.design = "lanterns";
+  const info = buildStage(run);
+  const movers = info.sim.bricks.filter((x) => x.drift).length;
+  assert.ok(movers > 0, "the Drift mod makes something move");
+  saveProgress(run, info.sim);
+  assert.equal(buildStage(run).sim.bricks.filter((x) => x.drift).length, movers);
+});
+
+test("engine: a shot ends the moment the last brick tears", () => {
+  const s = sim();
+  brick(s, rectPts(170, 100, 30, 20), 1);
+  s.fire(UP, Array(30).fill("basic"));
+  let steps = 0;
+  while (s.busy && steps++ < 2000) s.update(1 / 60, 1);
+  assert.equal(s.cleared, true);
+  assert.equal(s.busy, false);
+  assert.equal(s.ballList().length, 0);
+  assert.ok(s.stats.fired < 30, "most balls never had to fire");
+});
+
+test("daily: one line, no choices, bosses by difficulty, ends in victory after the last boss", () => {
+  const seen = new Set<string>();
+  for (let d = 1; d <= 28; d++) {
+    const date = `2027-02-${String(d).padStart(2, "0")}`;
+    const plan = dailyPlan(date);
+    seen.add(dailyDifficulty(date));
+    const run = newRun({ seed: 77 + d, daily: date, pool: POOL });
+    assert.equal(run.phase, "stage");
+    assert.equal(run.map.length, stageCount(plan));
+    assert.ok(run.map.every((n, i) => i === run.map.length - 1 ? n.next.length === 0 : n.next.length === 1 && n.next[0] === i + 1));
+    assert.equal(run.map.filter((n) => n.type === "boss" || n.type === "final").length, plan.bosses.length);
+    assert.equal(run.env, plan.env);
+  }
+  assert.equal(seen.size, 3, "easy, medium and hard all turn up in a month");
 });

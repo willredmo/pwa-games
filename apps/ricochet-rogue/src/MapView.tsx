@@ -1,5 +1,5 @@
 import type { MapNode, RunState } from "./game/run";
-import { ACT_NAMES, MOD_INFO, nodeLabel, reachable } from "./game/run";
+import { actName, MOD_INFO, nodeLabel, reachable } from "./game/run";
 import { designById } from "./game/designs";
 
 const GLYPH: Record<MapNode["type"], string> = { fight: "✂", elite: "✦", shop: "¢", rest: "⚒︎", event: "?", treasure: "★", boss: "♛", final: "❂" };
@@ -15,7 +15,7 @@ export function MapView({ run, onChoose }: { run: RunState; onChoose: (id: numbe
     <div className="map-wrap">
       <div className="map-head">
         <span className="map-act">Act {run.act === 4 ? "IV" : ["", "I", "II", "III"][run.act]}</span>
-        <span className="map-name">{ACT_NAMES[run.act]}</span>
+        <span className="map-name">{actName(run, run.act)}</span>
         <span className="map-hint">{can.length ? "Choose where to go next" : ""}</span>
       </div>
       <div className="map" style={{ height: h }}>

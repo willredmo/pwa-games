@@ -8,7 +8,7 @@ export type Kind = "basic" | "heavy" | "split" | "bomb" | "pierce" | "ember" | "
 
 export interface KindDef { name: string; color: string; desc: string; up: string; r: number; dmg: number; speed: number; cost: number }
 export const KINDS: Record<Kind, KindDef> = {
-  basic: { name: "Basic", color: PAPER.red, desc: "1 damage per hit.", up: "", r: 5, dmg: 1, speed: 1, cost: 0 },
+  basic: { name: "Basic", color: "#3d3328", desc: "1 damage per hit.", up: "", r: 5, dmg: 1, speed: 1, cost: 0 },
   heavy: { name: "Heavy", color: PAPER.gold, desc: "Big and slow: 3 damage per hit.", up: "5 damage per hit.", r: 7.5, dmg: 3, speed: 0.82, cost: 0 },
   split: { name: "Splitter", color: PAPER.teal, desc: "Splits into 3 balls on its first hit.", up: "Splits into 5.", r: 5.5, dmg: 1, speed: 1, cost: 0 },
   bomb: { name: "Bomb", color: PAPER.black, desc: "Bursts on its first hit, damaging everything close by.", up: "Bursts on its first two hits.", r: 6, dmg: 1, speed: 0.95, cost: 0 },

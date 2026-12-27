@@ -1,6 +1,7 @@
 // Menu pages: Workshop, Album, Settings, the new-run and endless-style
 // pickers, and the design drawing shared with the dev stage viewer.
 
+import { ENVS } from "./game/boss";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { CREASES, FOLDS, KINDS } from "./game/content";
 import { ACHIEVEMENTS, award, buyItem, type Meta, STYLES, type ShopItem, workshopItems, PACKS } from "./game/meta";
@@ -113,12 +114,25 @@ export function DesignCanvas({ d, width, height, silhouette, numbers, label }: {
 
 // ---------- new run ----------
 
-export function NewRunSheet({ meta, onStart, onClose }: { meta: Meta; onStart: (fold: string, crease: number) => void; onClose: () => void }) {
+export function NewRunSheet({ meta, onStart, onClose }: { meta: Meta; onStart: (fold: string, crease: number, env: string) => void; onClose: () => void }) {
   const folds = FOLDS.filter((f) => meta.folds.includes(f.id));
+  const [env, setEnv] = useState(ENVS[0].id);
   const [fold, setFold] = useState(folds[0]?.id ?? "classic");
   const [crease, setCrease] = useState(meta.crease);
   return (
-    <Sheet title="New run" sub="Pick a starting fold and how hard." onClose={onClose}>
+    <Sheet title="New run" sub="Pick a world, a starting fold and how hard." onClose={onClose}>
+      <h3 className="sheet-h">World</h3>
+      <div className="cards picks" role="radiogroup" aria-label="World">
+        {ENVS.map((e) => (
+          <button key={e.id} className={"card pick" + (env === e.id ? " on" : "")} role="radio" aria-checked={env === e.id} onClick={() => setEnv(e.id)}>
+            <span className="card-icon env-swatch" style={{ background: e.desk }}><Diamond color={env === e.id ? PAPER.red : "#b9a989"} size={20} /></span>
+            <span className="card-body">
+              <span className="card-title">{e.name}</span>
+              <span className="card-desc">{e.blurb} Bosses: {e.bosses.map((b) => b.name).join(", ")}.</span>
+            </span>
+          </button>
+        ))}
+      </div>
       <h3 className="sheet-h">Starting fold</h3>
       <div className="cards picks" role="radiogroup" aria-label="Starting fold">
         {folds.map((f) => (
@@ -146,7 +160,7 @@ export function NewRunSheet({ meta, onStart, onClose }: { meta: Meta; onStart: (
         </div>
       )}
       <div className="row">
-        <button className="btn" onClick={() => onStart(fold, crease)}>Start run</button>
+        <button className="btn" onClick={() => onStart(fold, crease, env)}>Start run</button>
       </div>
     </Sheet>
   );

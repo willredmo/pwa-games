@@ -19,6 +19,10 @@ export interface BoardProps {
   /** Endless: slide-in offset start (board units) for a new row, and the danger band. */
   dropFrom?: number;
   danger?: { y0: number; y1: number } | null;
+  /** The desk colour behind the sheet (the world's). */
+  desk?: string;
+  /** The world and act, for the sheet's art. */
+  theme?: { env: string; act: number };
 }
 
 /**
@@ -42,8 +46,14 @@ export function Board(p: BoardProps) {
   const handled = useRef(0);
 
   useEffect(() => {
+    if (p.theme) renderer.current?.setTheme(p.theme, p.desk ?? "#e4d9c6");
+  }, [p.theme?.env, p.theme?.act, p.desk]);
+
+  useEffect(() => {
     const c = canvas.current!, w = wrap.current!;
     const r = new Renderer(c);
+    if (props.current.desk) r.desk = props.current.desk;
+    if (props.current.theme) r.theme = props.current.theme;
     renderer.current = r;
     const fit = () => {
       const rect = w.getBoundingClientRect();
@@ -68,6 +78,7 @@ export function Board(p: BoardProps) {
       // long shots speed themselves up (setting), up to 4×
       const st = getSettings();
       const auto = st.autoSpeed && sim.busy ? (sim.resolveTime > 18 ? 4 : sim.resolveTime > 9 ? 2 : 1) : 1;
+      if (!sim.busy) sim.windClock += dt;
       sim.update(dt, q.speed ? Math.min(4, Math.max(q.speed, auto)) : 0);
       sfx.frame();
       const got = r.consume(sim);
@@ -85,7 +96,7 @@ export function Board(p: BoardProps) {
         aim: a && a.angle != null && q.canAim ? sim.cast(a.angle, 1 + q.sight) : null,
         ghost: lastAngle.current != null && q.canAim && !sim.busy ? sim.cast(lastAngle.current, 0).slice(0, 2) : null,
         pull: a && q.canAim && getSettings().aim === "pull" ? { from: r.toBoard(a.x0 - wrapX.current, a.y0 - wrapY.current), to: r.toBoard(a.x - wrapX.current, a.y - wrapY.current), ok: a.angle != null } : null,
-        wind: sim.windDir,
+        wind: sim.busy ? sim.windDir * 0.6 : sim.windNow,
         count: q.count,
         speed: q.speed,
         drop: off,

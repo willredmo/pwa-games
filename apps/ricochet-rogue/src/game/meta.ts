@@ -18,7 +18,8 @@ export interface Meta {
   ach: string[];
   seenBricks: string[];
   tutorialDone: boolean;
-  daily: Record<string, { best: number; won: boolean }>;
+  /** Daily Fold results by date: best stages cleared, won, tries. */
+  daily: Record<string, { best: number; won: boolean; tries?: number }>;
   stats: { runs: number; wins: number; bricks: number; bestTurn: number; maxChain: number; endlessBricks: number; bestDepth: number };
 }
 

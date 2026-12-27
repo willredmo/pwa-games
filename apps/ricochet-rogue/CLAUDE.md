@@ -24,7 +24,30 @@ adding features.
   Styles: classic, triangles, hex, speed (Workshop unlocks).
 - **Meta** (`meta.ts`): shards from bosses buy balls, relic packs, starting
   folds and Endless styles in the Workshop; Creases 0–10 unlock by winning;
-  Album, 30 achievements, Daily Fold (date-seeded run, base pool).
+  Album, 30 achievements.
+- **Daily Fold** (`daily.ts`, `DailyCalendar.tsx`): one line of stages per
+  date, same for everyone, no choices (one fixed gift per stage), base pool.
+  Each date is easy (2 bosses), medium (3) or hard (3 + The Folding), about
+  42/32/26 in 100 days. Own save slot `rr.dailyRun`; past days playable from
+  the calendar. Health follows the balls you carry (everyone has the same
+  gifts) × `PLANS[diff].hp`; first boss ×0.75, Folding ×0.7; a beaten boss
+  mends a heart. Bot (`--daily`, 2026-12-26): easy ~95%, medium ~65%, hard
+  ~25% wins on average; single days vary a lot.
+- **Worlds** (`boss.ts` `ENVS`): The Paper House (matriarch, koi, dragon →
+  The Folding), The Paper Sea (crab, moonjelly, whale → The Undertow), The
+  Paper Sky (owl, storm, moth → The Eclipse). Picked on New run; dailies pick
+  one by date. Same fight pictures; own act names, bosses, final, desk
+  colour and sheet scenery per act (`render.ts` `drawScene`, kept pale so
+  bricks and balls read). New boss art in `designs3.ts`. Bot 2026-12-27: house 31%, sea 25%,
+  sky 38% wins; bosses ~5–6 shots.
+- **Moving pieces** (`Brick.drift`): slide or circle while balls fly, never
+  between shots. Drift mod (fights from row 2, elites) sways the picture and
+  adds ⇆ drifters; designs can declare `drifts` (jelly tentacles, moth stars).
+  A drifting brick sits in the grid over its whole path; `moveBrick`/`rotBrick`
+  move its path. Wind is gusty: strength locked at fire, aim guide bends.
+- Brick guide (`BrickGuide.tsx`) from the menu and pause, drawn by the renderer.
+- A stage ends the moment its last brick tears (balls in flight are dropped,
+  loose pickups collected).
 - First run starts with a 3-stage tutorial (tut1–3 in `designs2.ts`).
 
 ## Decisions
@@ -69,7 +92,7 @@ adding features.
 ## Deploy and updates
 - Hosting target `ricochet-rogue`, site `ricochet-rogue-game`:
   https://ricochet-rogue-game.web.app (live since 0.1.0, 2026-12-23; 0.2.0
-  2026-12-26).
+  2026-12-26; 0.2.1 2026-12-27).
   Phone preview channel: https://ricochet-rogue-game--phone-llx6pa5b.web.app
 - `pnpm run phone` → preview channel first; `pnpm run release` → live.
 - Service worker uses `registerType: "prompt"`; a new build shows an Update

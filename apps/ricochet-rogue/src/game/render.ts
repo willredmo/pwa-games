@@ -25,6 +25,123 @@ function mix(a: string, b: string, t: number): string {
 }
 const shade = (h: string, amt: number) => (amt < 0 ? mix(h, "#000000", -amt) : mix(h, "#ffffff", amt));
 const lum = (h: string) => { const [r, g, b] = hex2rgb(h); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
+const hexRgb = (h: string) => hex2rgb(h).join(",");
+// ---------- world backgrounds ----------
+// Kept pale and low-contrast so bricks and the dark balls stay easy to read.
+
+const SHEETS: Record<string, string[]> = {
+  house: [SHEET, SHEET, SHEET, SHEET, SHEET],
+  sea: ["#edf3ef", "#edf3ef", "#e4eeee", "#dbe6ea", "#d7e1e8"],
+  sky: ["#f0f2f6", "#f0f2f6", "#eaedf6", "#e5e3f0", "#e1deee"],
+};
+function sheetColor(t: { env: string; act: number }): string {
+  return (SHEETS[t.env] ?? SHEETS.house)[Math.min(4, Math.max(0, t.act))];
+}
+
+/** A paper cloud: overlapping circles with a soft shadow under them. */
+function cloud(g: CanvasRenderingContext2D, x: number, y: number, w: number, a: number) {
+  const puffs: [number, number, number][] = [[-0.32, 0.1, 0.24], [-0.1, -0.08, 0.3], [0.16, -0.02, 0.26], [0.36, 0.12, 0.2], [0.02, 0.14, 0.26]];
+  g.fillStyle = `rgba(120,130,160,${0.08 * a})`;
+  for (const [dx, dy, r] of puffs) { g.beginPath(); g.arc(x + dx * w, y + dy * w + 3, r * w, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = `rgba(255,255,255,${0.75 * a})`;
+  for (const [dx, dy, r] of puffs) { g.beginPath(); g.arc(x + dx * w, y + dy * w, r * w, 0, Math.PI * 2); g.fill(); }
+}
+
+/** A little folded fish, as a faint silhouette. */
+function fish(g: CanvasRenderingContext2D, x: number, y: number, s: number, dir: number, col: string) {
+  g.fillStyle = col;
+  g.beginPath();
+  g.moveTo(x - 14 * s * dir, y); g.lineTo(x, y - 6 * s); g.lineTo(x + 10 * s * dir, y); g.lineTo(x, y + 6 * s); g.closePath();
+  g.moveTo(x - 12 * s * dir, y); g.lineTo(x - 20 * s * dir, y - 6 * s); g.lineTo(x - 20 * s * dir, y + 6 * s); g.closePath();
+  g.fill();
+}
+
+function star4(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  g.beginPath();
+  g.moveTo(x, y - r); g.lineTo(x + r * 0.25, y - r * 0.25); g.lineTo(x + r, y); g.lineTo(x + r * 0.25, y + r * 0.25);
+  g.lineTo(x, y + r); g.lineTo(x - r * 0.25, y + r * 0.25); g.lineTo(x - r, y); g.lineTo(x - r * 0.25, y - r * 0.25);
+  g.closePath(); g.fill();
+}
+
+/** Each world's scenery on the sheet: sea waves and fish, or sky clouds and stars. */
+function drawScene(g: CanvasRenderingContext2D, t: { env: string; act: number }) {
+  const W = BOARD.w, H = BOARD.h, R = rng(17 + t.act * 7), act = Math.min(4, t.act);
+  if (t.env === "sea") {
+    // deeper water toward the top in later acts
+    const deep = [0, 0.04, 0.07, 0.12, 0.15][act];
+    const gr = g.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, `rgba(47,93,124,${deep})`);
+    gr.addColorStop(1, "rgba(47,93,124,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    // light rays from the surface in the harbour and reef
+    if (act <= 2) {
+      g.fillStyle = "rgba(255,255,255,0.22)";
+      for (let i = 0; i < 3; i++) { const x = 40 + i * 120 + R() * 30; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 26, 0); g.lineTo(x + 90, H * 0.7); g.lineTo(x + 50, H * 0.7); g.fill(); }
+    }
+    // the reef: seaweed fronds and paper coral rising from the floor
+    if (act === 2) {
+      for (let i = 0; i < 7; i++) {
+        const x = 20 + i * 55 + R() * 20, h = 90 + R() * 120;
+        g.strokeStyle = i % 2 ? "rgba(42,157,143,0.16)" : "rgba(138,154,91,0.16)";
+        g.lineWidth = 7; g.lineCap = "round";
+        g.beginPath(); g.moveTo(x, H - 30);
+        for (let y = 0; y <= h; y += 10) g.lineTo(x + Math.sin(y / 18 + i) * 8, H - 30 - y);
+        g.stroke();
+      }
+      g.fillStyle = "rgba(232,140,163,0.16)";
+      for (let i = 0; i < 4; i++) {
+        const x = 50 + i * 90 + R() * 20;
+        for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(x + (k - 1.5) * 10, H - 70 - (k % 2) * 16, 9, 0, Math.PI * 2); g.fill(); }
+      }
+    }
+    // the deep: faint glowing specks
+    if (act >= 3) {
+      g.fillStyle = "rgba(168,218,220,0.35)";
+      for (let i = 0; i < 30; i++) { g.beginPath(); g.arc(R() * W, R() * (H - 80), 1 + R() * 1.5, 0, Math.PI * 2); g.fill(); }
+    }
+    // fish
+    for (let i = 0; i < 5; i++) fish(g, 30 + R() * (W - 60), 60 + R() * (H - 200), 0.7 + R() * 0.6, R() < 0.5 ? -1 : 1, "rgba(47,93,124,0.07)");
+    // bubbles
+    g.strokeStyle = "rgba(47,93,124,0.12)"; g.lineWidth = 1;
+    for (let i = 0; i < 14; i++) { g.beginPath(); g.arc(R() * W, R() * (H - 120), 2 + R() * 4, 0, Math.PI * 2); g.stroke(); }
+    // paper waves along the bottom: three rows of folded scallops
+    const rows: [number, string][] = [[H - 46, "rgba(42,157,143,0.10)"], [H - 30, "rgba(69,123,157,0.12)"], [H - 14, "rgba(47,93,124,0.14)"]];
+    rows.forEach(([y, col], k) => {
+      g.fillStyle = col;
+      g.beginPath(); g.moveTo(0, H);
+      for (let x = -((k * 13) % 36); x <= W + 36; x += 36) g.arc(x + 18, y, 18, Math.PI, 0);
+      g.lineTo(W, H); g.closePath(); g.fill();
+    });
+  } else if (t.env === "sky") {
+    // dusk creeps down from the top in later acts
+    const dusk = [0, 0, 0.08, 0.18, 0.24][act];
+    const gr = g.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, `rgba(80,70,140,${dusk})`);
+    gr.addColorStop(0.7, "rgba(80,70,140,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    if (act <= 1) {
+      // rooftops: a row of folded paper roofs low on the sheet
+      g.fillStyle = "rgba(109,89,122,0.12)";
+      g.beginPath(); g.moveTo(0, H);
+      let x = 0;
+      while (x < W) { const w = 40 + R() * 30, h = 30 + R() * 40; g.lineTo(x, H - 40 - h * 0.6); g.lineTo(x + w / 2, H - 40 - h); g.lineTo(x + w, H - 40 - h * 0.6); x += w; }
+      g.lineTo(W, H); g.closePath(); g.fill();
+    }
+    if (act >= 3) {
+      g.fillStyle = "rgba(214,173,78,0.6)";
+      for (let i = 0; i < 18; i++) star4(g, R() * W, R() * H * 0.6, 2 + R() * 3);
+      // a paper moon
+      g.fillStyle = "rgba(255,250,235,0.6)";
+      g.beginPath(); g.arc(W - 60, 70, 26, 0, Math.PI * 2); g.fill();
+      g.fillStyle = sheetColor(t);
+      g.beginPath(); g.arc(W - 48, 62, 22, 0, Math.PI * 2); g.fill();
+    }
+    // clouds, more of them in the cloud act
+    const n = act === 2 ? 6 : 4;
+    for (let i = 0; i < n; i++) cloud(g, 30 + R() * (W - 60), 60 + R() * (H - 220), 60 + R() * 50, act >= 3 ? 0.5 : 1);
+  }
+}
+
 export const fmt = (n: number) => (n >= 10000 ? Math.round(n / 1000) + "k" : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(Math.ceil(n)));
 
 function pathOf(p: Vec[]): Path2D {
@@ -65,21 +182,45 @@ export class Renderer {
   private w = 0;
   private h = 0;
   private bg: HTMLCanvasElement | null = null;
-  private sprites = new Map<Brick, { c: HTMLCanvasElement; x: number; y: number; w: number; h: number; ver: number }>();
-  private paths = new WeakMap<Brick, { p: Path2D; ver: number }>();
+  private sprites = new Map<Brick, { c: HTMLCanvasElement; x: number; y: number; w: number; h: number; ver: number; bx: number; by: number }>();
+  private paths = new WeakMap<Brick, { p: Path2D; ver: number; bx: number; by: number }>();
   private confetti: Confetti[] = [];
   private combo = 0;
   private comboT = 0;
   private nudge: Vec = [0, 0];
+  private windX = 0;
+  /** Launch puffs at the launcher, one per ball fired. */
+  private puffs: { x: number; t: number }[] = [];
+  private fireX = BOARD.w / 2;
   private shards: Shard[] = [];
   private rings: Ring[] = [];
   private pops: Pop[] = [];
   private shake = 0;
   private get reduced(): boolean { return reducedMotion(); }
   private R = rng(99);
+  /** The desk colour around the sheet. */
+  desk = "#e4d9c6";
+  /** The world and act, for the sheet's art (see buildBg). */
+  theme: { env: string; act: number } = { env: "house", act: 1 };
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext("2d")!;
+  }
+
+  /** Draws one brick, centred and scaled to fit this canvas (the brick guide). */
+  icon(b: Brick, cssW: number, cssH: number, dpr: number, now = 0): void {
+    this.dpr = Math.min(3, dpr);
+    this.canvas.width = Math.round(cssW * this.dpr);
+    this.canvas.height = Math.round(cssH * this.dpr);
+    const [x0, y0, x1, y1] = b.bb, pad = 5;
+    this.s = Math.min(cssW / (x1 - x0 + pad * 2), cssH / (y1 - y0 + pad * 2));
+    this.sprites.clear();
+    const k = this.s * this.dpr;
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.setTransform(k, 0, 0, k, (cssW / 2 - ((x0 + x1) / 2) * this.s) * this.dpr, (cssH / 2 - ((y0 + y1) / 2) * this.s) * this.dpr);
+    this.brick(b, { aim: null, count: 0, speed: 1, drop: 0, dangerRow: null, now });
   }
 
   resize(cssW: number, cssH: number, dpr: number): void {
@@ -99,6 +240,14 @@ export class Renderer {
     return [(cssX - this.ox) / this.s, (cssY - this.oy) / this.s];
   }
 
+  /** Change the world/act art; the sheet is redrawn on the next frame. */
+  setTheme(t: { env: string; act: number }, desk: string): void {
+    if (t.env === this.theme.env && t.act === this.theme.act && desk === this.desk) return;
+    this.theme = t;
+    this.desk = desk;
+    this.bg = null;
+  }
+
   /** Forget cached brick art (new stage). */
   reset(): void {
     this.sprites.clear();
@@ -111,7 +260,7 @@ export class Renderer {
 
   private path(b: Brick): Path2D {
     let p = this.paths.get(b);
-    if (!p || p.ver !== b.ver) { p = { p: pathOf(b.pts), ver: b.ver }; this.paths.set(b, p); }
+    if (!p || p.ver !== b.ver || p.bx !== b.bb[0] || p.by !== b.bb[1]) { p = { p: pathOf(b.pts), ver: b.ver, bx: b.bb[0], by: b.bb[1] }; this.paths.set(b, p); }
     return p.p;
   }
 
@@ -121,7 +270,7 @@ export class Renderer {
     c.height = this.canvas.height;
     const g = c.getContext("2d")!;
     g.scale(this.dpr, this.dpr);
-    g.fillStyle = "#e4d9c6";
+    g.fillStyle = this.desk;
     g.fillRect(0, 0, this.w, this.h);
     g.save();
     g.translate(this.ox, this.oy);
@@ -131,12 +280,13 @@ export class Renderer {
     g.shadowColor = "rgba(70,45,20,0.25)";
     g.shadowBlur = 10 * this.s;
     g.shadowOffsetY = 3 * this.s;
-    g.fillStyle = SHEET;
+    g.fillStyle = sheetColor(this.theme);
     g.fillRect(0, 0, BOARD.w, BOARD.h);
     g.restore();
     g.beginPath();
     g.rect(0, 0, BOARD.w, BOARD.h);
     g.clip();
+    drawScene(g, this.theme);
     g.fillStyle = "rgba(0,0,0,0.035)";
     g.beginPath(); g.moveTo(0, 0); g.lineTo(BOARD.w, 400); g.lineTo(BOARD.w, 0); g.fill();
     g.fillStyle = "rgba(255,255,255,0.3)";
@@ -241,7 +391,7 @@ export class Renderer {
         if (nx * b.shield![0] + ny * b.shield![1] > 0.55) { g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(q0[0], q0[1]); g.stroke(); }
       });
     }
-    sp = { c, x: x0 - pad, y: y0 - pad, w, h, ver: b.ver };
+    sp = { c, x: x0 - pad, y: y0 - pad, w, h, ver: b.ver, bx: x0, by: y0 };
     this.sprites.set(b, sp);
     return sp;
   }
@@ -301,6 +451,8 @@ export class Renderer {
         break;
       case "fire":
         sfx.fire();
+        this.puffs.push({ x: this.fireX, t: 0 });
+        if (this.puffs.length > 12) this.puffs.shift();
         break;
       case "land":
         break;
@@ -381,13 +533,26 @@ export class Renderer {
     }
 
     if (v.wind) {
-      ctx.fillStyle = "rgba(61,51,40,0.25)";
-      ctx.font = `400 14px ${FONT}`;
+      // gusts: arrows drift faster and darker as the wind rises; a meter shows how strong
+      const w = Math.abs(v.wind), dir = Math.sign(v.wind);
+      this.windX = (this.windX + dt * (25 + 90 * w) * dir) % 1000;
+      ctx.fillStyle = `rgba(61,51,40,${0.12 + 0.3 * w})`;
+      ctx.font = `400 ${12 + 6 * w}px ${FONT}`;
       ctx.textAlign = "center";
-      for (let i = 0; i < 4; i++) {
-        const x = ((v.now * 40 * v.wind + i * 100) % (BOARD.w + 40) + BOARD.w + 40) % (BOARD.w + 40) - 20;
-        ctx.fillText(v.wind > 0 ? "〉" : "〈", x, 470 + (i % 2) * 30);
+      for (let i = 0; i < 5; i++) {
+        const span = BOARD.w + 40;
+        const x = (((this.windX + i * 83) % span) + span) % span - 20;
+        ctx.fillText(dir > 0 ? "〉" : "〈", x, 430 + (i % 3) * 34);
       }
+      const mx = BOARD.w - 70, my = 14;
+      ctx.fillStyle = "rgba(61,51,40,0.12)";
+      ctx.fillRect(mx, my, 56, 5);
+      ctx.fillStyle = `rgba(42,157,143,${0.6 + 0.4 * w})`;
+      ctx.fillRect(dir > 0 ? mx : mx + 56 - 56 * w, my, 56 * w, 5);
+      ctx.fillStyle = "rgba(61,51,40,0.55)";
+      ctx.font = `400 10px ${FONT}`;
+      ctx.textAlign = "right";
+      ctx.fillText(dir > 0 ? "wind ›" : "‹ wind", mx - 4, my + 6);
     }
     if (v.ghost && v.ghost.length > 1 && !v.aim) {
       ctx.save();
@@ -412,7 +577,33 @@ export class Renderer {
     }
     if (v.aim) this.aim(v.aim);
 
-    // balls
+    // launch puffs: a quick ring at the launcher for each ball fired
+    this.fireX = sim.launcherX;
+    for (let i = this.puffs.length - 1; i >= 0; i--) {
+      const p = this.puffs[i];
+      p.t += dt;
+      if (p.t > 0.25) { this.puffs.splice(i, 1); continue; }
+      const f = p.t / 0.25;
+      ctx.beginPath();
+      ctx.arc(p.x, BOARD.h - 6, 6 + f * 12, Math.PI, Math.PI * 2);
+      ctx.strokeStyle = `rgba(230,57,70,${0.6 * (1 - f)})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // balls, each with a short trail so they read against the paper
+    for (const b of sim.ballList()) {
+      const sp = Math.hypot(b.vx, b.vy) || 1, len = Math.min(26, b.r * 4);
+      const tx = b.x - (b.vx / sp) * len, ty = b.y - (b.vy / sp) * len;
+      const g = ctx.createLinearGradient(tx, ty, b.x, b.y);
+      const col = b.kind === "basic" || b.child ? "61,51,40" : hexRgb(KINDS[b.kind].color);
+      g.addColorStop(0, `rgba(${col},0)`);
+      g.addColorStop(1, `rgba(${col},0.45)`);
+      ctx.strokeStyle = g;
+      ctx.lineWidth = b.r * 1.3;
+      ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
     for (const b of sim.ballList()) this.ball(b.x, b.y, b.r, b.kind, b.child);
 
     // launcher
@@ -493,8 +684,15 @@ export class Renderer {
       return;
     }
     const sp = this.sprite(b);
-    ctx.drawImage(sp.c, sp.x, sp.y, sp.w, sp.h);
+    // drifting bricks move without re-caching: draw the art where the box is now
+    ctx.drawImage(sp.c, sp.x + b.bb[0] - sp.bx, sp.y + b.bb[1] - sp.by, sp.w, sp.h);
     if (b.type === "wall") return;
+    if (b.role === "drifter") {
+      ctx.fillStyle = "rgba(255,250,240,0.85)";
+      ctx.font = `500 9px ${FONT}`;
+      ctx.textAlign = "center";
+      ctx.fillText("⇆", b.c[0], b.bb[3] - 2);
+    }
     if (b.tempArm > 0) {
       ctx.save();
       ctx.clip(path);
@@ -515,9 +713,22 @@ export class Renderer {
       ctx.fill(path);
     }
     if (b.burn > 0) {
+      // burning: hot orange wash, glowing edge and little flames on top
       const fl = 0.7 + 0.3 * Math.sin(v.now * 12 + b.id);
-      ctx.fillStyle = `rgba(244,162,97,${0.35 * fl})`;
+      ctx.fillStyle = `rgba(244,120,40,${0.4 * fl})`;
       ctx.fill(path);
+      ctx.strokeStyle = `rgba(230,80,30,${0.75 + 0.25 * Math.sin(v.now * 9 + b.id)})`;
+      ctx.lineWidth = 2;
+      ctx.stroke(path);
+      const w = b.bb[2] - b.bb[0], n = Math.max(1, Math.min(3, Math.round(w / 14)));
+      for (let i = 0; i < n; i++) {
+        const fx = b.bb[0] + ((i + 0.5) / n) * w, fy = b.bb[1] + 1;
+        const h = 7 + 3 * Math.sin(v.now * (10 + i) + b.id * 3 + i);
+        ctx.fillStyle = "rgba(244,162,97,0.95)";
+        ctx.beginPath(); ctx.moveTo(fx - 3.5, fy); ctx.quadraticCurveTo(fx - 3, fy - h * 0.6, fx, fy - h); ctx.quadraticCurveTo(fx + 3, fy - h * 0.6, fx + 3.5, fy); ctx.fill();
+        ctx.fillStyle = "rgba(230,57,70,0.9)";
+        ctx.beginPath(); ctx.moveTo(fx - 1.8, fy); ctx.quadraticCurveTo(fx - 1.5, fy - h * 0.35, fx, fy - h * 0.6); ctx.quadraticCurveTo(fx + 1.5, fy - h * 0.35, fx + 1.8, fy); ctx.fill();
+      }
     }
     if (b.lit > 0) {
       ctx.strokeStyle = `rgba(246,196,83,${0.7 + 0.3 * Math.sin(v.now * 6 + b.id)})`;
@@ -583,7 +794,9 @@ export class Renderer {
 
   ball(x: number, y: number, r: number, kind: Kind, child: boolean): void {
     const ctx = this.ctx;
-    const col = kind === "basic" || child ? "#fffdf8" : KINDS[kind].color;
+    // basic balls are ink-dark with a light rim so they stand out on the cream sheet
+    const plain = kind === "basic" || child;
+    const col = plain ? INK : KINDS[kind].color;
     ctx.beginPath();
     ctx.arc(x + 0.6, y + 1.6, r, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(70,45,20,0.22)";
@@ -595,8 +808,13 @@ export class Renderer {
     ctx.beginPath();
     ctx.moveTo(x - r, y); ctx.lineTo(x + r * 0.6, y - r * 0.75); ctx.lineTo(x + r, y);
     ctx.arc(x, y, r, 0, Math.PI);
-    ctx.fillStyle = "rgba(0,0,0,0.12)";
+    ctx.fillStyle = plain ? "rgba(0,0,0,0.25)" : "rgba(0,0,0,0.12)";
     ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.strokeStyle = plain ? "rgba(255,250,240,0.9)" : "rgba(40,30,20,0.45)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
   }
 
   private aim(pts: Vec[]): void {
