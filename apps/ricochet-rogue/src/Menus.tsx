@@ -62,9 +62,9 @@ export function brickColor(d: Design, b: { v: number | null; role: string; type?
 }
 
 /** Draws a design flat, fitted to the canvas. `numbers` gives each brick's health (null = none). */
-export function DesignCanvas({ d, width, height, silhouette, numbers, label }: { d: Design; width: number; height?: number; silhouette?: boolean; numbers?: (number | null)[]; label: string }) {
+export function DesignCanvas({ d, width, height, silhouette, numbers, label, mirror = false }: { d: Design; width: number; height?: number; silhouette?: boolean; numbers?: (number | null)[]; label: string; mirror?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const bricks = buildDesign(d, false);
+  const bricks = buildDesign(d, mirror);
   const box = bbox(bricks.map((b) => b.pts));
   const h = height ?? Math.round(Math.min(width * 1.6, Math.max(width * 0.5, (width * box.h) / box.w)));
   useEffect(() => {

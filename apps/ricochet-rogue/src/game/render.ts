@@ -26,6 +26,18 @@ function mix(a: string, b: string, t: number): string {
 const shade = (h: string, amt: number) => (amt < 0 ? mix(h, "#000000", -amt) : mix(h, "#ffffff", amt));
 const lum = (h: string) => { const [r, g, b] = hex2rgb(h); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
 const hexRgb = (h: string) => hex2rgb(h).join(",");
+/** The highest point of a polygon's outline straight above or below x (null if x misses it). */
+function topAt(pts: Vec[], x: number): number | null {
+  let best: number | null = null;
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length];
+    if ((x < Math.min(x0, x1)) || (x > Math.max(x0, x1)) || x0 === x1) continue;
+    const y = y0 + ((x - x0) / (x1 - x0)) * (y1 - y0);
+    if (best == null || y < best) best = y;
+  }
+  return best;
+}
+
 // ---------- world backgrounds ----------
 // Kept pale and low-contrast so bricks and the dark balls stay easy to read.
 
@@ -722,7 +734,10 @@ export class Renderer {
       ctx.stroke(path);
       const w = b.bb[2] - b.bb[0], n = Math.max(1, Math.min(3, Math.round(w / 14)));
       for (let i = 0; i < n; i++) {
-        const fx = b.bb[0] + ((i + 0.5) / n) * w, fy = b.bb[1] + 1;
+        // sit each flame on the shape's own top edge (not its bounding box)
+        const fx = b.bb[0] + ((i + 0.5) / n) * w, top = topAt(b.pts, fx);
+        if (top == null) continue;
+        const fy = top + 1.5;
         const h = 7 + 3 * Math.sin(v.now * (10 + i) + b.id * 3 + i);
         ctx.fillStyle = "rgba(244,162,97,0.95)";
         ctx.beginPath(); ctx.moveTo(fx - 3.5, fy); ctx.quadraticCurveTo(fx - 3, fy - h * 0.6, fx, fy - h); ctx.quadraticCurveTo(fx + 3, fy - h * 0.6, fx + 3.5, fy); ctx.fill();

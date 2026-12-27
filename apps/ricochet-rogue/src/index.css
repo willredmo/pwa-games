@@ -388,7 +388,7 @@ button:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
 .map-hint { flex-basis: 100%; font-size: 12px; color: var(--muted); }
 .map-hint:empty { display: none; }
 .map { position: relative; width: 100%; flex: none; }
-.map-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.map-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 0; }
 .map-lines line {
   stroke: var(--ink);
   stroke-opacity: 0.4;
@@ -441,17 +441,20 @@ button:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
   top: calc(100% + 3px);
   left: 50%;
   transform: translateX(-50%);
-  width: 96px;
+  max-width: 100px;
+  padding: 2px 5px;
   text-align: center;
-  font-size: 10px;
-  line-height: 1.15;
+  font-size: 11px;
+  line-height: 1.2;
   color: var(--ink);
+  background: var(--sheet-2); /* paper chip: path lines never cross the text */
+  box-shadow: 0 0 0 1px rgba(60, 50, 40, 0.06);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: none;
 }
-.node-label small { display: block; font-size: 9px; color: var(--red); overflow: hidden; text-overflow: ellipsis; }
+.node-label small { display: block; font-size: 10px; font-weight: 500; color: #b8323c; overflow: hidden; text-overflow: ellipsis; }
 
 .n-fight { --c: #8a7a62; }
 .n-elite { --c: #e76f51; }
@@ -467,8 +470,12 @@ button:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
 .n-final .node-glyph { color: var(--gold); }
 .n-boss .node-label, .n-final .node-label { font-weight: 500; }
 
-.node:disabled { cursor: default; opacity: 0.72; }
-.node.done { opacity: 0.5; }
+.node:disabled { cursor: default; }
+/* out of reach / visited: muted paper, not transparency, so lines stay behind */
+.node:disabled:not(.here) .node-glyph { background-image: linear-gradient(45deg, rgba(0, 0, 0, 0.1) 50%, transparent 50%), linear-gradient(rgba(239, 230, 214, 0.42), rgba(239, 230, 214, 0.42)); }
+.node.done:not(.here) .node-glyph { background-image: linear-gradient(rgba(230, 220, 203, 0.68), rgba(230, 220, 203, 0.68)); color: rgba(255, 250, 240, 0.9); }
+.node:disabled:not(.here) .node-label { color: #5e544a; }
+.node.done:not(.here) .node-label { color: #7a6f62; }
 .node.done::after {
   content: "✓";
   position: absolute;
@@ -663,3 +670,39 @@ button:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
 .guide-pick { flex: none; width: 64px; display: flex; align-items: center; justify-content: center; font-size: 13px; }
 .guide-pick.plus { height: 26px; width: 26px; margin: 0 19px; background: #fffaf0; border: 1px solid var(--fold); box-shadow: 0 2px 3px rgba(70,45,20,0.2); color: var(--ink); }
 .guide-pick.coin { color: var(--gold); font-size: 20px; }
+
+/* last shot: a red banner over the board and pulsing shot pips */
+.last-shot {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 16px 7px;
+  background: var(--red);
+  color: #fffaf0;
+  box-shadow: 0 3px 8px rgba(120, 30, 30, 0.3);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 2;
+}
+.last-shot b { font-size: 16px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; }
+.last-shot span { font-size: 12px; opacity: 0.9; }
+@media (prefers-reduced-motion: no-preference) {
+  .last-shot { animation: last-shot-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards, last-shot-pulse 1.4s ease-in-out 0.35s infinite; }
+  .last-shot-pips { animation: last-shot-pips 1s ease-in-out infinite; transform-origin: 100% 50%; }
+}
+:root.reduce-motion .last-shot, :root.reduce-motion .last-shot-pips { animation: none; }
+@keyframes last-shot-in { from { transform: translateX(-50%) translateY(-12px) scale(0.9); opacity: 0; } }
+@keyframes last-shot-pulse { 50% { transform: translateX(-50%) scale(1.05); } }
+@keyframes last-shot-pips { 50% { transform: scale(1.18); } }
+.last-shot.below-boss { top: 76px; }
+
+/* map stop preview */
+.peek-pic { display: grid; place-items: center; padding: 8px 0 4px; background: var(--sheet-2); margin: 4px 0 10px; }
+.peek-list { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.peek-list b { color: var(--ink); font-weight: 500; margin-right: 4px; }
+.peek-list li.mod b { color: #b8323c; }

@@ -131,8 +131,9 @@ export function RunGame({ initial, onExit, onNewRun, onCalendar }: { initial: Ru
         toast(kind === "tutorial" ? "Three more shots" : "Second Wind", kind === "tutorial" ? "Take your time." : "One free shot.");
         break;
       case "failed":
+        // no sheet to dismiss: say what happened and play straight on
         sfx.fail();
-        setNotice({ kind: "failed", res });
+        toast("Lost 1 life", `+2 shots · the damage stays${run.hearts === 1 ? " · last heart!" : ""}`);
         break;
       case "over":
         sfx.fail();
@@ -208,7 +209,7 @@ export function RunGame({ initial, onExit, onNewRun, onCalendar }: { initial: Ru
         right={
           <>
             {st && run.phase === "stage" && (
-              <div className="hud-row" aria-label={`${left} shots left`}>
+              <div className={"hud-row" + (left === 1 ? " last-shot-pips" : "")} aria-label={`${left} shots left`}>
                 {Array.from({ length: Math.min(shots, 9) }, (_, i) => <Diamond key={i} color={i < left ? "#e63946" : "#d8cdb9"} size={13} />)}
                 {shots > 9 && <span className="coins">{left}</span>}
               </div>
@@ -242,6 +243,12 @@ export function RunGame({ initial, onExit, onNewRun, onCalendar }: { initial: Ru
         {sim && !sim.busy && run.phase === "stage" && st?.kind === "tutorial" && (
           <div className="hint">{["", getSettings().aim === "point" ? "Touch where the balls should go · let go to fire" : "Drag down anywhere to aim · let go to fire", "Bounce off the walls to reach the gold core", "Touch +1 squares for more balls"][run.tutorial]}
             <button className="hint-skip" onClick={() => { run.tutorial = 0; run.stage = null; run.phase = "map"; meta.tutorialDone = true; refresh(); }}>Skip tutorial</button>
+          </div>
+        )}
+        {st && run.phase === "stage" && left === 1 && sim && !sim.busy && !cleared && st.kind !== "tutorial" && st.kind !== "race" && (
+          <div className={"last-shot" + (st.boss ? " below-boss" : "")} role="status">
+            <b>Last shot</b>
+            <span>{run.hearts > 1 ? "miss and you lose a life" : "miss and the run ends"}</span>
           </div>
         )}
         {tip && sim && !sim.busy && st?.kind !== "tutorial" && <div className="hint tip" onClick={() => setTip(null)}><b>New:</b> {tip}</div>}
@@ -354,11 +361,6 @@ export function RunGame({ initial, onExit, onNewRun, onCalendar }: { initial: Ru
         );
       })()}
 
-      {notice?.kind === "failed" && (
-        <Sheet title="Out of shots" sub="You lose a heart, but the damage stays. Two more shots.">
-          <div className="row"><button className="btn" onClick={() => setNotice(null)}>Keep tearing</button></div>
-        </Sheet>
-      )}
       {notice?.kind === "race" && (
         <Sheet title="Race over" sub={`${notice.res.broken} bricks torn: +${run.lastRace ?? 0} coins.`}>
           <div className="row"><button className="btn" onClick={() => { setNotice(null); refresh(); }}>Back to the map</button></div>

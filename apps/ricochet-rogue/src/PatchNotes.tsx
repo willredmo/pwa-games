@@ -12,6 +12,17 @@ interface Release { version: string; date: string; notes: string[]; draft?: bool
 
 export const PATCH_NOTES: Release[] = [
   {
+    version: "0.2.3",
+    date: "2026-12-27",
+    notes: [
+      "Flames on burning bricks now sit on the brick's real edge, whatever its shape.",
+      "Your last shot is clear to see: a red Last shot banner over the board and pulsing shot markers.",
+      "Running out of shots no longer stops the game with a sheet: a note says you lost a life and how many shots you got, and you play straight on.",
+      "Tap a stop on the map to see it before you go: the stage's picture and modifiers, or the boss and every move it can make. Then Play or Back.",
+      "Easier-to-read map: bigger labels on paper chips, solid icons, and the path lines stay behind them.",
+    ],
+  },
+  {
     version: "0.2.2",
     date: "2026-12-27",
     notes: [

@@ -93,7 +93,7 @@ adding features.
 ## Deploy and updates
 - Hosting target `ricochet-rogue`, site `ricochet-rogue-game`:
   https://ricochet-rogue-game.web.app (live since 0.1.0, 2026-12-23; 0.2.0
-  2026-12-26; 0.2.1 and 0.2.2 2026-12-27).
+  2026-12-26; 0.2.1–0.2.3 2026-12-27).
   Phone preview channel: https://ricochet-rogue-game--phone-llx6pa5b.web.app
 - `pnpm run phone` → preview channel first; `pnpm run release` → live.
 - Service worker uses `registerType: "prompt"`; a new build shows an Update
