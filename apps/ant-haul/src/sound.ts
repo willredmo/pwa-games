@@ -51,6 +51,13 @@ export function bump(): void {
   tone(150, 0.15, 0.08, "square", 0.7);
 }
 
+/** A colony finished: a springy hop, then a pop. Brighter when its colour is all gone. */
+export function done(last: boolean): void {
+  tone(300, 0.16, 0.06, "triangle", 2);
+  window.setTimeout(() => tone(last ? 880 : 660, 0.16, 0.07, "triangle", 1.12), 330);
+  if (last) window.setTimeout(() => tone(1175, 0.26, 0.06, "triangle", 1.05), 430);
+}
+
 export function win(): void {
   [523, 659, 784, 1047].forEach((f, i) => window.setTimeout(() => tone(f, 0.22, 0.07, "triangle", 1), i * 110));
 }

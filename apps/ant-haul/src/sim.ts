@@ -113,6 +113,8 @@ export interface Game {
   homeEvents: number;
   /** Game time the last cube dropped in the hole. */
   lastHome: number;
+  /** Colonies that have finished and left the dock, for their send-off (render.ts). */
+  finished: { slot: number; color: number; at: number; last: boolean }[];
 }
 
 export function layoutFor(pic: Picture, slotCount: number): Layout {
@@ -179,7 +181,7 @@ export function newGame(levelIndex: number, deal = DEALS[LEVELS[levelIndex].name
     time: 0,
     layout: layoutFor(pic, slots),
     homeEvents: 0,
-    lastHome: -1,
+    lastHome: -1, finished: [],
   };
 }
 
@@ -642,6 +644,8 @@ export function update(g: Game, dt: number): boolean {
   });
   done.forEach((d, i) => {
     if (!d) return;
+    const { color } = g.slots[i]!.tile;
+    g.finished.push({ slot: i, color, at: g.time, last: !g.cells.some((c, k) => c === color && !g.reserved[k]) });
     g.slots[i] = null;
     changed = true;
   });

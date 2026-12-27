@@ -4,6 +4,7 @@ import { is3D, prewarm } from "./ants3d";
 import { blockSet, tileArt, TILE_SPAN, type BlockSet, type BlockStyle, type TileStyle } from "./blocks3d";
 import { shades } from "./color";
 import type { Picture } from "./levels";
+import { drawLit, litReady } from "./lit";
 
 // Canvas drawing for the board, hole, dock and ants. Plain Canvas 2D, no
 // ctx.filter or roundRect (Safari), motion from frame time.
@@ -74,7 +75,7 @@ export function drawPicture(ctx: CanvasRenderingContext2D, pic: Picture, x: numb
 // Mid-toned and recessed, so pale blocks stand out as well as dark ones. Keep it
 // flat: cleared cells are repainted with it.
 const MAT = "#cbb596";
-let board: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; game: Game; key: string; drawn: Int16Array } | null = null;
+let board: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; game: Game; key: string; drawn: Int16Array; lit: boolean } | null = null;
 
 /** A sunken tray: shadow along the top and left inside, light on the bottom lip. */
 function well(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string, deep: number) {
@@ -143,6 +144,141 @@ function drawCrumbs(ctx: CanvasRenderingContext2D, g: Game) {
   ctx.globalAlpha = 1;
 }
 
+/**
+ * A finished colony's send-off: its box crouches, leaps with a tick on it, and
+ * bursts into cubes of its colour that rain into the hole. When that colour is
+ * gone from the picture, a ring of light sweeps out over the board as well.
+ */
+const CROUCH = 0.12, LEAP = 0.42, RAIN = 0.62; // seconds each
+const SEND_OFF = CROUCH + LEAP + RAIN;
+/** (Real time: the level may be won, and the game's clock stopped, before it's over.) */
+const sendOffs = new WeakMap<object, number>();
+const cubes = new Map<string, HTMLCanvasElement>();
+
+/** A little lit cube, seen from the same angle as the blocks. */
+function cube(hex: string): HTMLCanvasElement {
+  let c = cubes.get(hex);
+  if (!c) {
+    if (cubes.size > 60) cubes.clear();
+    c = document.createElement("canvas");
+    c.width = c.height = 48;
+    const x = c.getContext("2d")!;
+    const sh = shades(hex);
+    x.fillStyle = sh.dark;
+    roundRect(x, 4, 6, 40, 38, 9);
+    x.fill();
+    const top = x.createLinearGradient(4, 4, 40, 34);
+    top.addColorStop(0, sh.light);
+    top.addColorStop(0.55, hex);
+    x.fillStyle = top;
+    roundRect(x, 4, 4, 40, 28, 9);
+    x.fill();
+    x.fillStyle = "rgba(255,255,255,0.75)";
+    roundRect(x, 10, 8, 14, 5, 2.5);
+    x.fill();
+    cubes.set(hex, c);
+  }
+  return c;
+}
+
+function drawSendOffs(ctx: CanvasRenderingContext2D, g: Game, tile: TileStyle) {
+  const now = performance.now() / 1000;
+  const L = g.layout, z = L.slotSize;
+  // Only the last few can still be going.
+  for (const f of g.finished.slice(-6)) {
+    let from = sendOffs.get(f);
+    if (from === undefined) sendOffs.set(f, (from = now));
+    const t = now - from;
+    if (t > SEND_OFF) continue;
+    const hex = g.pic.colors[f.color];
+    const x = L.slotX[f.slot] + z / 2, foot = L.dockY + z;
+    const rise = z * 0.85;
+    if (t < CROUCH + LEAP) {
+      // Crouch, then spring up, stretching at speed and easing off at the top.
+      const c = Math.min(1, t / CROUCH), k = Math.max(0, (t - CROUCH) / LEAP);
+      const up = 1 - (1 - k) * (1 - k);
+      const squash = k === 0 ? Math.sin(c * Math.PI * 0.5) * 0.2 : 0.2 * (1 - Math.min(1, k * 5)) - 0.16 * Math.sin(Math.min(1, k * 1.5) * Math.PI);
+      const swell = k > 0.72 ? 1 + ((k - 0.72) / 0.28) ** 2 * 0.22 : 1; // about to burst
+      ctx.fillStyle = `rgba(60,28,8,${0.3 * (1 - up * 0.6)})`;
+      ctx.beginPath();
+      ctx.ellipse(x + up * 5, foot - 3, z * 0.46 * (1 - up * 0.25), 7 * (1 - up * 0.3), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(x, foot - up * rise);
+      ctx.rotate(Math.sin(k * Math.PI) * (f.slot % 2 ? -0.12 : 0.12));
+      ctx.scale((1 + squash) * swell, (1 - squash) * swell);
+      ctx.translate(0, -z / 2);
+      const art = tileArt(tile, hex);
+      if (art) ctx.drawImage(art.canvas, (-z * TILE_SPAN) / 2, (-z * TILE_SPAN) / 2, z * TILE_SPAN, z * TILE_SPAN);
+      else ctx.drawImage(cube(hex), -z * 0.6, -z * 0.6, z * 1.2, z * 1.2);
+      // The tick writes itself on.
+      const pen = Math.min(1, t / 0.24), a = z * 0.17;
+      ctx.lineCap = ctx.lineJoin = "round";
+      for (const [w, col] of [[z * 0.2, "rgba(40,25,30,0.85)"], [z * 0.11, "#fff"]] as const) {
+        ctx.lineWidth = w;
+        ctx.strokeStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(-a * 1.2, -a * 0.5);
+        const p1 = Math.min(1, pen * 2.5), p2 = Math.max(0, (pen - 0.4) / 0.6);
+        ctx.lineTo(-a * 1.2 + a * p1, -a * 0.5 + a * p1);
+        if (p2 > 0) ctx.lineTo(-a * 0.2 + a * 1.6 * p2, a * 0.5 - a * 1.9 * p2);
+        ctx.stroke();
+      }
+      ctx.restore();
+      continue;
+    }
+    const k = (t - CROUCH - LEAP) / RAIN;
+    const cy = foot - rise - z / 2;
+    // The flash and ring of the burst.
+    if (k < 0.45) {
+      const q = k / 0.45, r = z * (0.45 + 0.75 * (1 - (1 - q) ** 3));
+      ctx.lineWidth = 7 * (1 - q) + 0.5;
+      ctx.strokeStyle = `rgba(255,250,235,${0.9 * (1 - q)})`;
+      ctx.beginPath();
+      ctx.arc(x, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      if (q < 0.4) {
+        ctx.fillStyle = `rgba(255,250,235,${0.8 * (1 - q / 0.4)})`;
+        ctx.beginPath();
+        ctx.arc(x, cy, z * 0.6 * (0.7 + q), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (f.last) {
+      // Out over the board, from its foot up.
+      const cx = WORLD_W / 2, by = L.by + L.bh, r = 30 + k * 430;
+      ctx.save();
+      roundRect(ctx, L.bx - 5, L.by - 5, L.bw + 10, L.bh + 10, 8);
+      ctx.clip();
+      ctx.lineWidth = 46;
+      for (const [w, a] of [[46, 0.16], [22, 0.22], [7, 0.4]]) {
+        ctx.lineWidth = w;
+        ctx.strokeStyle = `rgba(255,248,225,${a * (1 - k)})`;
+        ctx.beginPath();
+        ctx.arc(cx, by + 20, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // Cubes: thrown outwards, then drawn down into the hole one after another.
+    const n = f.last ? 20 : 13, art = cube(hex);
+    for (let i = 0; i < n; i++) {
+      const late = (i / n) * 0.28, q = (k - late * 0.5) / (1 - 0.28);
+      if (q >= 1 || q < 0) continue;
+      const a = (i / n) * Math.PI * 2 + noise(i + f.at) * 0.8, far = z * (0.45 + noise(i * 3 + f.at) * 0.75);
+      const out = 1 - (1 - Math.min(1, q * 2)) ** 2, pull = q * q * q;
+      const sx = x + Math.cos(a) * far * out, sy = cy + Math.sin(a) * far * 0.8 * out + 26 * q * q;
+      const px = sx + (L.hole.x - sx) * pull, py = sy + (L.hole.y - 1 - sy) * pull;
+      const s = (10 + noise(i * 7 + f.at) * 7) * (1 - 0.45 * pull);
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate((noise(i * 5 + f.at) - 0.5) * 9 * q);
+      ctx.drawImage(art, -s * 0.6, -s * 0.6, s * 1.2, s * 1.2);
+      ctx.restore();
+    }
+  }
+}
+
 /** Confetti in the picture's colours, bursting from the hole as the last block goes in. */
 let won: { game: Game; at: number } | null = null;
 const CONFETTI = 1.3; // seconds
@@ -189,13 +325,13 @@ function drawFrame(ctx: CanvasRenderingContext2D, L: Game["layout"]) {
  * Shadows then blocks for cells in rows r0..r1, columns c0..c1. 3D blocks are
  * drawn top row first, so each row hides the front faces of the one behind.
  */
-function drawCells(ctx: CanvasRenderingContext2D, g: Game, r0: number, r1: number, c0: number, c1: number, set: BlockSet | null) {
+function drawCells(ctx: CanvasRenderingContext2D, g: Game, r0: number, r1: number, c0: number, c1: number, set: BlockSet | null, shadows = true) {
   const L = g.layout;
   const { w, h, colors } = g.pic;
   const s = L.cell;
   r0 = Math.max(0, r0); c0 = Math.max(0, c0); r1 = Math.min(h - 1, r1); c1 = Math.min(w - 1, c1);
   // Shadows first: a wide soft one, then a tight dark one where it touches down.
-  for (const [dx, dy, a] of [[0.24, 0.34, 0.14], [0.06, 0.12, 0.34]] as const) {
+  if (shadows) for (const [dx, dy, a] of [[0.24, 0.34, 0.14], [0.06, 0.12, 0.34]] as const) {
     ctx.fillStyle = `rgba(60,30,10,${a})`;
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
       if (g.cells[r * w + c] < 0) continue;
@@ -233,29 +369,55 @@ function boardCanvas(g: Game, cssW: number, cssH: number, dpr: number, scale: nu
   // Null until the style's sprites are baked: Classic stands in, then the
   // key changes and the board is drawn afresh.
   const set = blockSet(style, g.pic.colors, s * scale * dpr * (1 - GAP * 2));
-  const key = `${W}x${H}|${scale}|${ox}|${oy}|${set ? style : "classic"}`;
+  // Real light (lit.ts); the flat drawing below stands in until its shader is
+  // ready, and for good where there's no WebGL.
+  const lit = litReady();
+  const key = `${W}x${H}|${scale}|${ox}|${oy}|${set ? style : "classic"}|${lit}`;
+  const k = dpr * scale;
+  const light = (ctx: CanvasRenderingContext2D, x: number, y: number, x2: number, y2: number) =>
+    drawLit(ctx, { pic: g.pic, cells: g.cells, layout: L, blocks: !set, k, ox: dpr * ox, oy: dpr * oy }, x, y, x2 - x, y2 - y);
   if (!board || board.game !== g || board.key !== key) {
     const canvas = board?.canvas ?? document.createElement("canvas");
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext("2d")!;
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
-    drawFrame(ctx, L);
-    drawCells(ctx, g, 0, g.pic.h - 1, 0, g.pic.w - 1, set);
-    board = { canvas, ctx, game: g, key, drawn: Int16Array.from(g.cells) };
+    if (!lit || !light(ctx, 0, 0, W, H)) drawFrame(ctx, L);
+    if (!lit || set) drawCells(ctx, g, 0, g.pic.h - 1, 0, g.pic.w - 1, set, !lit);
+    board = { canvas, ctx, game: g, key, drawn: Int16Array.from(g.cells), lit };
     return canvas;
   }
   const { ctx, drawn } = board;
+  let patches = 0;
   const { w } = g.pic;
   for (let i = 0; i < g.cells.length; i++) {
     if (g.cells[i] === drawn[i]) continue;
+    // Two a frame: with a crowd of ants the rest can wait a few hundredths.
+    if (lit && ++patches > 2) break;
     drawn[i] = g.cells[i];
     const r = Math.floor(i / w), c = i % w;
+    if (lit) {
+      // Everything its shadow, its height or its shade could have touched.
+      const px = (v: number) => Math.round(v * k + dpr * ox), py = (v: number) => Math.round(v * k + dpr * oy);
+      const x0 = Math.max(0, px(L.bx + (c - 0.8) * s)), x1 = Math.min(W, px(L.bx + (c + 2.3) * s));
+      const y0 = Math.max(0, py(L.by + (r - 1.5) * s)), y1 = Math.min(H, py(L.by + (r + 2.7) * s));
+      light(ctx, x0, y0, x1, y1);
+      if (set) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.beginPath();
+        ctx.rect(x0, y0, x1 - x0, y1 - y0);
+        ctx.clip();
+        ctx.setTransform(k, 0, 0, k, dpr * ox, dpr * oy);
+        drawCells(ctx, g, r - 3, r + 4, c - 2, c + 4, set, false);
+        ctx.restore();
+      }
+      continue;
+    }
     // Repaint this cell and its neighbours (whose shadows fall on it), kept
     // inside the mat so the frame isn't touched.
     // Snapped to whole device pixels: a clip edge mid-pixel blends the old
     // and new paint and leaves faint seams.
-    const k = dpr * scale;
     const snapLo = (v: number, o: number) => (Math.floor((v * k + o * dpr)) - o * dpr) / k;
     const snapHi = (v: number, o: number) => (Math.ceil((v * k + o * dpr)) - o * dpr) / k;
     const x0 = snapLo(Math.max(L.bx - 4, L.bx + (c - 1) * s), ox);
@@ -360,7 +522,7 @@ function drawDoors(ctx: CanvasRenderingContext2D, hex: string, open: number, sin
 
 /** Seconds a 3D tile takes to settle in the dock, and how far each kind gives. */
 const LAND = 0.5;
-const SQUASH: Record<TileStyle, number> = { classic: 0, jelly: 0.2, crate: 0.03, cushion: 0.13, tin: 0.04, keycap: 0.08 };
+const SQUASH: Record<TileStyle, number> = { classic: 0.1, jelly: 0.2, crate: 0.03, cushion: 0.13, tin: 0.04, keycap: 0.08 };
 
 export interface Looks {
   ant: AntDesign;
@@ -499,6 +661,7 @@ export function render(ctx: CanvasRenderingContext2D, g: Game, cssW: number, css
   }
   if (!reduced) {
     drawCrumbs(ctx, g);
+    drawSendOffs(ctx, g, looks.tile);
     drawConfetti(ctx, g);
   }
 }

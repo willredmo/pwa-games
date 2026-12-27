@@ -32,6 +32,8 @@ interface Recipe {
   hold: number;
   /** Chance to leave one half-finished when it could. */
   holdRate: number;
+  /** Above 1 leans towards smaller colonies, below 1 towards bigger ones. */
+  lean: number;
   /** Average run of consecutive solution tiles dealt to one column. */
   run: number;
   hidden: number;
@@ -50,8 +52,11 @@ interface Recipe {
 const level0 = (k: number) => k < 0.15;
 const small = (k: number) => k < 0.25;
 
-/** Smallest colony: tiny ones mean far too many taps (the user, 2026-12-20). */
-const MIN_ANTS = 10;
+/**
+ * Colonies run from 10 to 60 ants, with plenty of both (the user, 2026-12-27:
+ * "more like 10-60", not 10–20). Only a colour's last scrap may be smaller.
+ */
+const MIN_ANTS = 10, MAX_ANTS = 60;
 
 /** The dock's size: always 4 or 5. */
 const DOCK = [4, 5];
@@ -60,10 +65,10 @@ const DOCK = [4, 5];
 function recipe(d: Difficulty, k: number): Recipe {
   const mix = (a: number, b: number) => a + (b - a) * k;
   switch (d) {
-    case "easy": return { slots: small(k) ? [4] : [5, 4], size: small(k) ? [12, 28] : [14, 34], hold: small(k) ? 3 : 2, holdRate: small(k) ? 1 : 0.5, run: small(k) ? 6 : mix(2.4, 3), hidden: small(k) ? 0.3 : 0.05, link: small(k) ? 0.12 : 0, casual: mix(0.6, 0.45), careful: 0.85 };
-    case "medium": return { slots: small(k) ? [4] : [5, 4], size: small(k) ? [10, 24] : [14, 38], hold: small(k) ? 3 : 2, holdRate: small(k) ? 1 : 0.6, run: small(k) ? 10 : mix(3.2, 4), hidden: small(k) ? 0.45 : mix(0.15, 0.3), link: small(k) ? 0.3 : mix(0.05, 0.12), casual: mix(0.35, 0.2), careful: 0.65 };
-    case "hard": return { slots: [4, 5], size: level0(k) ? [6, 24] : [12, 40], hold: 3, holdRate: 0.8, run: mix(4.5, 6), hidden: mix(0.25, 0.45), link: mix(0.06, 0.18), casual: mix(0.15, 0.02), careful: mix(0.42, 0.25) };
-    case "expert": return { slots: [4], size: level0(k) ? [5, 20] : [10, 40], hold: 3, holdRate: 0.95, run: mix(6, 9), hidden: mix(0.35, 0.5), link: mix(0.1, 0.2), casual: 0, careful: mix(0.2, 0.08) };
+    case "easy": return { slots: small(k) ? [4] : [5, 4], size: [MIN_ANTS, MAX_ANTS], lean: small(k) ? 1.9 : 1.15, hold: small(k) ? 3 : 2, holdRate: small(k) ? 1 : 0.5, run: small(k) ? 6 : mix(2.4, 3), hidden: small(k) ? 0.3 : 0.05, link: small(k) ? 0.12 : 0, casual: mix(0.6, 0.45), careful: 0.85 };
+    case "medium": return { slots: small(k) ? [4] : [5, 4], size: [MIN_ANTS, MAX_ANTS], lean: small(k) ? 1.9 : 1.15, hold: small(k) ? 3 : 2, holdRate: small(k) ? 1 : 0.6, run: small(k) ? 10 : mix(3.2, 4), hidden: small(k) ? 0.45 : mix(0.15, 0.3), link: small(k) ? 0.3 : mix(0.05, 0.12), casual: mix(0.35, 0.2), careful: 0.65 };
+    case "hard": return { slots: [4, 5], size: [MIN_ANTS, MAX_ANTS], lean: 1.15, hold: 3, holdRate: 0.8, run: mix(4.5, 6), hidden: mix(0.25, 0.45), link: mix(0.06, 0.18), casual: mix(0.15, 0.02), careful: mix(0.42, 0.25) };
+    case "expert": return { slots: [4], size: [MIN_ANTS, MAX_ANTS], lean: 1.15, hold: 3, holdRate: 0.95, run: mix(6, 9), hidden: mix(0.35, 0.5), link: mix(0.1, 0.2), casual: 0, careful: mix(0.2, 0.08) };
   }
 }
 
@@ -132,7 +137,7 @@ function solve(level: number, r: Recipe, slots: number, rand: Rng): Move[] | nul
     const options = [...left].filter(([, n]) => n > 0).map(([color, n]) => ({ color, n, eats: Math.min(n, appetite(g, color, cap)) })).filter((o) => o.eats > 0);
     if (!options.length) return null;
     // Prefer colours with enough to do, or no room for scraps; else whatever there is.
-    const target = r.size[0] + Math.floor(rand() * (r.size[1] - r.size[0] + 1));
+    const target = r.size[0] + Math.floor(rand() ** r.lean * (r.size[1] - r.size[0] + 1));
     const score = (o: (typeof options)[number]) => rand() + (o.eats >= r.size[0] || o.eats === o.n ? 1 : 0) + (o.eats >= target ? 0.4 : 0);
     const pick = options.map((o) => ({ o, s: score(o) })).sort((a, b) => b.s - a.s)[0].o;
     let count: number;
@@ -140,8 +145,11 @@ function solve(level: number, r: Recipe, slots: number, rand: Rng): Move[] | nul
     if (pick.eats >= all) count = all;
     else if (held < Math.min(r.hold, slots - 1) && rand() < r.holdRate) count = all; // left waiting in the dock
     else count = pick.eats;
+    // Too few in reach for a proper colony: send one that must wait for the rest.
+    if (count < MIN_ANTS && held < slots - 1) count = Math.min(pick.n, MIN_ANTS + Math.floor(rand() * 12));
     // Don't strand a scrap of the colour for later.
-    if (pick.n - count > 0 && pick.n - count < 6 && count + (pick.n - count) <= pick.eats) count = pick.n;
+    const rest = pick.n - count;
+    if (rest > 0 && rest < MIN_ANTS) count = pick.n <= MAX_ANTS && (pick.n <= pick.eats || held < slots - 1) ? pick.n : Math.max(1, pick.n - MIN_ANTS);
     const slot = g.slots.indexOf(null);
     if (slot < 0) return null;
     g.slots[slot] = { tile: { id: 1000 + moves.length, color: pick.color, count }, left: count, cool: 0, born: 0, lastOut: -1, door: 0 };
@@ -263,13 +271,14 @@ export function tryOut(level: number, text: string, who: "casual" | "careful", r
 
 export interface Made { text: string; casual: number; careful: number; colonies: number }
 
-export function make(level: number): Made {
+/** `first` and `room0` start from other seeds and another difficulty, for a stubborn level. */
+export function make(level: number, first = 0, room0 = 0): Made {
   const d = LEVELS[level].difficulty;
   // Some starts never get near the target: try afresh, harder if players won
   // too often and easier if they won too rarely (a 5-slot dock, shorter runs).
   let best: (Made & { miss: number }) | null = null;
   const target = recipe(d, 0.5).careful;
-  for (let k = 0, room = 0; k < 8 && (!best || best.miss > 0.17); k++) {
+  for (let k = first, room = room0; k < first + 8 && (!best || best.miss > 0.17); k++) {
     const t = attempt(level, d, k, room);
     if (t && (!best || t.miss < best.miss)) best = t;
     if (t && t.careful > target + 0.08) room--;
@@ -285,10 +294,9 @@ function attempt(level: number, d: Difficulty, again: number, room: number): (Ma
   const small = level0(size);
   const starts = small ? 24 : 10, steps = small ? 240 : 90;
   // With the dock fixed at 4–5, a retry that came out too easy deals smaller
-  // colonies in longer out-of-order runs; one too hard, shorter runs.
+  // colonies (within 10–60) in longer out-of-order runs; one too hard, shorter runs.
   const r0 = recipe(d, size);
-  const shrink = room < 0 ? Math.max(0.7, 1 + 0.1 * room) : 1;
-  const r = { ...r0, size: r0.size.map((n) => Math.max(MIN_ANTS, Math.round(n * shrink))) as [number, number], run: Math.max(1, r0.run * (1 - 0.5 * room)), holdRate: Math.min(1, Math.max(0, r0.holdRate - 0.1 * room)) };
+  const r = { ...r0, lean: Math.max(0.7, Math.min(2.6, r0.lean - 0.12 * room)), run: Math.max(1, r0.run * (1 - 0.5 * room)), holdRate: Math.min(1, Math.max(0, r0.holdRate - 0.1 * room)) };
   const seed0 = (parseInt(print(level), 36) % 1e6) + DIFFICULTIES.findIndex((x) => x.id === d) * 104729 + again * 1299709;
   const rand = rng(seed0);
   const rate = (text: string, games: number) => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { BLOCK_STYLES, NEW_STYLES, TILE_STYLES, awaiting, blockSet, tileArt, TILE_SPAN, type BlockStyle, type TileStyle } from "./blocks3d";
+import { BLOCK_STYLES, NEW_STYLES, TILE_STYLES, awaiting, awaitingTile, blockSet, tileArt, TILE_SPAN, type BlockStyle, type TileStyle } from "./blocks3d";
 import { shades } from "./color";
 import { drawBlock } from "./render";
 
@@ -63,7 +63,7 @@ const TILE_COLORS: Record<TileStyle, string> = { classic: "#3a8fd8", jelly: "#e8
 function drawTile(ctx: CanvasRenderingContext2D, id: TileStyle): boolean {
   const hex = TILE_COLORS[id];
   const art = tileArt(id, hex);
-  if (awaiting(id, art)) return false;
+  if (awaitingTile(art)) return false;
   const z = 54, x = (W - z) / 2, y = 11;
   if (art) ctx.drawImage(art.canvas, x - (z * (TILE_SPAN - 1)) / 2, y - (z * (TILE_SPAN - 1)) / 2, z * TILE_SPAN, z * TILE_SPAN);
   else {

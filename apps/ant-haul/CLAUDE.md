@@ -84,22 +84,25 @@ rule run `pnpm deals` (only new or changed pictures; `--all` takes about an hour
   2026-12-20): how the solution is spread over the columns (fronts that aren't
   wanted until later are traps), colonies the solution must leave half-finished,
   colony size, hidden tiles, links. Easy/Medium use 5 or 4 slots, Hard 4–5,
-  Expert 4. The small early pictures have few colours: with 4 slots nobody got
-  stuck until colonies were small (3–10 ants) and dealt in long out-of-order
-  runs (`small` in `recipe`), so those levels have many colonies. A retry that
-  came out too easy shrinks colonies and lengthens runs.
+  Expert 4. The small early pictures have few colours, so they tend to come out
+  easier than their label. A retry that came out too easy leans towards smaller
+  colonies and lengthens runs.
+- Colonies have 10–60 ants, well spread (the user, 2026-12-27; they had
+  bunched at 10–20). `lean` in `recipe` tilts towards small or big ones; small
+  pictures lean small, or nobody would ever get stuck on them.
 - A level takes ~4–7 minutes at 1x, ~1–2.5 for the small first ones.
 
 ## All 54 levels playable
 `PLAYABLE` in App.tsx is 54. Every puzzle was rebuilt for the bottom-row-first
-pick order: 1–10 on 2026-12-20, 11–54 on 2026-12-26, with most of those
-pictures redrawn (at most 9 colours each, none close to the board colour). To
+pick order, then again on 2026-12-27 for colonies of 10–60; most pictures from
+11 up were redrawn on 2026-12-26 (at most 9 colours each, none close to the board colour). To
 add pictures before their puzzles are ready, set it to the last finished
 level: the menu then counts the rest as "on their way".
 Volcano is Easy and Pirate Ship Medium because no deal made them harder: large
 areas of few colours open from the edge, so there is always something to pick.
 When a level misses its win-rate target, try other seeds and starting `room`
-before relabelling.
+(`make(level, first, room0)`) before relabelling. Still always won by careful
+players after retries: Cherries, Teapot, Volcano, and Fried Egg (a Medium).
 
 ## Portrait only
 The user's rule (2026-12-20). The manifest says portrait, but iPhones ignore it
@@ -169,11 +172,22 @@ simulator. Guaranteed haptics for timed events need a native wrapper.
 From a research pass on readability; the blocks are the star, the rest is quiet.
 - Blocks have a small gap all round (`GAP` in render.ts, the user's ask).
   Classic blocks sit on whole device pixels so the gaps are even.
-- The board is a recessed mid-tone tray (`MAT`), so pale and dark blocks both
-  stand out. Keep it flat: cleared cells are repainted with it. Check new
-  picture colours against it.
-- Empty dock slots are sunken wells, drawn once with the board (`drawFrame`),
-  as is the hole's mound.
+- **Real light** (`lit.ts`, the user: "it still looks very flat", 2026-12-27).
+  The board, blocks, wooden frame, dock wells and burrow mound are one height
+  map, viewed at a slight tilt and lit from the top left by a WebGL shader
+  (bevels, cast shadows, darkened corners). It isn't drawn live: it's copied
+  into the board's 2D canvas, and a taken block redraws only the patch around
+  it (~1 ms). Sprite block styles sit on the same lit board (`blocks: false`).
+  The flat drawing in render.ts is the stand-in until the shader compiles, and
+  for good without WebGL. Chosen over WebGPU (iOS only from 26, flickery until
+  about 26.4) and three.js (weight, and thousands of meshes, for a fixed view).
+- Thumbnails under 150 px stay flat: at ~6 px a block, light only muddies them.
+- The tray is a mid tone so pale and dark blocks both stand out. Check new
+  picture colours against `#cbb596`.
+- All colony tiles are 3D sprites now, Classic included (`MODELS.classic`).
+- A finished colony gets a send-off (`drawSendOffs`): its box crouches, leaps
+  with a tick, and bursts into cubes that fall into the hole; when its colour is
+  gone from the picture, light also sweeps the board. The slot is free at once.
 - Bursts are kept to rewards: crumbs when a cube drops in the hole, confetti in
   the picture's colours on a win, before the win sheet rises (0.9 s later). No
   screen shake, no particles per pickup, none of it with Reduce Motion.

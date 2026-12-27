@@ -6,8 +6,10 @@ import { LEVELS, pictureFor } from "./levels";
 import { LookSheet } from "./LookSheet";
 import { VibrationSheet } from "./VibrationSheet";
 import { drawPicture, render } from "./render";
+import { drawLitPicture } from "./lit";
 import { shades } from "./color";
-import { awaiting, tileArt, type TileStyle } from "./blocks3d";
+import { no3D } from "./raymarch";
+import { awaitingTile, tileArt, type TileStyle } from "./blocks3d";
 import { celebrate, setArrivals, tapped, tick, usesSwitches } from "./haptics";
 import * as sound from "./sound";
 import type { Settings } from "./storage";
@@ -58,6 +60,7 @@ export function Game({ level, settings, onSettings, onWin, onNext, onMenu }: Pro
     let lastSlot = -1;
     const reduced = prefersReducedMotion();
     let slow = 0, timed = 0;
+    let said = gameRef.current.finished.length; // colonies whose finish has been heard
     const resize = () => {
       const r = wrap.getBoundingClientRect();
       // Every pixel the screen has (3x on iPhone Pros): blocks are tiny, so it
@@ -123,6 +126,9 @@ export function Game({ level, settings, onSettings, onWin, onNext, onMenu }: Pro
           if (settingsRef.current.haptics) tick();
           sound.plip();
         }
+        if (game.finished.length < said) said = 0; // restarted
+        if (game.finished.length > said) sound.done(game.finished.slice(said).some((f) => f.last));
+        said = game.finished.length;
         if (game.phase === "won" && before !== "won") {
           if (settingsRef.current.haptics) celebrate();
           sound.win();
@@ -330,8 +336,17 @@ export function PictureThumb({ level, size }: { level: number; size: number }) {
     c.width = size * dpr;
     c.height = size * dpr;
     const ctx = c.getContext("2d")!;
+    // Flat at once, then properly lit as soon as the shader can.
     ctx.scale(dpr, dpr);
     drawPicture(ctx, pictureFor(level), 0, 0, size, size);
+    // (Menu cards stay flat: under ~10 pixels a block, light only muddies the colours.)
+    if (size < 150) return;
+    let tries = 0, timer = 0;
+    const light = () => {
+      if (!drawLitPicture(ctx, pictureFor(level), Math.round(size * dpr)) && ++tries < 80 && !no3D()) timer = window.setTimeout(light, 60);
+    };
+    timer = window.setTimeout(light);
+    return () => clearTimeout(timer);
   }, [level, size]);
   return <canvas ref={ref} style={{ width: size, height: size }} className="thumb" />;
 }
@@ -352,7 +367,7 @@ function Queue({ columns, colors, onPick, shake, look, switches }: { columns: Ti
   }, []);
 
   // 3D tiles show as Classic until their sprites are ready.
-  const waiting = awaiting(look, tileArt(look, colors[0]));
+  const waiting = awaitingTile(tileArt(look, colors[0]));
   useEffect(() => {
     if (!waiting) return;
     const id = setInterval(redraw, 60);

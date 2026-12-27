@@ -18,7 +18,7 @@ export const TILE_STYLES = [
   { id: "keycap", name: "Keycap" },
 ] as const;
 export type TileStyle = (typeof TILE_STYLES)[number]["id"];
-export type Tile3D = Exclude<TileStyle, "classic">;
+export type Tile3D = TileStyle;
 
 export const BLOCK_STYLES = [
   { id: "classic", name: "Classic" },
@@ -45,6 +45,24 @@ export type Block3D = Exclude<BlockStyle, "classic">;
  */
 const MODELS: Record<Tile3D | Block3D, string> = {
   // ---- colony tiles ----
+
+  // A chunky moulded counter: round shoulders and a sunken face for the number.
+  classic: `
+vec2 map(vec3 p){
+  float b = box(p, vec3(0., .2, 0.), vec3(.485, .2, .385), .11);
+  float dish = box(p, vec3(0., .43, 0.), vec3(.375, .065, .275), .06);
+  return vec2(-smin(-b, dish, .035) * .9, 0.);
+}
+vec3 skin(vec3 p, vec3 n, vec3 v, vec3 l, float lit, float ao, float id){
+  float s = max(dot(n, normalize(l + v)), 0.);
+  float f = pow(1. - max(dot(n, v), 0.), 2.5);
+  vec3 deep = uCol * uCol * .55 + uCol * .2;
+  vec3 c = mix(deep, uCol * 1.08, smoothstep(.0, .85, lit)) * mix(.5, 1., ao);
+  c += uCol * smoothstep(.12, .0, p.y) * .12;                    // light off the table
+  c += mix(uCol, vec3(1.), .5) * f * .22;
+  float glare = smoothstep(.02, -.02, abs(p.x + p.z * .7 + .2) - .07) * step(.9, n.y) * .07;
+  return c + pow(s, 45.) * .6 + pow(s, 8.) * .1 + glare;
+}`,
 
   // A set jelly turned out of its mould: light pools in it, bubbles hang inside.
   jelly: `
@@ -434,7 +452,6 @@ const tiles = new Map<string, TileArt>();
 
 /** Sprite for a colony tile, or null for Classic or while it isn't ready. */
 export function tileArt(style: TileStyle, hex: string): TileArt | null {
-  if (style === "classic") return null;
   const key = `${style}|${hex}`;
   let art = tiles.get(key);
   if (!art) {
@@ -489,5 +506,7 @@ export function blockSet(style: BlockStyle, colors: string[], cell: number): Blo
   };
 }
 
+/** The same for colony tiles, which are all 3D. */
+export const awaitingTile = (ready: unknown) => !ready && !no3D();
 /** True while a style's sprites are still to come (no WebGL: never). */
 export const awaiting = (style: TileStyle | BlockStyle, ready: unknown) => style !== "classic" && !ready && !no3D();
