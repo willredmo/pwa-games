@@ -58,6 +58,8 @@ export interface CharacterOpts {
   /** Ink units: the most height they may take, and where their feet stand (board/ink.ts). */
   tall?: number;
   feet?: number;
+  /** Ink units: a colour laid over the drawing (board/ink.ts). */
+  tint?: [string, number];
 }
 
 type RGB = readonly [number, number, number];
@@ -1443,8 +1445,8 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): 
   // dress up the chibi art (board/chibi.ts), which draws nothing while it loads. The shapes
   // below are for a unit without it, or when it can't load.
   if (drawInk(ctx, { ...o, mastered: o.mastered || o.masteredArt, flair: o.sideways })) return;
-  // The other art has no moves of its own for these two: a hop, and the usual entrance.
-  if (o.pose === "victory" || o.pose === "rise") o = { ...o, pose: o.pose === "victory" ? "merge" : "spawn" };
+  // The other art has no moves of its own for these: a hop, and the usual entrance.
+  if (o.pose === "victory" || o.pose === "melt" || o.pose === "rise") o = { ...o, pose: o.pose === "rise" ? "spawn" : "merge" };
   if (drawChibi(ctx, { ...o, mastered: o.mastered || o.masteredArt, paintWounds: (c, w) => drawWounds(c, 30, w, o.seed) })) return;
   const { key, pose, t, time, seed } = o;
   const cute = cuteSide(o.side);

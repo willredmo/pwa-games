@@ -78,7 +78,8 @@ const auraIcon = (id: string) =>
   (id.startsWith("rel-") ? getRelic(id.slice(4))?.icon : undefined) ??
   (id.startsWith("cmd-") ? getCommander(id.slice(4))?.icon : undefined) ??
   (id === "herald" ? "📯" : id === "warden" ? "🔰" : id === "acolyte" ? "💞" : id === "drill" ? "🎯" : id === "train" ? "🏋️" : id.startsWith("syn-") ? (SYNERGIES[id.slice(4) as Archetype]?.icon ?? "✦") : "✦");
-import { cellCenter, onNextSlot, pixelToCell, unitBox, unitCenter, type Cell } from "../board/render";
+import { cellCenter, onNextSlot, pixelToCell, spotOf, unitBox, unitCenter, type Cell } from "../board/render";
+import type { InkFxName, InkFxOpts, MoveName, Places } from "../board/inkfx";
 import { POSE_MS, prefersReducedMotion, type Pose, type PoseState } from "../board/anim";
 import { inkSide } from "../board/ink";
 import { FxLayer, type FxKind } from "../board/fx";
@@ -658,14 +659,32 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     if (c) fxRef.current.add({ kind, x: c.x, y: c.y, size: c.size, side: cell.side, ...at, ...extra }, performance.now());
   };
 
-  /** An effect that travels from one cell to another (beam, flame, shockwave). */
-  const fxBetween = (b: Board, from: Cell, to: Cell, kind: FxKind) => {
+  /** Where these cells' units stand, asked again each frame: the board may be growing or closing up. */
+  const placesOf = (b: Board, cells: Cell[]): Places => () => {
     const canvas = canvasRef.current;
-    const a = canvas && cellCenter(canvas, b, from);
-    const c = canvas && cellCenter(canvas, b, to);
-    if (a && c) {
-      fxRef.current.add({ kind, x: a.x, y: a.y, size: a.size, side: from.side, tx: c.x, ty: c.y }, performance.now());
-    }
+    const spots = canvas ? cells.map((c) => spotOf(canvas, b, c)) : [];
+    return spots.length > 0 && spots.every((s) => !!s) ? (spots as NonNullable<(typeof spots)[number]>[]) : null;
+  };
+  /** A brush-drawn animation between these cells (board/inkfx.ts). */
+  const inkAt = (b: Board, name: InkFxName, cells: Cell[], o?: InkFxOpts) =>
+    fxRef.current.ink.add(name, placesOf(b, cells), performance.now(), scaled(1000), o);
+  const animateUnit = (b: Board, id: string, name: MoveName, cells: Cell[], pace = 1, n = 0) =>
+    fxRef.current.ink.move(id, name, placesOf(b, cells), performance.now(), scaled(1000) * pace, n);
+  /** A button's middle, in canvas px. Null if it isn't on screen. */
+  const buttonAt = (selector: string) => {
+    const box = canvasRef.current?.getBoundingClientRect();
+    const r = document.querySelector(selector)?.getBoundingClientRect();
+    return box && r && r.width > 0 ? { x: r.left + r.width / 2 - box.left, y: r.top + r.height / 2 - box.top } : null;
+  };
+  /** Your gold goes to your purse (off the bottom of the board while fighting), the enemy's off the top. */
+  const purseOf = (side: Side) => {
+    const h = canvasRef.current?.clientHeight ?? 0;
+    return side === ENEMY ? { x: 30, y: -30 } : (buttonAt(".econ-bar__gold") ?? { x: 30, y: h + 30 });
+  };
+  /** Your upgrades come from their button, the enemy's from its corner at the top. */
+  const upgradesAt = (side: Side) => {
+    const w = canvasRef.current?.clientWidth ?? 0;
+    return side === ENEMY ? { x: w - 20, y: -20 } : (buttonAt(".hud__ups") ?? { x: 20, y: -20 });
   };
 
   /** One-off delays (a sound after a blow, a staggered burst), cleared if the match is left. */
@@ -2107,8 +2126,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           const grow = u.traits?.growOnSurvive?.hp ?? 0;
           const cell = grow > 0 ? findUnitCell(result.board, u.id) : null;
           if (cell) {
-            fxAt(result.board, cell, "fortify", { amount: grow });
-            abilityLabel(result.board, cell, `Fortify +${grow}♥`);
+            inkAt(result.board, "fortify", [cell]);
+            animateUnit(result.board, u.id, "swell", [cell]);
+            abilityLabel(result.board, cell, `Fortify +${grow}♥ for good`);
           }
         }
       }
@@ -2302,6 +2322,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                   const live = viewRef.current?.board;
                   const cell = live && findUnitCell(live, l.unit!);
                   if (!live || !cell) return;
+                  inkAt(live, "coins", [cell], { point: purseOf(PLAYER) });
                   fxAt(live, cell, "stat-gain", { text: `+${l.gold}🪙` });
                   setPose(l.unit!, "ability", POSE_MS.ability);
                   sfx("coin");
@@ -2324,7 +2345,11 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       showBoard: setBoard,
       setPose,
       fxAt,
-      fxBetween,
+      ink: inkAt,
+      move: animateUnit,
+      purse: purseOf,
+      upgradesAt,
+      auraIcon,
       abilityLabel,
       pushFeed,
       nameOf,

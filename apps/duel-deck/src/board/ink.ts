@@ -67,8 +67,12 @@ interface Sprite {
 }
 const sprites = new Map<string, Sprite>();
 const MAX_SPRITES = 40;
-/** What one painting costs lately (ms): slow phones repaint idle units less often. */
-let cost = 0.5;
+/** A small unit (a queue row's) in a move repaints at most this often (ms): it's a few hundred brush strokes. */
+const SMALL_MS = 30;
+const SMALL = 1.2;
+
+/** Painting sizes come in steps, so a board easing between two layouts reuses its pictures instead of repainting every one of them each frame. */
+const sizeStep = (scale: number) => 2 ** (Math.round(Math.log2(scale) * 4) / 4);
 
 function room(): Sprite | undefined {
   if (sprites.size < MAX_SPRITES) return undefined;
@@ -79,6 +83,143 @@ function room(): Sprite | undefined {
   return old[1];
 }
 
+// ---- standing still ----
+// A standing unit is on screen most of the time, a dozen or more at once. Painting them all again every frame
+// (3,000 strokes) is what made iPhones lag (2.1.2). So each unit's idle loop is painted once, as LOOP_FRAMES
+// pictures cropped to the unit, a picture or two per frame until it's all there, and played back by fading each
+// picture into the next. Units of the same kind, side and size share one loop.
+
+/** Seconds of the drawings' idle loop (LEN.idle in the art). */
+const LOOP_S = 2.4;
+const LOOP_FRAMES = 12;
+/** The most pixels per art unit a loop is painted at: past this the eye can't tell on a moving unit. */
+const LOOP_SCALE = 2.2;
+/** Loops kept, in pixels (4 bytes each); past it, those not shown for a while go. */
+const LOOP_PIXELS = 12e6;
+const LOOP_KEEP_MS = 3000;
+/** Wait between two loop pictures (ms), so filling a board's loops never costs a frame. */
+const LOOP_GAP_MS = 6;
+
+interface Area {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+interface Loop {
+  area: Area;
+  scale: number;
+  frames: (HTMLCanvasElement | null)[];
+  used: number;
+  pixels: number;
+}
+const loops = new Map<string, Loop>();
+let loopPixels = 0;
+let loopPaintedAt = -Infinity;
+
+const areas = new Map<string, Area>();
+/** The part of art space a unit's idle loop covers, found once from a tiny painting of it. */
+function areaOf(id: string): Area {
+  const known = areas.get(id);
+  if (known) return known;
+  const k = 0.2, w = Math.ceil(BOX.w * k), h = Math.ceil(BOX.h * k);
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  let area: Area = BOX;
+  const c = canvas.getContext("2d", { willReadFrequently: true });
+  if (c) {
+    c.setTransform(k, 0, 0, k, -BOX.x * k, -BOX.y * k);
+    for (let i = 0; i < 4; i++) {
+      c.save();
+      INK_UNITS[id](c, "idle", (LOOP_S * i) / 4, 0);
+      c.restore();
+    }
+    const px = c.getImageData(0, 0, w, h).data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        if (px[(y * w + x) * 4 + 3] > 0) {
+          x0 = Math.min(x0, x);
+          x1 = Math.max(x1, x);
+          y0 = Math.min(y0, y);
+          y1 = Math.max(y1, y);
+        }
+    // A pixel more each way: what a tiny painting rounds off.
+    if (x1 >= 0) {
+      const left = Math.max(0, x0 - 1), top = Math.max(0, y0 - 1);
+      area = { x: BOX.x + left / k, y: BOX.y + top / k, w: (Math.min(w, x1 + 2) - left) / k, h: (Math.min(h, y1 + 2) - top) / k };
+    }
+  }
+  areas.set(id, area);
+  return area;
+}
+
+interface Still {
+  canvas: HTMLCanvasElement;
+  area: Area;
+}
+/** A standing unit at this second of its loop: the picture to show, and the next one with how far it has faded in. */
+function idleAt(id: string, foe: 0 | 1, t: number, wanted: number): { now: Still; next: Still | null; fade: number } | null {
+  const scale = sizeStep(Math.min(LOOP_SCALE, wanted));
+  const name = `${id}:${foe}:${scale.toFixed(3)}`;
+  const time = performance.now();
+  let loop = loops.get(name);
+  if (!loop) {
+    const area = areaOf(id);
+    loop = { area, scale, frames: Array(LOOP_FRAMES).fill(null), used: time, pixels: 0 };
+    loops.set(name, loop);
+  }
+  loop.used = time;
+  const at = ((((t / LOOP_S) % 1) + 1) % 1) * LOOP_FRAMES;
+  const i = Math.floor(at) % LOOP_FRAMES;
+  const j = (i + 1) % LOOP_FRAMES;
+  const { area, frames } = loop;
+  const empty = frames.every((f) => !f);
+  // The two it needs now, else the next one missing: one picture at a time.
+  if (empty || time - loopPaintedAt >= LOOP_GAP_MS) {
+    const todo = !frames[i] ? i : !frames[j] ? j : frames.indexOf(null);
+    if (todo >= 0) {
+      frames[todo] = paintLoop(id, foe, loop, todo);
+      loopPaintedAt = performance.now();
+    }
+  }
+  const still = (n: number): Still | null => (frames[n] ? { canvas: frames[n]!, area } : null);
+  const now = still(i);
+  if (now) return { now, next: still(j), fade: at - Math.floor(at) };
+  // Not painted yet: hold the latest one there is.
+  for (let back = 1; back < LOOP_FRAMES; back++) {
+    const old = still((i - back + LOOP_FRAMES) % LOOP_FRAMES);
+    if (old) return { now: old, next: null, fade: 0 };
+  }
+  return null;
+}
+
+function paintLoop(id: string, foe: 0 | 1, loop: Loop, frame: number): HTMLCanvasElement | null {
+  const { area, scale } = loop;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.ceil(area.w * scale));
+  canvas.height = Math.max(1, Math.ceil(area.h * scale));
+  const c = canvas.getContext("2d");
+  if (!c) return null;
+  c.setTransform(canvas.width / area.w, 0, 0, canvas.height / area.h, (-area.x * canvas.width) / area.w, (-area.y * canvas.height) / area.h);
+  INK_UNITS[id](c, "idle", (LOOP_S * frame) / LOOP_FRAMES, foe);
+  const pixels = canvas.width * canvas.height;
+  loop.pixels += pixels;
+  loopPixels += pixels;
+  if (loopPixels > LOOP_PIXELS) {
+    const time = performance.now();
+    for (const [name, old] of [...loops].sort((a, b) => a[1].used - b[1].used)) {
+      if (loopPixels <= LOOP_PIXELS || time - old.used < LOOP_KEEP_MS) break;
+      // Give the memory back now: Safari keeps a dropped canvas's until it collects it.
+      for (const f of old.frames) if (f) f.width = f.height = 0;
+      loopPixels -= old.pixels;
+      loops.delete(name);
+    }
+  }
+  return canvas;
+}
+
 /** The unit's canvas, painted for this move and time. */
 function paint(id: string, foe: 0 | 1, who: string, move: InkMove, t: number, scale: number): Sprite | null {
   const w = Math.max(1, Math.ceil(BOX.w * scale)), h = Math.max(1, Math.ceil(BOX.h * scale));
@@ -87,9 +228,9 @@ function paint(id: string, foe: 0 | 1, who: string, move: InkMove, t: number, sc
   let s = sprites.get(name);
   if (s) {
     s.used = now;
-    // An idle unit may skip a frame or two when painting is slow: at most about 3% of the time each.
-    const still = move === "idle" && s.move === "idle" && now - s.at < Math.min(66, cost * 35);
-    if (s.move === move && (s.t === t || still)) return s;
+    // A victory's own bounces and hops carry a standing unit: its picture can hold. (Standing units play `idleAt`.)
+    const hold = move === "idle" || (scale < SMALL && now - s.at < SMALL_MS);
+    if (s.move === move && (s.t === t || hold)) return s;
   } else {
     const free = room();
     const canvas = free?.canvas ?? document.createElement("canvas");
@@ -114,11 +255,35 @@ function paint(id: string, foe: 0 | 1, who: string, move: InkMove, t: number, sc
   s.move = move;
   s.t = t;
   s.at = now;
-  cost += (performance.now() - now - cost) * 0.05;
   return s;
 }
 
-const blit = (ctx: CanvasRenderingContext2D, s: Sprite) => ctx.drawImage(s.canvas, BOX.x, BOX.y, BOX.w, BOX.h);
+/** One canvas for tinted copies, painted and used at once. */
+let tinted: CanvasRenderingContext2D | null = null;
+/** The painted unit with a colour over it (only where it's painted). */
+function withTint(s: { canvas: HTMLCanvasElement; area?: Area }, [col, a]: [string, number]): { canvas: HTMLCanvasElement; area?: Area } {
+  tinted ??= document.createElement("canvas").getContext("2d");
+  const c = tinted;
+  if (!c || a <= 0.01) return s;
+  const { width, height } = s.canvas;
+  if (c.canvas.width !== width || c.canvas.height !== height) {
+    c.canvas.width = width;
+    c.canvas.height = height;
+  }
+  c.globalCompositeOperation = "copy";
+  c.globalAlpha = 1;
+  c.drawImage(s.canvas, 0, 0);
+  c.globalCompositeOperation = "source-atop";
+  c.globalAlpha = Math.min(1, a);
+  c.fillStyle = col;
+  c.fillRect(0, 0, width, height);
+  return { canvas: c.canvas, area: s.area };
+}
+
+const blit = (ctx: CanvasRenderingContext2D, s: { canvas: HTMLCanvasElement; area?: Area }) => {
+  const a = s.area ?? BOX;
+  ctx.drawImage(s.canvas, a.x, a.y, a.w, a.h);
+};
 
 /** The canvas's own pixels per CSS pixel, whatever it's scaled or turned by. */
 const pixels = (ctx: CanvasRenderingContext2D) => {
@@ -143,6 +308,8 @@ export interface InkOpts {
   feet?: number;
   /** Room around it for a victory move's coins, sparks and dust (the front pair; not a queue row). */
   flair?: boolean;
+  /** A colour laid over the drawing and how strongly (0..1): a flash of white, a grey hold. */
+  tint?: [string, number];
 }
 
 const idOf = (key: string, mastered?: boolean) => {
@@ -203,6 +370,14 @@ export function drawInk(ctx: CanvasRenderingContext2D, o: InkOpts): boolean {
       move = "death";
       at = DEATH_END * (1 - easeInOutSine(clamp01(t)));
       break;
+    case "melt": {
+      // Half the death, then back up.
+      const q = clamp01(t);
+      move = "death";
+      at = 1.25 * (q < 0.4 ? easeOutCubic(q / 0.4) : 1 - easeInOutSine((q - 0.4) / 0.6));
+      flash = q < 0.15 ? 0.5 * (1 - q / 0.15) : 0;
+      break;
+    }
     case "victory": {
       const v = victoryAt(o.key, clamp01(t));
       if (!v) break;
@@ -252,8 +427,10 @@ export function drawInk(ctx: CanvasRenderingContext2D, o: InkOpts): boolean {
   if (move !== "idle" && time <= 0 && !vic) who = `${seed}`;
 
   const k = scaleOf(o);
+  const foe = o.side === "enemy" ? 1 : 0;
+  const idle = move === "idle" && time > 0 && !vic ? idleAt(id, foe, at, k * pixels(ctx)) : null;
   INK_FLOOR.shadow = !vic;
-  const s = paint(id, o.side === "enemy" ? 1 : 0, who, move, at, k * pixels(ctx));
+  const s = idle?.now ?? paint(id, foe, who, move, at, time > 0 ? sizeStep(k * pixels(ctx)) : k * pixels(ctx));
   INK_FLOOR.shadow = true;
   if (!s) return false;
   ctx.save();
@@ -280,7 +457,13 @@ export function drawInk(ctx: CanvasRenderingContext2D, o: InkOpts): boolean {
   ctx.rotate(turn);
   ctx.scale(S * SX, S * SY);
   ctx.translate(0, -FEET);
-  blit(ctx, s);
+  blit(ctx, o.tint ? withTint(s, o.tint) : s);
+  if (idle?.next && idle.fade > 0.02 && !o.tint) {
+    ctx.save();
+    ctx.globalAlpha *= idle.fade;
+    blit(ctx, idle.next);
+    ctx.restore();
+  }
   if (flash > 0.02) {
     // A hit flash: the same picture added on top.
     ctx.globalCompositeOperation = "lighter";

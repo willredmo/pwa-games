@@ -17,8 +17,9 @@ import {
 import { Detail, drawCharacter } from "./characters";
 import { bloodySide, myLook } from "./looks";
 import { inkSide, type InkBox } from "./ink";
-import { boardDetail, canvasDpr, glow, goreDetail, idleMotion } from "../game/graphics";
+import { boardDetail, boardDpr, glow, goreDetail, idleMotion } from "../game/graphics";
 import type { FxLayer } from "./fx";
+import type { Move, Spot } from "./inkfx";
 
 // Imperative Canvas 2D board renderer.
 //
@@ -400,6 +401,34 @@ export function unitCenter(
   };
 }
 
+/** Where a unit stands, for the ink animations (board/inkfx.ts): its middle, half its height, its tile. */
+export function spotOf(canvas: HTMLCanvasElement, board: Board, cell: Cell): Spot | null {
+  const l = layout(canvas, board);
+  const box = l && unitBox(canvas, board, cell);
+  if (!l || !box) return null;
+  const sr = slotRect(l, cell.side, cell.lane, cell.spot);
+  const r = Math.min(box.size * 1.8, box.tall ?? Infinity) / 2;
+  const pad = l.pad;
+  return {
+    x: box.cx,
+    y: (box.feet ?? box.cy + box.size * 0.71) - r,
+    r,
+    side: cell.side,
+    front: sr.mid,
+    box: { x: sr.x + pad, y: sr.y + pad, w: sr.w - pad * 2, h: sr.h - pad * 2 },
+  };
+}
+
+/** Put a unit's move (a dash, a swell, a vanishing) on the canvas, about its feet. */
+function applyMove(ctx: CanvasRenderingContext2D, mv: Move | null, x: number, feet: number): void {
+  if (!mv) return;
+  ctx.translate(x + (mv.dx ?? 0), feet + (mv.dy ?? 0));
+  if (mv.turn) ctx.rotate(mv.turn);
+  ctx.scale(mv.sx ?? 1, mv.sy ?? 1);
+  ctx.translate(-x, -feet);
+  ctx.globalAlpha *= mv.alpha ?? 1;
+}
+
 /** The box a unit's character is drawn in (its centre and `size`), for the puddle it leaves. */
 export function unitBox(canvas: HTMLCanvasElement, board: Board, cell: Cell): InkBox | null {
   const l = layout(canvas, board);
@@ -490,6 +519,8 @@ interface UnitVis {
   seed: number;
   pose: Pose;
   t: number;
+  /** What an ability or upgrade is doing to it now (board/inkfx.ts). */
+  move: Move | null;
   stamp: number;
 }
 
@@ -540,6 +571,18 @@ function hashId(id: string): number {
   return (h >>> 0) % 100000;
 }
 
+/** Text widths, measured once each: a board measured over a hundred a frame. */
+const widths = new Map<string, number>();
+function textW(ctx: CanvasRenderingContext2D, text: string): number {
+  const key = `${ctx.font}|${text}`;
+  let w = widths.get(key);
+  if (w === undefined) {
+    if (widths.size > 1500) widths.clear();
+    widths.set(key, (w = ctx.measureText(text).width));
+  }
+  return w;
+}
+
 function updateVis(
   board: Board,
   state: RenderState,
@@ -565,7 +608,7 @@ function updateVis(
         if (!v) {
           v = {
             spot: target, hp: u.hp, ghost: u.hp, ghostHold: 0, flash: 0, lastHp: u.hp,
-            seed: hashId(u.id), pose: "idle", t: 0, stamp: 0,
+            seed: hashId(u.id), pose: "idle", t: 0, move: null, stamp: 0,
           };
           vis.set(u.id, v);
         }
@@ -576,6 +619,8 @@ function updateVis(
           v.spot += (target - v.spot) * slideK;
           if (Math.abs(target - v.spot) < 0.002) v.spot = target;
         }
+        v.move = (animated && state.fx?.ink.moveOf(u.id, time)) || null;
+        if (v.move?.spot !== undefined) v.spot = v.move.spot;
         // HP easing + ghost chunk.
         if (!animated) {
           v.hp = v.ghost = u.hp;
@@ -686,7 +731,7 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
   const l = layout(canvas, board);
   if (!l) return;
 
-  const dpr = canvasDpr();
+  const dpr = boardDpr(!!state.battle);
   const cw = canvas.clientWidth;
   const ch = canvas.clientHeight;
   const bw = Math.round(cw * dpr);
@@ -803,7 +848,7 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
           ctx.font = `800 ${Math.round(Math.max(12, Math.min(18, k * 0.36)))}px ${FONT}`;
           ctx.fillStyle = COLORS.name;
           ctx.fillText(`${cost}`, x + w - k * 0.35, y + h / 2);
-          coin(ctx, x + w - k * 0.35 - ctx.measureText(`${cost}`).width - k * 0.28, y + h / 2, Math.min(9, k * 0.2));
+          coin(ctx, x + w - k * 0.35 - textW(ctx, `${cost}`) - k * 0.28, y + h / 2, Math.min(9, k * 0.2));
           ctx.globalAlpha = show;
         }
         ctx.textAlign = "left";
@@ -890,10 +935,16 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
         ctx.save();
         roundRect(ctx, x, y, w, h, cornerOf(w, h));
         ctx.fillStyle = `rgba(${col}, ${0.08 + 0.05 * breathe + 0.08 * e})`;
-        ctx.shadowColor = `rgba(${col}, 0.9)`;
-        ctx.shadowBlur = glow(8 + 6 * breathe + 10 * e);
         ctx.fill();
-        ctx.shadowBlur = 0;
+        // The glow is three wide, faint outlines: a blurred shadow this size, every frame, is slow on phones.
+        const reach = glow(8 + 6 * breathe + 10 * e);
+        if (reach > 0) {
+          ctx.strokeStyle = `rgba(${col}, 0.13)`;
+          for (const f of [1, 0.6, 0.3]) {
+            ctx.lineWidth = 2 + reach * f;
+            ctx.stroke();
+          }
+        }
         ctx.lineWidth = 2;
         ctx.strokeStyle = `rgba(${col}, ${0.55 + 0.3 * breathe})`;
         ctx.stroke();
@@ -912,13 +963,19 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
     ctx.strokeStyle = energyCol;
     ctx.globalAlpha = (0.18 + 0.12 * (0.5 + 0.5 * Math.sin(time / 420)) + 0.5 * e) * fade;
     ctx.lineWidth = 3 + 5 * e;
-    ctx.shadowColor = energyCol;
-    ctx.shadowBlur = glow(8 + 18 * e);
     ctx.beginPath();
     ctx.moveTo(x0, y0);
     ctx.lineTo(x1, y1);
     ctx.stroke();
-    ctx.shadowBlur = 0;
+    // Its glow: wider, fainter lines (see the fronts' halo above).
+    const reach = glow(8 + 18 * e);
+    if (reach > 0) {
+      ctx.globalAlpha *= 0.3;
+      for (const f of [1.4, 0.7]) {
+        ctx.lineWidth = 3 + 5 * e + reach * f;
+        ctx.stroke();
+      }
+    }
     ctx.globalAlpha = (0.55 + 0.45 * e) * fade;
     ctx.strokeStyle = cute ? (e > 0.2 ? "#ffe0f0" : "#b0609a") : e > 0.2 ? "#d9d2ff" : COLORS.mid;
     ctx.lineWidth = 2;
@@ -935,8 +992,6 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
       const py = y0 + (y1 - y0) * u;
       ctx.globalAlpha = (0.5 + 0.5 * e) * fade;
       ctx.fillStyle = cute ? "#ffd6ec" : "#fff";
-      ctx.shadowColor = energyCol;
-      ctx.shadowBlur = glow(12);
       if (cute) heartPath(ctx, px, py, 3.5 + 2 * e);
       else {
         ctx.beginPath();
@@ -1066,7 +1121,7 @@ function drawDropHints(
     // Label size follows the capped unit size (contentScale), not the raw row height.
     const fs = Math.round(Math.max(10, h * contentScale(h) * (hovered ? 0.34 : 0.22)));
     ctx.font = `800 ${fs}px ${FONT}`;
-    const tw = ctx.measureText(text).width;
+    const tw = textW(ctx, text);
     const bh = fs * 1.5;
     const bw = tw + fs * 1.1;
     // Hovered: centred in the slot. Otherwise at the right, clear of a queue row's
@@ -1156,11 +1211,11 @@ function drawSplitSlot(
     let fs = Math.round(Math.max(10, h * contentScale(h) * (active ? 0.3 : 0.26)));
     ctx.font = `800 ${fs}px ${FONT}`;
     // Shrink the outcome to fit its half rather than spill into the other.
-    while (fs > 9 && ctx.measureText(text).width + fs * 1.1 > half - 6) {
+    while (fs > 9 && textW(ctx, text) + fs * 1.1 > half - 6) {
       fs -= 1;
       ctx.font = `800 ${fs}px ${FONT}`;
     }
-    const tw = ctx.measureText(text).width;
+    const tw = textW(ctx, text);
     const bh = fs * 1.5;
     const bw = tw + fs * 1.1;
     const bx = hf.x0 + (half - bw) / 2;
@@ -1338,6 +1393,7 @@ function drawUnit(
   ctx.translate(bdx, bdy);
   // The name and numbers fade as it falls; the ink itself doesn't, it runs into the puddle.
   if (v.pose === "dying" && inkSide(side)) ctx.globalAlpha = FADE_IN;
+  applyMove(ctx, v.move, cx, cy + h * 0.485);
   drawCharacter(ctx, {
     key: unit.key,
     side,
@@ -1356,6 +1412,7 @@ function drawUnit(
     mastered: false,
     masteredArt: unit.key !== "squire" && levelOf(unit.merges) >= levelCapOf(state.board),
     wounds: bloodySide(side) && goreDetail() ? clamp01(1 - v.hp / Math.max(1, unit.maxHp)) : 0,
+    tint: v.move?.tint,
   });
   ctx.restore();
 
@@ -1390,7 +1447,7 @@ function drawUnit(
   const statFont = `800 ${Math.round(ss)}px ${FONT}`;
   ctx.font = statFont;
   const right = x + w - h * 0.2;
-  const colW = (n: number) => Math.max(ss * 2.6, ss * 1.1 + ctx.measureText(`${n}`).width);
+  const colW = (n: number) => Math.max(ss * 2.6, ss * 1.1 + textW(ctx, `${n}`));
   const hp = Math.max(0, unit.hp);
   const atkX = twoLines ? x + h * TEXT_X : right - colW(hp) - ss * 0.25 - colW(unit.atk);
   const hpX = twoLines ? atkX + ss * 0.25 + colW(unit.atk) : right - colW(hp);
@@ -1406,7 +1463,7 @@ function drawUnit(
     const label = `🔰${shieldNow}`;
     if (twoLines) ctx.fillText(label, hpX + colW(hp) + ss * 0.25, statLine);
     else {
-      edge -= ctx.measureText(label).width;
+      edge -= textW(ctx, label);
       ctx.fillText(label, edge, midLine);
       edge -= h * 0.12;
     }
@@ -1416,20 +1473,20 @@ function drawUnit(
   const badge = levelLabel(levelOf(unit.merges), cap);
   const badgeFont = `800 ${Math.round(fs * 0.84)}px ${FONT}`;
   ctx.font = badgeFont;
-  const bw = ctx.measureText(badge).width + fs * 0.8;
+  const bw = textW(ctx, badge) + fs * 0.8;
   const bh = fs * 1.35;
   const tx = x + h * TEXT_X;
   let name = state.unitName?.(unit) ?? unit.name;
   let nfs = fs;
   ctx.font = `700 ${Math.round(nfs)}px ${FONT}`;
-  while (nfs > fs * 0.76 && tx + ctx.measureText(name).width + fs * 0.4 + bw > edge) {
+  while (nfs > fs * 0.76 && tx + textW(ctx, name) + fs * 0.4 + bw > edge) {
     nfs -= 1;
     ctx.font = `700 ${Math.round(nfs)}px ${FONT}`;
   }
-  while (name.length > 2 && tx + ctx.measureText(name).width + fs * 0.4 + bw > edge) name = `${name.slice(0, -2)}…`;
+  while (name.length > 2 && tx + textW(ctx, name) + fs * 0.4 + bw > edge) name = `${name.slice(0, -2)}…`;
   ctx.fillStyle = COLORS.name;
   ctx.fillText(name, tx, midLine + fs * 0.07);
-  let at = tx + ctx.measureText(name).width + fs * 0.4;
+  let at = tx + textW(ctx, name) + fs * 0.4;
   levelChip(ctx, badge, levelOf(unit.merges), cap, at, midLine, bw, bh, badgeFont);
   at += bw + h * 0.14;
 
@@ -1439,11 +1496,11 @@ function drawUnit(
   const note = gain ? [`⬆ ${gain}`, "⬆"] : promote !== null && promote > 0 ? [`⚜ ${promote} to Knight`, `⚜ ${promote}`] : null;
   if (note) {
     ctx.font = `700 ${Math.round(fs * 0.76)}px ${FONT}`;
-    const label = note.find((n) => ctx.measureText(n).width <= edge - at);
+    const label = note.find((n) => textW(ctx, n) <= edge - at);
     if (label) {
       ctx.fillStyle = gain ? COLORS.gain : COLORS.target;
       ctx.fillText(label, at, midLine);
-      at += ctx.measureText(label).width + h * 0.14;
+      at += textW(ctx, label) + h * 0.14;
     }
   }
 
@@ -1538,8 +1595,7 @@ function coin(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): v
 }
 
 /** A sword or a heart with its number, from its left edge; returns the right edge. */
-function stat(ctx: CanvasRenderingContext2D, kind: "atk" | "hp", n: number, x: number, y: number, fs: number): number {
-  const color = kind === "atk" ? COLORS.atkText : COLORS.hpText;
+function stat(ctx: CanvasRenderingContext2D, kind: "atk" | "hp", n: number, x: number, y: number, fs: number, color: string = kind === "atk" ? COLORS.atkText : COLORS.hpText): number {
   ctx.fillStyle = color;
   if (kind === "hp") {
     heartPath(ctx, x + fs * 0.45, y - fs * 0.02, fs * 0.42);
@@ -1571,7 +1627,7 @@ function stat(ctx: CanvasRenderingContext2D, kind: "atk" | "hp", n: number, x: n
   ctx.font = `800 ${Math.round(fs)}px ${FONT}`;
   ctx.textAlign = "left";
   ctx.fillText(`${n}`, x + fs * 1.08, y + fs * 0.09);
-  return x + fs * 1.08 + ctx.measureText(`${n}`).width;
+  return x + fs * 1.08 + textW(ctx, `${n}`);
 }
 
 /** A level badge from its left edge, centred on `y`, coloured by tier. */
@@ -1691,6 +1747,7 @@ function drawUnitStacked(
   ctx.translate(bdx, bdy);
   // The name and numbers fade as it falls; the ink itself doesn't, it runs into the puddle.
   if (v.pose === "dying" && inkSide(side)) ctx.globalAlpha = FADE_IN;
+  applyMove(ctx, v.move, m.cx, m.cy + m.size * 0.71);
   drawCharacter(ctx, {
     key: unit.key,
     side,
@@ -1707,6 +1764,7 @@ function drawUnitStacked(
     mastered: false,
     masteredArt: unit.key !== "squire" && levelOf(unit.merges) >= levelCapOf(state.board),
     wounds: bloodySide(side) && goreDetail() ? clamp01(1 - v.hp / Math.max(1, unit.maxHp)) : 0,
+    tint: v.move?.tint,
     sideways: true,
   });
   ctx.restore();
@@ -1719,7 +1777,7 @@ function drawUnitStacked(
   const badgeFont = `800 ${Math.round(fs * 0.86)}px ${FONT}`;
   ctx.font = badgeFont;
   ctx.textBaseline = "middle";
-  const bw = ctx.measureText(badge).width + fs * 0.85;
+  const bw = textW(ctx, badge) + fs * 0.85;
   const bh = fs * 1.35;
   const topY = y + inset * 0.75 + bh / 2;
   const bx = x + w - bw - inset * 0.8;
@@ -1728,17 +1786,17 @@ function drawUnitStacked(
   const room = bx - x - inset * 1.4;
   let nfs = fs;
   ctx.font = `700 ${Math.round(nfs)}px ${FONT}`;
-  while (ctx.measureText(name).width > room && nfs > 10) {
+  while (textW(ctx, name) > room && nfs > 10) {
     nfs -= 1;
     ctx.font = `700 ${Math.round(nfs)}px ${FONT}`;
   }
-  while (ctx.measureText(name).width > room && name.length > 2) name = `${name.slice(0, -2)}…`;
+  while (textW(ctx, name) > room && name.length > 2) name = `${name.slice(0, -2)}…`;
   ctx.textAlign = "left";
-  ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
-  ctx.shadowBlur = 3;
+  // A dark copy behind it, not a blurred shadow: those cost the most on phones.
+  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  ctx.fillText(name, x + inset + 0.5, topY + fs * 0.07 + 1.5);
   ctx.fillStyle = COLORS.name;
   ctx.fillText(name, x + inset, topY + fs * 0.07);
-  ctx.shadowBlur = 0;
   // Its class, under the name.
   const cls = UNITS[unit.key]?.archetype;
   if (cls) drawClassMark(ctx, cls, x + inset + fs * 0.62, topY + bh * 1.25, fs * 0.62);
@@ -1765,8 +1823,8 @@ function drawUnitStacked(
   const shieldLabel = shieldMax > 0 ? `🔰${shieldNow}` : "";
   const measure = () => {
     ctx.font = `800 ${Math.round(ss)}px ${FONT}`;
-    const n = (v: number) => ss * 1.08 + ctx.measureText(`${v}`).width;
-    return n(unit.atk) + ss * 0.5 + n(hp) + (shieldLabel ? ss * 0.5 + ctx.measureText(shieldLabel).width * 0.8 : 0);
+    const n = (v: number) => ss * 1.08 + textW(ctx, `${v}`);
+    return n(unit.atk) + ss * 0.5 + n(hp) + (shieldLabel ? ss * 0.5 + textW(ctx, shieldLabel) * 0.8 : 0);
   };
   let total = measure();
   while (total > w - inset * 2 && ss > 11) {
@@ -1775,16 +1833,15 @@ function drawUnitStacked(
   }
   const barred = !!state.battle || v.hp < unit.maxHp - 0.01;
   const statY = y + h * (barred ? 0.8 : 0.845);
-  ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
-  ctx.shadowBlur = 3;
-  let sx = stat(ctx, "atk", unit.atk, x + (w - total) / 2, statY, ss) + ss * 0.5;
+  const statsX = x + (w - total) / 2;
+  stat(ctx, "hp", hp, stat(ctx, "atk", unit.atk, statsX + 0.5, statY + 1.5, ss, "rgba(0, 0, 0, 0.45)") + ss * 0.5, statY + 1.5, ss, "rgba(0, 0, 0, 0.45)");
+  let sx = stat(ctx, "atk", unit.atk, statsX, statY, ss) + ss * 0.5;
   sx = stat(ctx, "hp", hp, sx, statY, ss) + ss * 0.5;
   if (shieldLabel) {
     ctx.font = `800 ${Math.round(ss * 0.8)}px ${FONT}`;
     ctx.fillStyle = shieldNow > 0 ? COLORS.shield : COLORS.shieldSpent;
     ctx.fillText(shieldLabel, sx, statY);
   }
-  ctx.shadowBlur = 0;
   if (!barred) {
     ctx.restore();
     return;

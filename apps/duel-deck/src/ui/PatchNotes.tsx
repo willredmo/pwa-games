@@ -19,10 +19,15 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
-    version: "2.1.2",
+    version: "2.1.3",
     date: "",
     draft: true,
-    notes: ["🥁 A new end to every round: your survivors strike the enemy's health bar one after another, then each unit celebrates in its own way.", "💚 Health you get back is shown in green on your bar.", "💧 Fallen units rise back out of their puddles for the next round.", "👉 Upgrades that go to one unit no longer open a second screen: tap the unit on your board, then confirm. \"← Upgrades\" takes you back to the cards.", "🛡️ Every class has its own colour and badge: Attack orange, Defense blue, Support green, Trade gold. Cards also name the class, and units on the board wear the badge.", "🎁 A big green \"1 FREE\" beside your gold and a green box around the cards mean you can take any one of them for free. After that, every card shows its price.", "❄️ Freezing a card sends a wave of ice across it from the top right, and the unit inside stops moving until you thaw it. Every frozen card cracks its own way.", "👀 While you plan, only your own army shows in full. Tap the strip at the top to see the enemy's.", "⚔️ Battles are quicker: less waiting between attacks at normal speed, and hits knock units back and shake the screen much less.", "🎨 On a unit's info card, attack is gold and health is green, the same as on the board.", "💔 Winning or losing a round now shows on the health bars: the piece of health that was lost breaks off, in place of the text across the screen.", "📱 On phones, the big rows in battle use two lines, so names, levels and attack no longer run into each other."],
+    notes: [],
+  },
+  {
+    version: "2.1.2",
+    date: "2026-12-30",
+    notes: ["🥁 A new end to every round: your survivors strike the enemy's health bar one after another, then each unit celebrates in its own way.", "💚 Health you get back is shown in green on your bar.", "💧 Fallen units rise back out of their puddles for the next round.", "👉 Upgrades that go to one unit no longer open a second screen: tap the unit on your board, then confirm. \"← Upgrades\" takes you back to the cards.", "🛡️ Every class has its own colour and badge: Attack orange, Defense blue, Support green, Trade gold. Cards also name the class, and units on the board wear the badge.", "🎁 A big green \"1 FREE\" beside your gold and a green box around the cards mean you can take any one of them for free. After that, every card shows its price.", "❄️ Freezing a card sends a wave of ice across it from the top right, and the unit inside stops moving until you thaw it. Every frozen card cracks its own way.", "👀 While you plan, only your own army shows in full. Tap the strip at the top to see the enemy's.", "⚔️ Battles are quicker: less waiting between attacks at normal speed, and hits knock units back and shake the screen much less.", "🎨 On a unit's info card, attack is gold and health is green, the same as on the board.", "💔 Winning or losing a round now shows on the health bars: the piece of health that was lost breaks off, in place of the text across the screen.", "🖌️ New battle animations: every hit, ability and most upgrades have their own brush-stroke effect, so you can see what did what. Big hits slash across, and a killing blow stops the fight for a moment.", "⚡ Battles and picking cards run much smoother on phones.", "📱 On phones, the big rows in battle use two lines, so names, levels and attack no longer run into each other."],
   },
   {
     version: "2.1.1",

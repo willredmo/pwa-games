@@ -1468,6 +1468,20 @@ Every unit draws in ink (design/guard2, brush C "Wet wash", Soft glow face): cod
 - **Styles:** a side in Kawaii or Bloody still draws the chibi art below, which their ears, faces, wounds and
   lost limbs are built on. It loads only then.
 
+### Battle animations and speed (2.1.2, 2026-12-30; no `PROTOCOL` change)
+The user's picks from `design/battle/fight.html` (list in `design/battle/PLAN.md`).
+- **`board/inkfx.ts`**: `INK_FX` (brush effects, by name) and `MOVES` (what happens to a unit itself: dash, gone, swell...), drawn
+  by `FxLayer.ink`. Playback starts them with `stage.ink(board, name, cells)` / `stage.move(...)`; places come from `spotOf`
+  each frame, so they follow the rows. Reduce Motion shows one still moment of each and no moves.
+- **`fx.ts`** keeps numbers, labels, deaths, blood, Kawaii and explosions. Older sections that name its `"relay"`, `"arrow"`,
+  `"overflow"`, `"rebirth"`... effects describe ones that are gone.
+- **What made iPhones lag**, so don't bring it back: repainting standing units every frame, `shadowBlur`, stroking big text at a new
+  size each frame, a 3x canvas in battle. Now a standing unit plays 12 saved pictures (`idleAt`, ink.ts), glows are wide faint
+  lines, numbers and labels are painted once (`FxLayer.stamp`), and a battle draws at 2x at most, less when a phone
+  can't hold 40 fps (`boardDpr`, `easeBoard`).
+- Measured in Chromium with the CPU slowed 4x, 393x780 at 3x, old and new in turns: battle 8 → 44 fps, picking 12 → 61. The first
+  run after a build reads far too low: throw it away. Not measured on an iPhone.
+
 ### Chibi unit art (2026-12-21, the user's call: "start with two units", then all)
 Now only for a side in Kawaii or Bloody (see above). Every unit has its chibi design (design/guard, Chibi + B6 shading); the shape art
 is the fallback while the art loads (and still draws Kawaii and Bloody details, below).

@@ -9,7 +9,7 @@
  * is a one-shot that runs for its duration and then falls back to idle.
  */
 /** `dance`: a looping victory dance (the result screen's MVP), driven by the clock like idle. */
-export type Pose = "idle" | "spawn" | "attack" | "hit" | "dying" | "merge" | "selected" | "dodge" | "dance" | "sad" | "ability" | "victory" | "rise";
+export type Pose = "idle" | "spawn" | "attack" | "hit" | "dying" | "merge" | "selected" | "dodge" | "dance" | "sad" | "ability" | "victory" | "rise" | "melt";
 
 /** A pose as App records it: started at `start` (ms, performance.now clock). */
 export interface PoseState {
@@ -32,6 +32,8 @@ export const POSE_MS: Record<Exclude<Pose, "idle" | "selected" | "dance" | "sad"
   victory: 1150,
   /** Back for the next round: its puddle pulls itself up into the unit again. */
   rise: 700,
+  /** Phoenix, Undying: half melted by a killing blow, then up again. */
+  melt: 760,
 };
 
 /** 0..1 progress through a pose; 1 once it has finished. */

@@ -242,3 +242,12 @@ Source: `victory.js` (moves), `end.js` (the rest of the page), built by `build.p
 ## Start and Fight pick page (2026-12-30)
 `fight.html` (from `fight.js` + `fight.src.html`, `python3 design/battle/build.py`): 3 versions of each Start moment, hit and
 ability, 2 of each upgrade effect, with sounds. Picks are kept in the browser (`duel-fight-picks`); "Copy picks" gives the list.
+Several picks per moment are allowed.
+
+**Final picks (2026-12-30), in the game** (`board/inkfx.ts`, played from `ui/game/playback.ts`):
+Start: Class bonus on C, Upgrades that matter this round A. Hits: Normal hit A, Big hit C, Killing blow A, The next unit steps up B.
+Abilities: Bodyguard C, Pass the torch A, Last rally A, Armour C, Fortify B, Retaliate A+B, Charge A, Overflow A, Impale C, Volley B+C,
+Evasion and Riposte B, Rally A, Mend B, Barrier C, Lifebond B, Relay C, Gold earned B. Upgrade effects: First strike B, Executioner B,
+Lifesteal B, Cleave A, Rain of arrows A, A shield soaks a hit B, Armour breaker A, Grievous wounds A, Stimulant A, Feint B, Last breath B,
+Last light and Holdout B, Phoenix and Undying B, Sabotage A. Two picks take turns. No pick, so as before: Opening, Thorns, A shield breaks.
+Sound off: the game's own sounds, none added.

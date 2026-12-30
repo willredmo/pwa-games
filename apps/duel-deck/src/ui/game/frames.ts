@@ -17,6 +17,8 @@ export const CLASH_AT = 0.55;
 export const WINDUP_MS = POSE_MS.attack * CLASH_AT;
 export const HOLD_MS = 330;
 export const HOLD_KILL_MS = 520;
+/** The killing blow: the unit is held, white and thrown back, this long before it falls. */
+export const KILL_FREEZE_MS = 240;
 export const SETTLE_MS = 360;
 /**
  * The settle after a tick where nobody fell: nobody steps up, so there's
@@ -32,6 +34,8 @@ export const BIG_HIT = 7;
  * the name and the numbers can be read before the battle moves on.
  */
 export const ABILITY_MS = 850;
+/** The Striker leaning back before it charges, its label up. */
+export const CHARGE_MS = 430;
 /** One supporting unit's start-of-round buff (each gets its own beat). */
 export const OPENING_BEAT_MS = 650;
 
@@ -39,8 +43,8 @@ export const OPENING_BEAT_MS = 650;
 export const ampText = (amp: number) => String(Math.round(amp * 100) / 100);
 /** After the main blows, before the first side hit (Overflow, Thorns…) plays. */
 export const EXTRA_GAP_MS = 330;
-/** Overflow's shockwave travel: its damage lands on the second target on arrival. */
-export const OVERFLOW_TRAVEL_MS = 620;
+/** The axe's way to the next unit in an Overflow: its damage lands on the second target on arrival. */
+export const OVERFLOW_TRAVEL_MS = 260;
 /** Between consecutive side hits. */
 export const EXTRA_STEP_MS = 300;
 /** Extra hold on a clash with an in-swing ability (dodge, Overflow, Riposte). */
@@ -129,7 +133,7 @@ export function buildFrames(committed: Board, ticks: Tick[], opening: BattleEven
     // Charge gets its own beat before any lunge — ahead of a first strike too,
     // since a Striker's first swing can be both.
     const charges = tick.events.filter((e) => e.type === "attack" && (e.opening ?? 0) > 0);
-    if (charges.length > 0) frames.push({ kind: "ability", board: prev, events: charges, duration: ABILITY_MS * 0.7 });
+    if (charges.length > 0) frames.push({ kind: "ability", board: prev, events: charges, duration: CHARGE_MS });
     // First strikes get their own quick beat ahead of the main clash. Deaths
     // they cause belong to that beat, so the clash doesn't replay them.
     const strikes = tick.events.filter((e): e is AttackEvent => e.type === "attack" && e.tag === "first-strike");

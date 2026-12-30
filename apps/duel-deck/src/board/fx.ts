@@ -9,8 +9,9 @@ import {
 } from "./anim";
 import { BLOOD } from "./blood";
 import { bloodySide, cuteSide } from "./looks";
+import { InkLayer, drawChip } from "./inkfx";
 import { drawInkPuddle, PUDDLE_MS, type InkPuddle } from "./ink";
-import { glow, goreDetail, particleScale, shakeOn } from "../game/graphics";
+import { goreDetail, particleScale, shakeOn } from "../game/graphics";
 
 // Transient board effects: particles, floating numbers, slashes, rings, screen
 // shake. Particles live in a fixed pool (no per-frame allocation); one-off
@@ -21,8 +22,6 @@ export type FxKind =
   | "damage"
   /** Weapon arc across a unit being hit. */
   | "slash"
-  /** Burst of sparks where two front units collide. */
-  | "impact"
   /** A unit dying: shatter / burst of its colour. */
   | "death"
   /** A unit arriving on the board. */
@@ -35,45 +34,13 @@ export type FxKind =
   | "heal"
   /** Thorns: spike burst back at the attacker. */
   | "thorns"
-  /** Cleave: wide heavy arc carrying through to the next unit. */
-  | "cleave"
-  /** First strike: speed lines / flash ahead of the blow. */
-  | "first-strike"
-  /** Last breath: ghostly parting strike from a dying unit. */
-  | "last-breath"
-  /** Damage reduction soaked part of a hit: shield glint. */
-  | "block"
   /** Bounty paid: gold coins burst toward the losing side. */
   | "bounty"
   // --- Unit abilities ---
   /** Floating "✦ Ability" name over the unit that triggered it (needs `text`). */
   | "ability-label"
-  /** Evasion: sidestep afterimages and "DODGE!". */
-  | "dodge"
-  /** Charge: golden wind-up glow gathering on the striker. */
-  | "charge-up"
-  /** Overflow: red shockwave travelling from the kill to `tx,ty`. */
-  | "overflow"
-  /** Volley: an arrow lobbed from the Archer to `tx,ty`, a spark where it lands. */
-  | "arrow"
-  /** Bodyguard: shield beam from the fallen Guard to `tx,ty`. */
-  | "bodyguard"
-  /** Pass the torch: flame arcing from the fallen Squire to `tx,ty`. */
-  | "torch"
-  /**
-   * A support ability relayed by a Beacon: a glowing orb arcing to `tx,ty`,
-   * `amount` times its first size (it grows at each Beacon). With `text`, it
-   * lands on a Beacon and bounces: a squash ring, sparkles and `text` ("×1.5").
-   */
-  | "relay"
-  /** Last rally: gold banner burst from the fallen Knight. */
-  | "rally"
-  /** Fortify: stone pulse on a surviving Bulwark and "+N♥ forever". */
-  | "fortify"
   /** An ability's stat gain on the unit receiving it ("+2⚔", "+3♥"; needs `text`). */
   | "stat-gain"
-  /** Endure (Phoenix, Undying, Vanguard's vow): a killing blow left it on 1♥. Flash, flame ring, rising embers. */
-  | "rebirth"
   /** The losing row blows up at the end of a match: flash, fireball, shockwave, debris, smoke. `size` is a cell. */
   | "explosion";
 
@@ -95,21 +62,18 @@ export interface FxSpawn {
   /** Where the unit's body is, when it isn't (x, y): "damage" bleeds from it. */
   ux?: number;
   uy?: number;
-  /** For "last-breath": optional target point the wisp travels to. */
-  tx?: number;
-  ty?: number;
   /** For "ability-label": the text to float. */
   text?: string;
   /** For "death" in ink: the unit, whose puddle is on the floor `after` ms from now (when the dying pose ends). */
   ink?: InkPuddle;
   after?: number;
+  /** For "damage": armour took the blocked part: the number starts at the full blow, and a chip flies off it. */
+  chip?: boolean;
 }
 
 const MAX_PARTICLES = 400;
-/** One hop of a relayed support ability (source → Beacon → … → the unit it lands on). */
-export const RELAY_HOP_MS = 560;
-/** How long a Volley arrow is in the air. */
-export const ARROW_MS = 420;
+/** How long a number armour cut down shows the whole blow. */
+const CHIP_MS = 200;
 /** How long ability names and their numbers stay readable. */
 const ABILITY_LABEL_MS = 1800;
 const SHAKE_MS = 300;
@@ -186,16 +150,7 @@ const enum ET {
   Flash,
   MergeBurst,
   Spikes,
-  Cleave,
-  Speed,
-  Shield,
-  Wisp,
-  WispBurst,
   Label,
-  Travel,
-  Afterimage,
-  Banner,
-  Stone,
   Fireball,
 }
 
@@ -238,6 +193,8 @@ const sideLight = (s?: Side) =>
 const COIN = "🪙";
 
 export class FxLayer {
+  /** The brush-drawn battle animations and unit moves. */
+  readonly ink = new InkLayer();
   private parts: Particle[] = [];
   private effects: Effect[] = [];
   private decals: Decal[] = [];
@@ -268,19 +225,6 @@ export class FxLayer {
       case "slash":
         this.fx(ET.Slash, now, 260, x, y, s, sideCol(fx.side), sideLight(fx.side), 0, false, fx.side === "enemy" ? -1 : 1);
         break;
-      case "impact": {
-        this.fx(ET.Ring, now, 320, x, y, s * 1.0, COL.goldLight, "#fff", 0, false, 0);
-        this.fx(ET.Flash, now, 110, x, y, s * 0.55, "#fff", "#fff", 0, false, 0);
-        const n = this.count(14);
-        for (let i = 0; i < n; i++) {
-          const a = Math.random() * Math.PI * 2;
-          const sp = s * (2.2 + Math.random() * 3.2);
-          const p = this.emit(PT.Spark, now, 260 + Math.random() * 240, x, y, Math.cos(a) * sp, Math.sin(a) * sp - s * 0.6,
-            s * 5, s * (0.045 + Math.random() * 0.03), i % 3 === 0 ? "#fff" : i % 3 === 1 ? COL.goldLight : sideLight(fx.side));
-          if (p) p.rot = 0;
-        }
-        break;
-      }
       case "death": {
         if (cuteSide(fx.side)) {
           this.happyPop(x, y, s, now);
@@ -389,42 +333,6 @@ export class FxLayer {
         }
         break;
       }
-      case "cleave": {
-        const dir = fx.side === "enemy" ? -1 : 1;
-        this.fx(ET.Cleave, now, 360, x, y, s, sideCol(fx.side), sideLight(fx.side), 0, false, dir);
-        const n = this.count(10);
-        for (let i = 0; i < n; i++) {
-          const u = (i + 0.5) / n; // along the sweep
-          const ex = x + dir * (u - 0.5) * s * 2.2;
-          const ey = y - Math.sin(u * Math.PI) * s * 0.4 + s * 0.1;
-          this.emit(PT.Dot, now + u * 170, 380 + Math.random() * 260, ex, ey, (Math.random() - 0.5) * s * 0.5,
-            -s * (0.3 + Math.random() * 0.8), -s * 0.5, s * (0.035 + Math.random() * 0.03), i % 2 ? COL.ember : COL.goldLight);
-        }
-        break;
-      }
-      case "first-strike": {
-        const dir = fx.side === "enemy" ? 1 : -1; // vertical travel: player strikes up
-        this.fx(ET.Speed, now, 260, x, y, s, "#fff", sideLight(fx.side), 0, false, dir);
-        this.fx(ET.Flash, now + 90, 120, x, y, s * 0.5, "#fff", "#fff", 0, false, 0);
-        break;
-      }
-      case "last-breath": {
-        const hasT = fx.tx !== undefined && fx.ty !== undefined;
-        const dur = hasT ? 620 : 800;
-        const e = this.fx(ET.Wisp, now, dur, x, y, s, COL.violet, "#efe6ff", 0, hasT, 0);
-        e.tx = hasT ? (fx.tx as number) : x;
-        e.ty = hasT ? (fx.ty as number) : y - s * 1.1;
-        if (hasT) {
-          const b = this.fx(ET.WispBurst, now + dur, 1, e.tx, e.ty, s, COL.violet, "#fff", 0, false, 0);
-          b.done = false;
-        }
-        break;
-      }
-      case "block": {
-        this.fx(ET.Shield, now, 420, x, y, s, COL.blueWhite, COL.shield, 0, false, 0);
-        if (fx.amount) this.addNumber(fx, now, 2);
-        break;
-      }
       case "bounty": {
         if (fx.amount) this.addNumber(fx, now, 3);
         const n = this.count(9);
@@ -440,97 +348,6 @@ export class FxLayer {
       case "ability-label": {
         const e = this.fx(ET.Label, now, ABILITY_LABEL_MS, x, y - s * 0.55, s, COL.goldLight, INK, 0, false, 0);
         e.text = fx.text ?? "";
-        break;
-      }
-      case "dodge": {
-        // Afterimages trail the sidestep; the word lands a beat later.
-        for (let i = 0; i < 3; i++) {
-          this.fx(ET.Afterimage, now + i * 45, 320, x, y, s, sideLight(fx.side), "#fff", 0, false, i % 2 ? 1 : -1);
-        }
-        const e = this.fx(ET.Label, now + 60, 800, x, y - s * 0.2, s * 1.15, "#e8f6ff", INK, 0, false, 0);
-        e.text = "DODGE!";
-        break;
-      }
-      case "charge-up": {
-        this.fx(ET.Flash, now, 260, x, y, s * 0.75, COL.goldLight, COL.gold, 0, false, 0);
-        const n = this.count(10);
-        for (let i = 0; i < n; i++) {
-          const p = this.emit(PT.Spiral, now, 300, x, y, 0, 0, 0, s * 0.05, i % 2 ? COL.goldLight : "#fff");
-          if (p) { p.ox = x; p.oy = y; p.rot = (i / n) * Math.PI * 2; p.vr = 9; p.rad = s * 0.9; }
-        }
-        break;
-      }
-      case "overflow":
-      case "bodyguard":
-      case "torch": {
-        const variant = fx.kind === "overflow" ? "shock" : fx.kind === "bodyguard" ? "beam" : "flame";
-        const col = variant === "shock" ? "#ff5a3c" : variant === "beam" ? COL.blueWhite : "#ff9f2e";
-        const e = this.fx(ET.Travel, now, variant === "beam" ? 720 : 640, x, y, s, col, "#fff", 0, false, 0);
-        e.tx = fx.tx ?? x;
-        e.ty = fx.ty ?? y;
-        e.text = variant;
-        // A burst where it lands.
-        const land = this.fx(ET.Ring, now + e.dur, 420, e.tx, e.ty, s * 0.8, col, col, 0, false, 0);
-        land.done = false;
-        if (variant === "beam") this.fx(ET.Shield, now + e.dur, 600, e.tx, e.ty, s, COL.blueWhite, COL.shield, 0, false, 0);
-        break;
-      }
-      case "arrow": {
-        const e = this.fx(ET.Travel, now, ARROW_MS, x, y, s, "#f3e3b8", "#fff", 0, false, 0);
-        e.tx = fx.tx ?? x;
-        e.ty = fx.ty ?? y;
-        e.text = "arrow";
-        const land = this.fx(ET.Ring, now + e.dur, 300, e.tx, e.ty, s * 0.5, "#fff2c8", "#fff", 0, false, 0);
-        land.done = false;
-        break;
-      }
-      case "relay": {
-        const e = this.fx(ET.Travel, now, RELAY_HOP_MS, x, y, s, COL.goldLight, "#fff", fx.amount ?? 1, false, 0);
-        e.tx = fx.tx ?? x;
-        e.ty = fx.ty ?? y;
-        e.text = "relay";
-        const at = now + e.dur;
-        if (fx.text) {
-          // Lands on a Beacon and bounces off it: a squashed ring, a spray of
-          // sparkles and the multiplier, so the boost is seen happening.
-          const ring = this.fx(ET.Ring, at, 380, e.tx, e.ty, s * 0.9, COL.goldLight, COL.gold, 0, false, 0);
-          ring.done = false;
-          this.fx(ET.Flash, at, 220, e.tx, e.ty, s * 0.6, "#fff", COL.goldLight, 0, false, 0);
-          const n = this.count(12);
-          for (let i = 0; i < n; i++) {
-            const a = -Math.PI / 2 + ((i / n) - 0.5) * Math.PI * 1.4;
-            const v = s * (2.2 + (i % 3) * 0.6);
-            this.emit(PT.Sparkle, at, 520, e.tx, e.ty, Math.cos(a) * v, Math.sin(a) * v, s * 3, s * 0.07, i % 2 ? COL.goldLight : "#fff");
-          }
-          const label = this.fx(ET.Label, at, 1100, e.tx, e.ty - s * 0.45, s * 1.05, COL.goldLight, INK, 0, false, 0);
-          label.text = fx.text;
-        } else {
-          const ring = this.fx(ET.Ring, at, 420, e.tx, e.ty, s * 1.0, COL.goldLight, COL.gold, 0, false, 0);
-          ring.done = false;
-        }
-        break;
-      }
-      case "rally": {
-        this.fx(ET.Banner, now, 1400, x, y, s, COL.gold, COL.goldLight, 0, false, 0);
-        this.fx(ET.Ring, now, 900, x, y, s * 2.2, COL.goldLight, COL.gold, 0, false, 0);
-        break;
-      }
-      case "fortify": {
-        this.fx(ET.Stone, now, 1000, x, y, s, "#b9b3c9", "#6f6a82", 0, false, 0);
-        const e = this.fx(ET.Label, now + 120, ABILITY_LABEL_MS, x, y - s * 0.35, s, "#d6ffe4", INK, 0, false, 0);
-        e.text = `+${fx.amount ?? 1}♥ forever`;
-        break;
-      }
-      case "rebirth": {
-        this.fx(ET.Flash, now, 320, x, y, s * 0.9, "#fff", COL.goldLight, 0, false, 0);
-        this.fx(ET.Ring, now + 60, 700, x, y, s * 1.8, COL.ember, COL.gold, 0, false, 0);
-        // Embers rising off it, fanned upward like wings.
-        const n = this.count(18);
-        for (let i = 0; i < n; i++) {
-          const a = -Math.PI / 2 + ((i / n) - 0.5) * Math.PI * 1.2;
-          const v = s * (1.6 + (i % 4) * 0.45);
-          this.emit(PT.Spark, now + (i % 3) * 40, 760, x, y + s * 0.2, Math.cos(a) * v, Math.sin(a) * v, -s * 0.8, s * 0.08, i % 3 ? COL.ember : COL.goldLight);
-        }
         break;
       }
       case "explosion":
@@ -572,6 +389,7 @@ export class FxLayer {
     const dt = this.lastNow < 0 ? 0 : Math.min(0.05, Math.max(0, (now - this.lastNow) / 1000));
     this.lastNow = now;
     ctx.save();
+    this.ink.draw(ctx, now, "over");
     this.drawEffects(ctx, now);
     this.drawParticles(ctx, now, dt);
     this.drawNumbers(ctx, now);
@@ -580,17 +398,17 @@ export class FxLayer {
 
   /** Floor splats, drawn before the units so they sit under them. */
   drawUnder(ctx: CanvasRenderingContext2D, now: number): void {
-    if (this.decals.length === 0 && this.puddles.length === 0) return;
     ctx.save();
     this.drawDecals(ctx, now);
     this.puddles = this.puddles.filter((p) => now - p.t0 < PUDDLE_MS);
     for (const p of this.puddles) drawInkPuddle(ctx, p, now - p.t0);
+    this.ink.draw(ctx, now, "under");
     ctx.restore();
   }
 
   /** Anything still on screen or still to come (particles, effects, shake), so the caller can't drop frames. */
   busy(now: number): boolean {
-    if (this.effects.length > 0 || this.decals.length > 0 || this.puddles.length > 0 || this.currentTrauma(now) > 0) return true;
+    if (this.ink.busy() || this.effects.length > 0 || this.decals.length > 0 || this.puddles.length > 0 || this.currentTrauma(now) > 0) return true;
     for (const p of this.parts) if (p.alive) return true;
     return false;
   }
@@ -599,6 +417,7 @@ export class FxLayer {
   clear(): void {
     for (const p of this.parts) p.alive = false;
     this.effects.length = 0;
+    this.ink.clear();
     this.decals.length = 0;
     this.puddles.length = 0;
     this.trauma = 0;
@@ -640,6 +459,11 @@ export class FxLayer {
   }
 
   private addNumber(fx: FxSpawn, now: number, style = 0): void {
+    // All of it blocked: say so, rather than "−0".
+    if (style === 0 && !fx.amount) {
+      if (fx.blocked) this.addNumber({ ...fx, amount: fx.blocked, lethal: false }, now, 2);
+      return;
+    }
     // Stack: push new numbers up/aside past any still-fresh ones nearby.
     let stack = 0;
     for (const e of this.effects) {
@@ -652,6 +476,7 @@ export class FxLayer {
     // Number effects don't travel, so tx / ty carry the folded-in block and heal.
     e.tx = style === 0 ? fx.blocked ?? 0 : 0;
     e.ty = style === 0 ? fx.healed ?? 0 : 0;
+    if (fx.chip && e.tx > 0) e.text = "chip";
     if (style > 0) {
       e.style = style;
       e.flag = false;
@@ -672,10 +497,9 @@ export class FxLayer {
     let w = 0;
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
-      if (e.type === ET.MergeBurst || e.type === ET.WispBurst) {
+      if (e.type === ET.MergeBurst) {
         if (now >= e.t0) {
-          if (e.type === ET.MergeBurst) this.mergeBurst(e, now);
-          else this.wispBurst(e, now);
+          this.mergeBurst(e, now);
           continue; // consumed
         }
         list[w++] = e;
@@ -692,32 +516,8 @@ export class FxLayer {
         case ET.Spikes:
           this.drawSpikes(ctx, e, t);
           break;
-        case ET.Cleave:
-          this.drawCleave(ctx, e, t);
-          break;
-        case ET.Speed:
-          this.drawSpeed(ctx, e, t);
-          break;
-        case ET.Shield:
-          this.drawShield(ctx, e, t);
-          break;
-        case ET.Wisp:
-          this.drawWisp(ctx, e, t);
-          break;
         case ET.Label:
           this.drawLabel(ctx, e, t);
-          break;
-        case ET.Travel:
-          this.drawTravel(ctx, e, t);
-          break;
-        case ET.Afterimage:
-          this.drawAfterimage(ctx, e, t);
-          break;
-        case ET.Banner:
-          this.drawBanner(ctx, e, t);
-          break;
-        case ET.Stone:
-          this.drawStone(ctx, e, t);
           break;
         case ET.Fireball:
           this.drawFireball(ctx, e, t);
@@ -1078,19 +878,6 @@ export class FxLayer {
     }
   }
 
-  private wispBurst(e: Effect, now: number): void {
-    const s = e.size;
-    this.fx(ET.Ring, now, 340, e.x, e.y, s * 0.8, COL.violet, COL.violet, 0, false, 0);
-    this.fx(ET.Flash, now, 200, e.x, e.y, s * 0.6, COL.violet, "#fff", 0, false, 0);
-    const n = this.count(10);
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
-      const sp = s * (0.8 + Math.random() * 1.6);
-      this.emit(i % 2 ? PT.Sparkle : PT.Dot, now, 380 + Math.random() * 200, e.x, e.y, Math.cos(a) * sp, Math.sin(a) * sp, 0,
-        s * (0.04 + Math.random() * 0.04), i % 2 ? COL.violet : "#fff");
-    }
-  }
-
   private drawSpikes(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
     const s = e.size;
     const r0 = s * (0.18 + easeOutCubic(t) * 0.5);
@@ -1113,131 +900,65 @@ export class FxLayer {
     }
   }
 
-  private drawCleave(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
-    const s = e.size;
-    const head = lerp(Math.PI * 1.05, Math.PI * 1.95, easeOutCubic(clamp01(t / 0.6)));
-    const tail = lerp(Math.PI * 1.05, Math.PI * 1.95, easeOutCubic(clamp01((t - 0.15) / 0.85)));
-    if (head - tail < 0.02) return;
-    const fade = t > 0.55 ? 1 - (t - 0.55) / 0.45 : 1;
-    ctx.save();
-    ctx.translate(e.x, e.y + s * 0.15);
-    ctx.scale(e.dir, 1);
-    ctx.lineCap = "round";
-    ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 0.5 * fade;
-    ctx.strokeStyle = e.color;
-    ctx.lineWidth = s * 0.5;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, s * 1.15, s * 0.5, 0, tail, head);
-    ctx.stroke();
-    ctx.globalAlpha = 0.9 * fade;
-    ctx.strokeStyle = e.color2;
-    ctx.lineWidth = s * 0.24;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, s * 1.15, s * 0.5, 0, lerp(tail, head, 0.2), head);
-    ctx.stroke();
-    ctx.globalAlpha = fade;
-    ctx.strokeStyle = "#fff";
-    ctx.lineWidth = Math.max(2, s * 0.07);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, s * 1.15, s * 0.5, 0, lerp(tail, head, 0.5), head);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  private drawSpeed(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
-    const s = e.size;
-    const k = easeOutCubic(clamp01(t / 0.7));
-    ctx.lineCap = "round";
-    for (let pass = 0; pass < 2; pass++) {
-      ctx.strokeStyle = pass ? "#fff" : e.color2;
-      ctx.lineWidth = Math.max(1, s * (pass ? 0.03 : 0.07));
-      ctx.globalAlpha = (1 - t) * (pass ? 1 : 0.7);
-      ctx.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const f1 = (i * 0.618) % 1;
-        const f2 = (i * 0.377 + 0.2) % 1;
-        const x = e.x + (f1 - 0.5) * s * 0.9;
-        const len = s * (0.45 + f2 * 0.6);
-        const head = e.y - e.dir * s * (1.3 * (1 - k) + 0.05);
-        ctx.moveTo(x, head - e.dir * len * (1 - t * 0.4));
-        ctx.lineTo(x, head);
+  private stamps = new Map<string, { canvas: HTMLCanvasElement; w: number; h: number }>();
+  /**
+   * Outlined text centred on (x, y), painted once and then copied: stroking big text again every frame,
+   * at a new size each time as it pops, is slow on phones. `px` is its full size, `k` the pop.
+   */
+  private stamp(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, k: number, line: number, edge: string, fill: string[], weight = 900): void {
+    const m = ctx.getTransform();
+    const dpr = Math.hypot(m.a, m.b) || 1;
+    // No wider than its unit's half of the board: late in a fight the rows, and so the text, get big.
+    const most = (ctx.canvas.width / dpr) * 0.46;
+    const size = Math.round(Math.max(10, Math.min(px, most / (text.length * 0.56))));
+    line *= size / px;
+    const key = `${text}|${size}|${edge}|${fill.join()}|${weight}|${dpr.toFixed(2)}`;
+    let s = this.stamps.get(key);
+    if (!s) {
+      if (this.stamps.size >= 48) {
+        for (const old of this.stamps.values()) old.canvas.width = old.canvas.height = 0;
+        this.stamps.clear();
       }
-      ctx.stroke();
-    }
-  }
-
-  private drawShield(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
-    const s = e.size;
-    const k = Math.max(0.01, easeOutBack(clamp01(t / 0.3)));
-    const w = s * 0.26 * k;
-    const h = s * 0.32 * k;
-    ctx.save();
-    ctx.translate(e.x, e.y);
-    ctx.globalAlpha = t < 0.5 ? 1 : 1 - (t - 0.5) / 0.5;
-    ctx.beginPath();
-    ctx.moveTo(-w, -h * 0.7);
-    ctx.lineTo(0, -h);
-    ctx.lineTo(w, -h * 0.7);
-    ctx.lineTo(w, h * 0.1);
-    ctx.quadraticCurveTo(w * 0.7, h * 0.7, 0, h);
-    ctx.quadraticCurveTo(-w * 0.7, h * 0.7, -w, h * 0.1);
-    ctx.closePath();
-    ctx.fillStyle = e.color;
-    ctx.globalAlpha *= 0.85;
-    ctx.fill();
-    ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(1.5, s * 0.05);
-    ctx.strokeStyle = e.color2;
-    ctx.stroke();
-    // chevron
-    ctx.strokeStyle = e.color2;
-    ctx.lineWidth = Math.max(1.5, s * 0.06);
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(-w * 0.5, -h * 0.05);
-    ctx.lineTo(0, h * 0.35);
-    ctx.lineTo(w * 0.5, -h * 0.05);
-    ctx.stroke();
-    ctx.restore();
-    // glint ring
-    ctx.globalAlpha = (1 - t) * 0.8;
-    ctx.strokeStyle = "#fff";
-    ctx.lineWidth = Math.max(1, s * 0.03);
-    ctx.beginPath();
-    ctx.arc(e.x, e.y, s * (0.2 + easeOutCubic(t) * 0.35), 0, 6.2832);
-    ctx.stroke();
-  }
-
-  private drawWisp(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
-    const s = e.size;
-    const trail = e.flag ? easeInCubic : easeOutCubic;
-    const fade = t > 0.75 && !e.flag ? 1 - (t - 0.75) / 0.25 : 1;
-    // Trail: fixed samples behind the head, no allocation.
-    for (let i = 5; i >= 0; i--) {
-      const tt = clamp01(t - i * 0.04);
-      const k = trail(tt);
-      const x = lerp(e.x, e.tx, k) + Math.sin(tt * 9) * s * 0.08 * (e.flag ? 1 : 1 - tt);
-      const y = lerp(e.y, e.ty, k);
-      const head = i === 0;
-      const r = s * (head ? 0.17 : 0.13 - i * 0.015);
-      ctx.globalAlpha = (head ? 0.8 : 0.28 - i * 0.04) * fade;
-      ctx.fillStyle = head ? "#f4eeff" : e.color;
-      ctx.beginPath();
-      ctx.arc(x, y, Math.max(1, r), 0, 6.2832);
-      ctx.fill();
-      if (head) {
-        // wispy tail tip
-        ctx.globalAlpha = 0.35 * fade;
-        ctx.fillStyle = e.color;
-        ctx.beginPath();
-        ctx.ellipse(x, y + r * 1.4, r * 0.6, r * 1.5, 0, 0, 6.2832);
-        ctx.fill();
+      const canvas = document.createElement("canvas");
+      const c = canvas.getContext("2d");
+      if (!c) return;
+      const font = `${weight} ${size}px system-ui, -apple-system, sans-serif`;
+      c.font = font;
+      const w = c.measureText(text).width + line * 2 + 4;
+      const h = size * 1.5 + line * 2;
+      canvas.width = Math.ceil(w * dpr);
+      canvas.height = Math.ceil(h * dpr);
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.font = font;
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.lineJoin = "round";
+      c.lineWidth = line;
+      c.strokeStyle = edge;
+      c.strokeText(text, w / 2, h / 2);
+      if (fill.length === 1) c.fillStyle = fill[0];
+      else {
+        const g = c.createLinearGradient(0, h / 2 - size / 2, 0, h / 2 + size / 2);
+        fill.forEach((col, i) => g.addColorStop(fill.length === 3 && i === 1 ? 0.45 : i / (fill.length - 1), col));
+        c.fillStyle = g;
       }
+      c.fillText(text, w / 2, h / 2);
+      s = { canvas, w, h };
+      this.stamps.set(key, s);
     }
+    const at = this.inside(ctx, x, (s.w - 4) * k);
+    ctx.drawImage(s.canvas, at - (s.w * k) / 2, y - (s.h * k) / 2, s.w * k, s.h * k);
   }
 
-  /** Floating text: pops in, rises, fades. Ability names and "DODGE!". */
+  /** `x` moved in, if it must be, so text this wide isn't cut off at the board's edge. */
+  private inside(ctx: CanvasRenderingContext2D, x: number, width: number): number {
+    const m = ctx.getTransform();
+    const wide = ctx.canvas.width / (Math.hypot(m.a, m.b) || 1);
+    const half = width / 2 + 6;
+    return half * 2 >= wide ? wide / 2 : Math.max(half, Math.min(wide - half, x));
+  }
+
+  /** Floating text: pops in, rises, fades. Ability names and stat gains. */
   private drawLabel(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
     const pop = t < 0.18 ? easeOutBack(t / 0.18) : 1;
     const fs = Math.max(10, e.size * 0.32) * pop;
@@ -1252,8 +973,8 @@ export class FxLayer {
     ctx.fillStyle = e.color;
     const at = e.text.indexOf(COIN);
     if (at < 0) {
-      ctx.strokeText(e.text, e.x, y);
-      ctx.fillText(e.text, e.x, y);
+      const full = Math.max(10, e.size * 0.32);
+      this.stamp(ctx, e.text, e.x, y, full, pop, Math.max(2, full * 0.22), e.color2, [e.color], 800);
     } else {
       // The coin is drawn: as an emoji it's silver on iPhones.
       const before = e.text.slice(0, at);
@@ -1279,226 +1000,6 @@ export class FxLayer {
       disc(r, "#f2b92c", "#a86f0c", r * 0.2);
       disc(r * 0.62, "#ffd45e", "#c98a14", r * 0.13);
     }
-    ctx.restore();
-  }
-
-  /**
-   * Something crossing from (x,y) to (tx,ty): a red shockwave (Overflow), a
-   * shield beam (Bodyguard) or an arcing flame (Pass the torch).
-   */
-  private drawTravel(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
-    const k = easeOutCubic(t);
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    if (e.text === "arrow") {
-      // A lobbed arrow: an arc bulging to the side of its path (rows are
-      // stacked), drawn along its direction of travel, with a faint trail.
-      ctx.globalCompositeOperation = "source-over";
-      const dx = e.tx - e.x;
-      const dy = e.ty - e.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len;
-      const ny = dx / len;
-      const bulge = Math.min(len * 0.3, e.size * 0.7);
-      const at = (q: number) => {
-        const h = bulge * Math.sin(Math.PI * q);
-        return { px: lerp(e.x, e.tx, q) + nx * h, py: lerp(e.y, e.ty, q) + ny * h };
-      };
-      const q = clamp01(t);
-      const { px, py } = at(q);
-      const ahead = at(Math.min(1, q + 0.02));
-      const back = at(Math.max(0, q - 0.02));
-      const ang = Math.atan2(ahead.py - back.py, ahead.px - back.px);
-      // Trail.
-      ctx.globalAlpha = 0.35 * (1 - q * 0.5);
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = Math.max(1, e.size * 0.04);
-      ctx.beginPath();
-      for (let i = 0; i <= 6; i++) {
-        const p = at(Math.max(0, q - 0.03 * i));
-        if (i === 0) ctx.moveTo(p.px, p.py);
-        else ctx.lineTo(p.px, p.py);
-      }
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.translate(px, py);
-      ctx.rotate(ang);
-      const L = e.size * 0.55;
-      ctx.lineCap = "round";
-      ctx.strokeStyle = "#3a2616";
-      ctx.lineWidth = Math.max(1.5, e.size * 0.07);
-      ctx.beginPath();
-      ctx.moveTo(-L * 0.55, 0);
-      ctx.lineTo(L * 0.4, 0);
-      ctx.stroke();
-      ctx.strokeStyle = "#c58a4f";
-      ctx.lineWidth = Math.max(1, e.size * 0.04);
-      ctx.stroke();
-      // Head.
-      ctx.fillStyle = "#e6ecf2";
-      ctx.strokeStyle = "#3a2616";
-      ctx.lineWidth = Math.max(1, e.size * 0.025);
-      ctx.beginPath();
-      ctx.moveTo(L * 0.62, 0);
-      ctx.lineTo(L * 0.36, -L * 0.13);
-      ctx.lineTo(L * 0.36, L * 0.13);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Fletching.
-      ctx.fillStyle = "#e8453c";
-      ctx.beginPath();
-      ctx.moveTo(-L * 0.55, 0);
-      ctx.lineTo(-L * 0.42, -L * 0.15);
-      ctx.lineTo(-L * 0.3, 0);
-      ctx.lineTo(-L * 0.42, L * 0.15);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (e.text === "beam") {
-      // A beam that draws itself across, then thins out.
-      const ex = lerp(e.x, e.tx, Math.min(1, k * 1.4));
-      const ey = lerp(e.y, e.ty, Math.min(1, k * 1.4));
-      ctx.globalAlpha = 1 - t * 0.7;
-      ctx.strokeStyle = e.color;
-      ctx.lineCap = "round";
-      ctx.lineWidth = e.size * 0.22 * (1 - t * 0.6);
-      ctx.beginPath();
-      ctx.moveTo(e.x, e.y);
-      ctx.lineTo(ex, ey);
-      ctx.stroke();
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth *= 0.35;
-      ctx.stroke();
-    } else if (e.text === "relay") {
-      // A bouncing orb: an arc bulging to the side of its path (rows are
-      // stacked, so an upward arc would overshoot the target), a short comet
-      // tail, and bigger after every Beacon (`amount`), so the boost reads as growth.
-      const scale = e.amount || 1;
-      const dx = e.tx - e.x;
-      const dy = e.ty - e.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len;
-      const ny = dx / len;
-      const bulge = e.size * 0.8;
-      const at = (q: number) => {
-        const kq = easeOutCubic(clamp01(q));
-        const h = bulge * Math.sin(Math.PI * kq);
-        return { px: lerp(e.x, e.tx, kq) + nx * h, py: lerp(e.y, e.ty, kq) + ny * h };
-      };
-      for (let i = 4; i >= 0; i--) {
-        const { px, py } = at(t - i * 0.05);
-        const r = e.size * 0.17 * scale * (1 - i * 0.16);
-        const g = ctx.createRadialGradient(px, py, 0, px, py, r * 2.2);
-        g.addColorStop(0, "#fff");
-        g.addColorStop(0.4, e.color);
-        g.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.globalAlpha = (i === 0 ? 1 : 0.45 - i * 0.08) * (t > 0.9 ? (1 - t) * 10 : 1);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(px, py, r * 2.2, 0, 6.2832);
-        ctx.fill();
-      }
-    } else {
-      // A projectile: straight for the shockwave, an arc for the flame.
-      const arc = e.text === "flame" ? -e.size * 0.9 * Math.sin(Math.PI * k) : 0;
-      const px = lerp(e.x, e.tx, k) + arc;
-      const py = lerp(e.y, e.ty, k);
-      const r = e.size * (e.text === "shock" ? 0.28 + 0.18 * Math.sin(t * 20) : 0.2);
-      const g = ctx.createRadialGradient(px, py, 0, px, py, r * 2);
-      g.addColorStop(0, "#fff");
-      g.addColorStop(0.35, e.color);
-      g.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.globalAlpha = 1 - t * 0.3;
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(px, py, r * 2, 0, 6.2832);
-      ctx.fill();
-      if (e.text === "shock") {
-        // Concentric ripple around the travelling front.
-        ctx.strokeStyle = e.color;
-        ctx.lineWidth = Math.max(1, e.size * 0.06);
-        ctx.globalAlpha = (1 - t) * 0.8;
-        ctx.beginPath();
-        ctx.ellipse(px, py, r * 2.6, r * 1.2, 0, 0, 6.2832);
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-  }
-
-  /** Evasion: a ghost of the unit slipping sideways. */
-  private drawAfterimage(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
-    const off = e.dir * e.size * 0.55 * easeOutCubic(t);
-    ctx.save();
-    ctx.globalAlpha = (1 - t) * 0.45;
-    ctx.fillStyle = e.color;
-    ctx.beginPath();
-    ctx.ellipse(e.x + off, e.y, e.size * 0.32, e.size * 0.42, 0, 0, 6.2832);
-    ctx.fill();
-    ctx.strokeStyle = e.color2;
-    ctx.lineWidth = Math.max(1, e.size * 0.04);
-    for (let i = -1; i <= 1; i++) {
-      ctx.beginPath();
-      ctx.moveTo(e.x + off - e.dir * e.size * 0.5, e.y + i * e.size * 0.18);
-      ctx.lineTo(e.x + off - e.dir * e.size * 0.95, e.y + i * e.size * 0.18);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  /** Last rally: a gold pennant that unfurls upward and fades. */
-  private drawBanner(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
-    const rise = easeOutBack(Math.min(1, t * 2)) * e.size * 1.1;
-    const s = e.size;
-    ctx.save();
-    ctx.globalAlpha = t > 0.6 ? 1 - (t - 0.6) / 0.4 : 1;
-    const x = e.x;
-    const top = e.y - rise;
-    ctx.strokeStyle = "#8a6a2a";
-    ctx.lineWidth = Math.max(1.5, s * 0.06);
-    ctx.beginPath();
-    ctx.moveTo(x, e.y);
-    ctx.lineTo(x, top - s * 0.1);
-    ctx.stroke();
-    const wave = Math.sin(t * 14) * s * 0.06;
-    ctx.fillStyle = e.color;
-    ctx.beginPath();
-    ctx.moveTo(x, top);
-    ctx.lineTo(x + s * 0.7, top + s * 0.12 + wave);
-    ctx.lineTo(x + s * 0.55, top + s * 0.3);
-    ctx.lineTo(x + s * 0.7, top + s * 0.48 + wave);
-    ctx.lineTo(x, top + s * 0.55);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = e.color2;
-    ctx.font = `800 ${Math.round(s * 0.3)}px system-ui, sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("⚜", x + s * 0.3, top + s * 0.28);
-    ctx.restore();
-  }
-
-  /** Fortify: a hexagon of stone that settles onto the unit. */
-  private drawStone(ctx: CanvasRenderingContext2D, e: Effect, t: number): void {
-    const r = e.size * (0.9 - 0.25 * easeOutCubic(t));
-    ctx.save();
-    ctx.globalAlpha = (1 - t) * 0.85;
-    ctx.strokeStyle = e.color;
-    ctx.lineWidth = Math.max(2, e.size * 0.1 * (1 - t * 0.5));
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (Math.PI / 3) * i - Math.PI / 6;
-      const px = e.x + Math.cos(a) * r;
-      const py = e.y + Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.stroke();
-    ctx.globalAlpha *= 0.25;
-    ctx.fillStyle = e.color2;
-    ctx.fill();
     ctx.restore();
   }
 
@@ -1735,43 +1236,26 @@ export class FxLayer {
       const st = e.style;
       // Damage reads at a glance: big enough to see on a phone row, red, with
       // a heavy outline. Heals, blocks and bounty stay smaller beside it.
-      const px = e.size * (big ? 1.0 : st === 2 ? 0.34 : st === 0 ? 0.78 : 0.56) * Math.max(0.01, pop);
+      const full = e.size * (big ? 1.0 : st === 2 ? 0.34 : st === 0 ? 0.78 : 0.56);
+      const px = full * Math.max(0.01, pop);
       const rise = easeOutCubic(t) * e.size * (big ? 0.9 : 1.0);
       let x = e.x;
       if (big && t < 0.5) x += Math.sin(age * 0.09) * e.size * 0.05 * (1 - t * 2); // shaky
       const y = e.y - e.size * 0.2 - rise;
       ctx.globalAlpha = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
-      ctx.font = `900 ${px.toFixed(1)}px system-ui, -apple-system, sans-serif`;
       const cute = cuteSide(e.dir < 0 ? "enemy" : "player");
-      const text = big ? `${cute ? "💖" : "☠"} −${e.amount}` : st === 1 || st === 3 ? `+${e.amount}` : st === 2 ? `−${e.amount} blocked` : `−${e.amount}`;
-      ctx.lineWidth = Math.max(2.5, px * (st === 0 || big ? 0.26 : 0.2));
-      ctx.strokeStyle = big ? (cute ? "#6b1240" : "#4a0f0a") : st === 0 ? "#2a0705" : e.color2;
-      // A short red glow as the number pops, fading before it rises away.
-      if ((st === 0 || big) && t < 0.4) {
-        ctx.shadowColor = big && cute ? "rgba(255, 92, 157, 0.9)" : "rgba(255, 60, 40, 0.9)";
-        ctx.shadowBlur = glow(px * 0.5 * (1 - t / 0.4));
-      }
-      ctx.strokeText(text, x, y);
-      ctx.shadowBlur = 0;
-      if (big) {
-        const g = ctx.createLinearGradient(0, y - px * 0.5, 0, y + px * 0.5);
-        g.addColorStop(0, cute ? "#ffd6ec" : COL.goldLight);
-        g.addColorStop(1, cute ? "#ff5c9d" : "#ff5a43");
-        ctx.fillStyle = g;
-      } else if (st === 0) {
-        const g = ctx.createLinearGradient(0, y - px * 0.5, 0, y + px * 0.5);
-        g.addColorStop(0, "#ffd2c9");
-        g.addColorStop(0.45, "#ff5a43");
-        g.addColorStop(1, "#d8261a");
-        ctx.fillStyle = g;
-      } else {
-        ctx.fillStyle = st === 1 ? COL.green : e.color;
-      }
-      ctx.fillText(text, x, y);
+      // Armour: the whole blow first, then what got through, as the blocked part flies off.
+      const chip = e.text === "chip";
+      const shown = chip && age < CHIP_MS ? e.amount + e.tx : e.amount;
+      const text = big ? `${cute ? "💖" : "☠"} −${shown}` : st === 1 || st === 3 ? `+${e.amount}` : st === 2 ? `−${e.amount} blocked` : `−${shown}`;
+      const edge = big ? (cute ? "#6b1240" : "#4a0f0a") : st === 0 ? "#2a0705" : e.color2;
+      const fill = big ? (cute ? ["#ffd6ec", "#ff5c9d"] : [COL.goldLight, "#ff5a43"]) : st === 0 ? ["#ffd2c9", "#ff5a43", "#d8261a"] : [st === 1 ? COL.green : e.color];
+      this.stamp(ctx, text, x, y, full, px / full, Math.max(2.5, full * (st === 0 || big ? 0.26 : 0.2)), edge, fill);
       // Blocked and healed ride along under the damage (feedback 2026-10-30:
       // too many numbers at once on a phone).
-      if (st === 0 && (e.tx > 0 || e.ty > 0)) {
-        const sub = [e.tx > 0 ? `🛡${e.tx}` : "", e.ty > 0 ? `+${e.ty}` : ""].filter(Boolean).join(" ");
+      if (chip) drawChip(ctx, x + px * 0.7, y, px, e.tx, (age - CHIP_MS) / 560);
+      if (st === 0 && ((e.tx > 0 && !chip) || e.ty > 0)) {
+        const sub = [e.tx > 0 && !chip ? `🛡${e.tx}` : "", e.ty > 0 ? `+${e.ty}` : ""].filter(Boolean).join(" ");
         const spx = px * 0.46;
         const sy = y + px * 0.62;
         ctx.font = `800 ${spx.toFixed(1)}px system-ui, -apple-system, sans-serif`;

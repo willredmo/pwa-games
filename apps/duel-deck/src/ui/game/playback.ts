@@ -12,24 +12,28 @@ import { cloneBoard, findUnitCell, levelCapOf } from "../../engine/board";
 import { isMastered } from "../../engine/units";
 import { bountyGold } from "../../game/economy";
 import { RELAY_CAP } from "../../engine/combat";
-import type { AttackEvent, BattleEvent, Board, Side, Unit } from "../../engine/types";
+import type { Archetype, AttackEvent, BattleEvent, Board, BuffEvent, Side, Unit } from "../../engine/types";
 import type { AugmentState } from "../../game/augments";
 import { getAugment } from "../../game/augments";
 import { sfx } from "../../game/sound";
 import { POSE_MS, prefersReducedMotion, type Pose } from "../../board/anim";
-import { ARROW_MS, RELAY_HOP_MS, type FxKind, type FxLayer } from "../../board/fx";
-import { cellCenter, type Cell } from "../../board/render";
+import { CLASS_LOOK } from "../../board/class-marks";
+import type { FxKind, FxLayer } from "../../board/fx";
+import { RELAY_HOP, type InkFxName, type InkFxOpts, type MoveName } from "../../board/inkfx";
+import { cuteSide } from "../../board/looks";
+import { unitBox, type Cell } from "../../board/render";
 import {
   ABILITY_HOLD_MS,
-  ABILITY_MS,
   BIG_HIT,
   ENDURE_AUGMENTS,
   ENDURE_DELAY_MS,
   EXTRA_GAP_MS,
   EXTRA_STEP_MS,
   HIT_STOP_MS,
+  KILL_FREEZE_MS,
   OVERFLOW_TRAVEL_MS,
   REVEAL_MS,
+  WINDUP_MS,
   ampText,
   applyEvent,
   fallText,
@@ -52,6 +56,7 @@ export interface FxExtra {
   uy?: number;
   ink?: InkPuddle;
   after?: number;
+  chip?: boolean;
 }
 
 /** Schedule `fn` `ms` from now, at battle speed. */
@@ -66,8 +71,14 @@ export interface PlaybackStage {
   setPose(id: string, pose: Pose, ms: number): void;
   /** An effect at a board cell. */
   fxAt(b: Board, cell: Cell, kind: FxKind, extra?: FxExtra): void;
-  /** An effect travelling from one cell to another (beam, flame, shockwave). */
-  fxBetween(b: Board, from: Cell, to: Cell, kind: FxKind): void;
+  /** A brush-drawn animation between these cells (board/inkfx.ts). */
+  ink(b: Board, name: InkFxName, cells: Cell[], o?: InkFxOpts): void;
+  /** A move of the unit's own (a dash, a leap); `pace` stretches it, `n` is its old spot for "leap". */
+  move(b: Board, id: string, name: MoveName, cells: Cell[], pace?: number, n?: number): void;
+  /** Where a side's gold goes, and where its upgrades come from (canvas px). */
+  purse(side: Side): { x: number; y: number };
+  upgradesAt(side: Side): { x: number; y: number };
+  auraIcon(id: string): string;
   /** Name an ability over the unit that used it (and on the feed). */
   abilityLabel(b: Board, cell: Cell, name: string): void;
   pushFeed(tone: FeedTone, parts: FeedPart[]): void;
@@ -86,49 +97,58 @@ export interface PlaybackTimers {
   later: Later;
 }
 
+/** Seconds of an effect as playback's milliseconds. */
+const MS = 1000;
+/** When each gift reaches the unit it's for (ms into its effect). */
+const LANDS = { bodyguard: 420, torch: 420, "last-rally": 200, rally: 440, barrier: 440, lifebond: 430, stimulant: 410, mend: 420, wisps: 480, feint: 340 };
+
 /**
- * A support ability relayed by Beacons, made visible: an orb arcs from the
- * source to the first Beacon, bounces off it (squash ring, sparkles, its
- * "×1.5", a boing, the Beacon flaring) and flies on bigger, Beacon by Beacon,
- * to the unit it lands on. `hops` is source, Beacons (nearest first), target.
- * Each Beacon's label is the chain's total so far (Beacons add, up to
- * RELAY_CAP, as in combat's `supportTarget`): ×1.5, ×2, ×2.5.
+ * A support ability relayed by Beacons: its number flies from the source to the first Beacon, comes out
+ * bigger, and so on to the unit it lands on. `hops` is source, Beacons (nearest first), target; `at(mult)`
+ * writes the number for the chain's total so far (Beacons add, up to RELAY_CAP, as in combat's
+ * `supportTarget`), and `final` is what lands. Returns how long it takes to arrive.
  */
-function relayHops(stage: PlaybackStage, later: Later, b: Board, hops: Cell[], start: number): void {
+function relayHops(stage: PlaybackStage, later: Later, b: Board, hops: Cell[], start: number, at: (mult: number) => string, final: string): number {
+  const texts = [at(1)];
   let total = 1;
-  hops.slice(1).forEach((to, k) => {
-    const beacon = k + 1 < hops.length - 1 ? b.slots[to.side][to.lane][to.spot] : null;
-    const size = Math.min(2, total);
-    if (beacon) total = Math.min(RELAY_CAP, total + (beacon.traits?.relay ?? 150) / 100 - 1);
-    const mult = total;
-    later(start + k * RELAY_HOP_MS, () => {
-      const canvas = stage.canvas();
-      const a = canvas && cellCenter(canvas, b, hops[k]);
-      const c = canvas && cellCenter(canvas, b, to);
-      if (a && c) {
-        stage.fx.add(
-          { kind: "relay", x: a.x, y: a.y, size: a.size, side: hops[k].side, tx: c.x, ty: c.y, amount: size, ...(beacon ? { text: `×${ampText(mult)} ↑` } : {}) },
-          performance.now(),
-        );
-      }
+  hops.slice(1, -1).forEach((to, k) => {
+    const beacon = b.slots[to.side][to.lane][to.spot];
+    total = Math.min(RELAY_CAP, total + (beacon?.traits?.relay ?? 150) / 100 - 1);
+    texts.push(at(total));
+    later(start + (k + 1) * RELAY_HOP * MS, () => {
+      sfx("relay");
+      if (beacon) stage.setPose(beacon.id, "ability", POSE_MS.ability);
     });
-    if (beacon) {
-      later(start + (k + 1) * RELAY_HOP_MS, () => {
-        sfx("relay");
-        stage.setPose(beacon.id, "ability", POSE_MS.ability);
-      });
-    }
-    // The orb grows at each Beacon (`size`, capped at 2× to stay readable).
   });
+  texts[texts.length - 1] = final;
+  later(start, () => stage.ink(b, "relay", hops, { texts }));
+  return (hops.length - 1) * RELAY_HOP * MS;
 }
-/** How long a relayed ability takes to arrive (before speed scaling, like `later`). */
-const relayTime = (hops: Cell[]) => (hops.length - 1) * RELAY_HOP_MS;
 
 /** The unit (and its cell) with this id on a board, if it's there. */
 function unitAt(b: Board, id: string) {
   const cell = findUnitCell(b, id);
   return cell ? { cell, unit: b.slots[cell.side][cell.lane][cell.spot]! } : null;
 }
+
+/** The animation for a gift, by the ability it comes from ("pale": an Acolyte's own health leaving it). */
+function giftOf(ev: BuffEvent, key: string): keyof typeof LANDS | "pale" | null {
+  switch (ev.label) {
+    case "Feint": return "feint";
+    case "Last light": return "wisps";
+    case "Stimulant": return "stimulant";
+    case "Rally": return "rally";
+    case "Barrier":
+    case "Aegis": return "barrier";
+    case "Lifebond": return ev.hp < 0 ? "pale" : ev.source === ev.unit ? "barrier" : "lifebond";
+  }
+  return ev.label ? null : key === "guard" ? "bodyguard" : key === "squire" ? "torch" : key === "knight" ? "last-rally" : null;
+}
+
+/** Upgrade icons flying in at the start, at most, for each side. */
+const MAX_FLYING = 6;
+/** When the next unit lands at the front (the "leap" move). */
+const LEAP_MS = 340;
 
 /**
  * Play `frames` on `stage`, then hand over to `finish` for the round's end.
@@ -161,6 +181,7 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
     const g = bountyGold(m, k, mastered, boost) - bountyGold(m, k - 1, mastered, boost);
     if (g <= 0) return;
     later(260, () => {
+      stage.ink(b, "coins", [at.cell], { point: stage.purse(at.cell.side) });
       stage.fxAt(b, at.cell, "stat-gain", { text: `+${g}🪙` });
       sfx("coin");
     });
@@ -174,6 +195,68 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
     later,
   };
 
+  /** Counts blows, so no two slashes look the same, and takes turns between versions the user picked two of. */
+  let blows = 0;
+  let retaliates = 0;
+  let volleys = 0;
+
+  /**
+   * As the board opens up: a class bonus washes along its row, each upgrade at work flies to a unit it
+   * helps, Sabotage lands on the front. The numbers are already in. Returns the extra wait for them (ms).
+   */
+  const reveal = (b: Board): number => {
+    let extra = 0;
+    for (const side of ["player", "enemy"] as Side[]) {
+      const at: { cell: Cell; unit: Unit }[] = [];
+      b.slots[side].forEach((lane, l) => lane.forEach((unit, spot) => unit && at.push({ cell: { side, lane: l, spot }, unit })));
+      if (at.length === 0) continue;
+      const syn = at[0].unit.auras.find((a) => a.startsWith("syn-"))?.slice(4) as Archetype | undefined;
+      if (syn) {
+        stage.ink(b, "class-wash", at.map((a) => a.cell), { colour: CLASS_LOOK[syn].color });
+        extra = Math.max(extra, 250);
+      }
+      // One icon per upgrade first, then a second unit for those that help several: a few, not a swarm.
+      const flying: { cell: Cell; icon: string }[] = [];
+      const seen = new Map<string, number>();
+      for (const round of [0, 1]) {
+        for (const { cell, unit } of at) {
+          const id = unit.auras.find((a) => getAugment(a) && a !== "sabotage" && (seen.get(a) ?? 0) === round && !(round && flying.some((f) => f.cell === cell)));
+          if (!id || flying.length >= MAX_FLYING) continue;
+          seen.set(id, round + 1);
+          flying.push({ cell, icon: stage.auraIcon(id) });
+        }
+      }
+      if (flying.length > 0) {
+        later(syn ? 260 : 80, () => stage.ink(b, "upgrades", flying.map((f) => f.cell), { texts: flying.map((f) => f.icon), point: stage.upgradesAt(side) }));
+        extra = Math.max(extra, 350);
+      }
+      const hurt = at.find((a) => a.unit.auras.includes("sabotage"));
+      if (hurt) {
+        const cut = hurt.unit.auraDetails?.find((d) => d.id === "sabotage")?.atk ?? 0;
+        later(120, () => stage.ink(b, "sabotage", [hurt.cell], { texts: [statText(cut, 0)] }));
+        extra = Math.max(extra, 450);
+      }
+    }
+    return extra;
+  };
+
+  /** Whoever is now at the front leaps there from its row. */
+  const stepUp = (was: Board, b: Board) => {
+    for (const side of ["player", "enemy"] as Side[]) {
+      b.slots[side].forEach((lane, l) => {
+        const front = lane[0];
+        const from = front ? findUnitCell(was, front.id)?.spot ?? 0 : 0;
+        if (!front || from <= 0) return;
+        const cell: Cell = { side, lane: l, spot: 0 };
+        stage.move(b, front.id, "leap", [cell], 1, from);
+        later(LEAP_MS, () => {
+          stage.ink(b, "land", [cell]);
+          if (!prefersReducedMotion()) stage.fx.shake(0.18, performance.now());
+        });
+      });
+    }
+  };
+
   /** Both front units lunge at each other. */
   const windup = (f: Frame) => {
     for (const ev of f.events) {
@@ -181,6 +264,16 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
       // Cleave / thorns / last breath are side effects, not lunges.
       if (ev.tag === "cleave" || ev.tag === "thorns" || ev.tag === "last-breath" || ev.tag === "pierce" || ev.tag === "volley") continue;
       stage.setPose(ev.attacker, "attack", POSE_MS.attack);
+      const a = findUnitCell(f.board, ev.attacker);
+      const t = findUnitCell(f.board, ev.target);
+      if (!a || !t) continue;
+      const quick = f.duration / WINDUP_MS;
+      if ((ev.opening ?? 0) > 0) {
+        stage.move(f.board, ev.attacker, "dash", [a, t], quick);
+        stage.ink(f.board, "charge", [a, t]);
+      }
+      // First strike: the slower one can only wait for the blow.
+      if (ev.tag === "first-strike") stage.move(f.board, ev.target, "grey", [t]);
     }
   };
 
@@ -208,6 +301,7 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
   const ability = (f: Frame): number => {
     /** Fallen units whose ability has been named this beat. */
     const named = new Set<string>();
+    const rallied = new Set<string>();
     const apply = liveBoard(f);
     let n = 0;
     let last = 0;
@@ -215,10 +309,8 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
       if (ev.type === "attack" && (ev.opening ?? 0) > 0) {
         const src = unitAt(f.board, ev.attacker);
         if (!src) continue;
-        stage.setPose(src.unit.id, "ability", POSE_MS.ability);
-        stage.fxAt(f.board, src.cell, "charge-up");
-        // Pulse the glow again so the wind-up reads across the whole beat.
-        later(350, () => stage.fxAt(f.board, src.cell, "charge-up"));
+        // It leans back until the beat ends, then runs (`windup`).
+        later(Math.max(0, f.duration - 300), () => stage.move(f.board, ev.attacker, "lean", [src.cell]));
         stage.abilityLabel(f.board, src.cell, `Charge +${ev.opening} dmg`);
         continue;
       }
@@ -233,34 +325,42 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
         const name = ev.label ?? (key === "guard" ? "Bodyguard" : key === "squire" ? "Pass the torch" : "Last rally");
         const scope = !ev.label && key === "knight" ? " all" : "";
         const via = ev.via?.length ? ` · Beacon ×${ampText(ev.amp ?? 1)}` : "";
-        if (key === "knight" || ev.label) stage.fxAt(f.board, src.cell, "rally");
         // A living supporter acts it out (Rally, Barrier, Lifebond); a fallen one is mid-fall.
         if (src.unit.hp > 0 && (key === "herald" || key === "warden" || key === "acolyte")) stage.setPose(src.unit.id, "ability", POSE_MS.ability);
         stage.abilityLabel(f.board, src.cell, `${name} ${gain}${scope}${via}`);
       }
-      // Allies receive one after another, so a Last rally can be followed.
-      const at = 300 + n++ * 140;
-      // A self-buff (Last light, an Acolyte giving its health away) has
-      // nothing to travel: it lands at once. Others fly from the source.
-      const self = ev.source === ev.unit;
-      const travels = !self && (key === "guard" || key === "squire" || key === "herald" || key === "acolyte" || key === "warden" || key === "medic");
-      // Source → each Beacon it passed (nearest first) → the unit it lands on.
+      // Allies receive one after another, so each gift can be followed.
+      const at = 80 + n++ * 140;
       const hops = [src.cell, ...(ev.via ?? []).flatMap((id) => findUnitCell(f.board, id) ?? []), cell];
-      const kind = key === "guard" || key === "acolyte" || key === "warden" ? "bodyguard" : "torch";
-      const relayedHops = travels && hops.length > 2;
-      if (relayedHops) relayHops(stage, later, f.board, hops, at);
-      else if (travels) later(at, () => stage.fxBetween(f.board, src.cell, cell, kind));
-      const lands = at + (relayedHops ? relayTime(hops) : travels ? 520 : 0);
+      const self = ev.source === ev.unit;
+      let lands = at;
+      if (!self && hops.length > 2) {
+        const amp = ev.amp ?? 1;
+        const share = (v: number, m: number) => Math.round((v / amp) * m);
+        lands += relayHops(stage, later, f.board, hops, at, (m) => statText(share(ev.atk, m), share(ev.hp, m), share(ev.shield ?? 0, m)), statText(ev.atk, ev.hp, ev.shield));
+      } else {
+        const name = giftOf(ev, key);
+        if (name === "pale") stage.move(f.board, ev.unit, "pale", [cell]);
+        else if (name) {
+          lands += LANDS[name];
+          // Last rally plays once, over everyone.
+          const cells =
+            name === "last-rally" ? [src.cell, ...f.events.flatMap((e) => (e.type === "buff" && e.source === ev.source ? findUnitCell(f.board, e.unit) ?? [] : []))]
+            : name === "feint" || name === "wisps" ? [cell]
+            : [src.cell, cell];
+          if (name !== "last-rally" || !rallied.has(ev.source)) later(at, () => stage.ink(f.board, name, cells));
+          rallied.add(ev.source);
+          if (name === "feint") later(at, () => stage.move(f.board, ev.unit, "coil", [cell]));
+        }
+      }
       last = Math.max(last, lands);
       later(lands, () => {
         apply(ev);
-        if (ev.hp > 0 || ev.shield) stage.fxAt(f.board, cell, "heal");
-        if (ev.atk > 0) stage.fxAt(f.board, cell, "merge");
         stage.fxAt(f.board, cell, "stat-gain", { text: statText(ev.atk, ev.hp, ev.shield) });
       });
     }
     // Leave the last gain on screen long enough to read before moving on.
-    return Math.max(0, last + 500 - ABILITY_MS);
+    return Math.max(0, last + 480 - f.duration);
   };
 
   /** The blows land: impact, slashes, numbers, hit/death poses, shake. Returns extra hold (ms). */
@@ -281,11 +381,26 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
     // A main blow's block glints now; its amount rides on the damage number
     // below (a side hit's goes with its own number when it lands).
     const blockedOn = new Map<string, number>();
+    /** Whose block was armour alone (its chip flies off the number), not a shield. */
+    const armoured = new Set<string>();
+    /** What stopped part of a blow: a shield's plates, or armour (cracked, against a breaker). */
+    const guardFx = (ev: AttackEvent, at: Cell | null) => {
+      const from = unitAt(f.board, ev.attacker)?.unit;
+      const target = at && f.board.slots[at.side][at.lane][at.spot];
+      if (!at || !target) return;
+      if (ev.shieldLeft !== undefined) stage.ink(f.board, "soak", [at]);
+      const t = target.traits;
+      if ((from?.traits?.breaker ?? 0) > 0 && ((t?.damageReduction ?? 0) > 0 || (t?.minArmour ?? 0) > 0 || (target.shieldLeft ?? t?.shield ?? 0) > 0)) stage.ink(f.board, "plate", [at]);
+    };
+    /** Blocked by armour alone: not a shield, nor a blow it endured. */
+    const byArmour = (ev: AttackEvent) => (ev.blocked ?? 0) > 0 && ev.shieldLeft === undefined && !ev.endured;
     for (const ev of attacks) {
-      if (ev.blocked && ev.blocked > 0) {
+      if (ev.tag === "dodge") continue;
+      guardFx(ev, findUnitCell(f.board, ev.target));
+      if (ev.blocked && ev.blocked > 0 && !ev.endured) {
         blockedOn.set(ev.target, (blockedOn.get(ev.target) ?? 0) + ev.blocked);
-        const at = findUnitCell(f.board, ev.target);
-        if (at) stage.fxAt(f.board, at, "block");
+        if (byArmour(ev)) armoured.add(ev.target);
+        else armoured.delete(ev.target);
       }
     }
     // Lifesteal on a unit that was also hit this beat: one number, not two.
@@ -311,40 +426,38 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
     if (all.some((e) => (e.blocked ?? 0) > 0)) sfx("block");
     // Deaths from the main blows now; a side hit's victim is announced when
     // that hit lands, after its own line.
-    const mainKills = new Set(attacks.filter((e) => e.tag !== "dodge" && dying.has(e.target)).map((e) => e.target));
+    /** Health left as the blows land, in order: a unit falls to the one that empties it, not to one it endured. */
+    const left = new Map<string, number>();
+    const takes = (ev: AttackEvent): boolean => {
+      const was = left.get(ev.target) ?? unitAt(f.board, ev.target)?.unit.hp ?? 0;
+      left.set(ev.target, was - ev.damage);
+      return was > 0 && was - ev.damage <= 0 && dying.has(ev.target);
+    };
+    const mainKills = new Set(attacks.filter((e) => takes(e)).map((e) => e.target));
     for (const id of mainKills) {
       const u = unitAt(f.board, id)?.unit;
       if (u) stage.pushFeed("death", fallText(stage.nameOf(u)));
     }
     // Just after the impact, so the fall reads as its consequence.
-    if (dying.size > 0) raw(() => sfx("death"), 90);
+    const freeze = mainKills.size > 0 && !prefersReducedMotion() ? KILL_FREEZE_MS : 0;
+    if (dying.size > 0) raw(() => sfx("death"), 90 + stage.scaled(freeze));
     for (const ev of attacks) {
-      // Evasion: the target sidesteps — afterimages and "DODGE!", no slash,
-      // number or flinch for a miss.
+      // Evasion: the target is gone in a puff of ink; no slash, number or flinch for a miss.
       if (ev.tag === "dodge") {
         const at = findUnitCell(f.board, ev.target);
-        if (at) stage.fxAt(f.board, at, "dodge");
-        stage.setPose(ev.target, "dodge", POSE_MS.dodge);
+        if (at) {
+          stage.ink(f.board, "smoke", [at], { texts: ["Dodge!"] });
+          stage.move(f.board, ev.target, "gone", [at]);
+        }
         abilityFired = true;
         continue;
       }
-      if (ev.tag === "first-strike" || ev.tag === "charge") {
-        const at = findUnitCell(f.board, ev.attacker);
-        if (at) stage.fxAt(f.board, at, "first-strike");
-      }
       dmg.set(ev.target, (dmg.get(ev.target) ?? 0) + ev.damage);
       biggest = Math.max(biggest, ev.damage);
-      const from = findUnitCell(f.board, ev.attacker);
-      const to = findUnitCell(f.board, ev.target);
-      const canvas = stage.canvas();
-      const a = canvas && from && cellCenter(canvas, f.board, from);
-      const b = canvas && to && cellCenter(canvas, f.board, to);
-      if (a && b) {
-        stage.fx.add(
-          { kind: "impact", x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, size: a.size },
-          performance.now(),
-        );
-      }
+      // Impale: one line through everyone it hits, as the blow lands.
+      const through = extras.filter((e) => e.tag === "pierce" && e.attacker === ev.attacker).map((e) => e.target);
+      const line = [ev.attacker, ev.target, ...through].flatMap((id) => findUnitCell(f.board, id) ?? []);
+      if (through.length > 0 && line.length > 2) stage.ink(f.board, "impale", line);
     }
     /**
      * Endure: a killing blow left the unit on 1 health. Without a beat of its
@@ -358,7 +471,8 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
       const aug = stage.augmentsOf(u.side);
       const source = ENDURE_AUGMENTS.find((id) => aug.active.includes(id));
       const name = source ? getAugment(source)?.name : undefined;
-      stage.fxAt(f.board, at, "rebirth");
+      stage.setPose(ev.target, "melt", POSE_MS.melt);
+      stage.ink(f.board, "undying", [at]);
       stage.abilityLabel(f.board, at, `${name ?? "Endure"}: survives on 1♥`);
     };
     const endured = attacks.filter((e) => e.endured);
@@ -371,51 +485,96 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
         healedOn.set(ev.unit, (healedOn.get(ev.unit) ?? 0) + ev.amount);
       }
     }
+    const fallen = [...mainKills].flatMap((id) => findUnitCell(f.board, id) ?? []);
+    if (fallen.length > 0) stage.ink(f.board, "dark", fallen);
     for (const [id, amount] of dmg) {
       const cell = findUnitCell(f.board, id);
-      const lethal = dying.has(id);
+      const lethal = mainKills.has(id);
       if (cell) {
-        stage.fxAt(f.board, cell, "slash");
-        stage.fxAt(f.board, cell, "damage", { amount, lethal, blocked: blockedOn.get(id), healed: healedOn.get(id) });
-        if (lethal) stage.fxAt(f.board, cell, "death");
+        const executed = attacks.some((e) => e.target === id && e.tag === "executioner");
+        // Hearts, not cuts, on a Kawaii unit.
+        if (cuteSide(cell.side)) stage.fxAt(f.board, cell, "slash");
+        else stage.ink(f.board, executed ? "cross" : lethal ? "kill" : amount >= BIG_HIT ? "big" : "hit", [cell], { seed: 1 + (blows++ % 7) });
+        stage.fxAt(f.board, cell, "damage", { amount, lethal, blocked: blockedOn.get(id), healed: healedOn.get(id), chip: armoured.has(id) });
       }
       if (lethal) bountyPop(f.board, attacks.filter((e) => e.target === id && e.tag !== "dodge" && e.damage > 0).pop()?.attacker);
-      stage.setPose(id, lethal ? "dying" : "hit", lethal ? POSE_MS.dying : POSE_MS.hit);
+      if (!lethal) {
+        stage.setPose(id, "hit", POSE_MS.hit);
+        continue;
+      }
+      // The killing blow holds it a moment, white and thrown back, then it falls.
+      const fall = () => {
+        if (cell) stage.fxAt(f.board, cell, "death");
+        stage.setPose(id, "dying", POSE_MS.dying);
+      };
+      if (freeze > 0 && cell) {
+        stage.setPose(id, "hit", KILL_FREEZE_MS + 40);
+        stage.move(f.board, id, "struck", [cell]);
+        later(freeze, fall);
+      } else fall();
     }
     // Side hits (Overflow, Thorns, Riposte, Last breath) play one after
     // another once the main blows have registered, so each target's damage is
     // readable on its own: the Overflow shockwave only sets off after the
     // first target's number is up, and its damage lands when it arrives.
     let t = EXTRA_GAP_MS;
+    const rains = new Map<string, number>();
+    let pierced = 0;
+    /** The unit this attacker's main blow hit, for a blow that carries on from it. */
+    const firstHit = (id: string) => {
+      const first = attacks.find((a) => a.attacker === id)?.target;
+      return first ? findUnitCell(f.board, first) : null;
+    };
     for (const ev of extras) {
       const src = unitAt(f.board, ev.attacker);
       const cell = findUnitCell(f.board, ev.target);
       if (!src || !cell) continue;
-      const lethal = dying.has(ev.target);
+      const lethal = takes(ev);
       const overflow = ev.tag === "cleave" && src.unit.key === "berserker";
       const riposte = ev.tag === "thorns" && src.unit.key === "skirmisher" && (src.unit.traits?.riposte ?? 0) > 0;
       const retaliate = ev.tag === "thorns" && (src.unit.traits?.reflect ?? 0) > 0;
       const volley = ev.tag === "volley";
       if (overflow || riposte || retaliate || volley) abilityFired = true;
-      const start = t;
-      const lands = overflow ? start + OVERFLOW_TRAVEL_MS : volley ? start + ARROW_MS : start;
+      // Rain of arrows falls on both at once; an Impale's blows land with the line, beside the main one.
+      const rain = volley && (src.unit.traits?.volleySplash ?? 0) > 0;
+      const rained = rain ? rains.get(ev.attacker) : undefined;
+      const pierce = ev.tag === "pierce";
+      const lofted = volley && !rain && volleys++ % 2 === 0;
+      const start = rained ?? (pierce ? 60 + 90 * pierced++ : t);
+      if (rain) rains.set(ev.attacker, start);
+      const travel = overflow ? OVERFLOW_TRAVEL_MS : rain ? 360 : lofted ? 400 : volley ? 160 : ev.tag === "last-breath" ? 250 : riposte ? 210 : retaliate ? 200 : ev.tag === "cleave" ? 100 : 0;
+      const lands = start + travel;
       later(start, () => {
         if (overflow) {
-          // The shockwave carries on from the unit it just killed.
-          const first = attacks.find((a) => a.attacker === ev.attacker)?.target;
-          const from = (first && findUnitCell(f.board, first)) || src.cell;
-          stage.fxBetween(f.board, from, cell, "overflow");
-          stage.abilityLabel(f.board, src.cell, `Overflow ${ev.damage} carries on`);
-        } else if (riposte) stage.abilityLabel(f.board, src.cell, `Riposte ${ev.damage} dmg`);
+          // The axe carries on from the unit it just killed.
+          stage.ink(f.board, "overflow", [firstHit(ev.attacker) ?? src.cell, cell]);
+          stage.abilityLabel(f.board, src.cell, ev.damage > 0 ? `Overflow ${ev.damage}` : "Overflow blocked");
+        } else if (ev.tag === "cleave") stage.ink(f.board, "cleave", [firstHit(ev.attacker) ?? src.cell, cell]);
+        else if (ev.tag === "last-breath") {
+          const canvas = stage.canvas();
+          const box = canvas && unitBox(canvas, f.board, src.cell);
+          const mastered = isMastered(src.unit.merges, levelCapOf(f.board));
+          if (box) stage.ink(f.board, "ghost", [src.cell, cell], { ghost: { key: src.unit.key, side: src.cell.side, mastered, box } });
+        } else if (riposte) {
+          // Gone, a stab from behind its attacker, and home.
+          stage.setPose(ev.attacker, "attack", 440);
+          stage.move(f.board, ev.attacker, "behind", [src.cell, cell]);
+          stage.ink(f.board, "smoke", [src.cell]);
+          later(480, () => stage.ink(f.board, "smoke", [src.cell]));
+          stage.abilityLabel(f.board, src.cell, ev.damage > 0 ? `Riposte ${ev.damage} dmg` : "Riposte blocked");
+        }
         else if (retaliate) {
           stage.setPose(ev.attacker, "ability", POSE_MS.ability);
-          stage.abilityLabel(f.board, src.cell, `Retaliate ${ev.damage} dmg`);
+          stage.ink(f.board, retaliates++ % 2 ? "retaliate-b" : "retaliate-a", [src.cell, cell]);
+          stage.abilityLabel(f.board, src.cell, ev.damage > 0 ? `Retaliate ${ev.damage} dmg` : "Retaliate blocked");
         }
-        else if (ev.tag === "pierce") stage.abilityLabel(f.board, src.cell, `Impale ${ev.damage}`);
-        else if (volley) {
+        else if (ev.tag === "pierce") stage.abilityLabel(f.board, src.cell, ev.damage > 0 ? `Impale ${ev.damage}` : "Impale blocked");
+        else if (volley && rained === undefined) {
           // The Archer draws and looses over its own front unit.
           stage.setPose(ev.attacker, "ability", POSE_MS.ability);
-          stage.fxBetween(f.board, src.cell, cell, "arrow");
+          const second = rain ? extras.find((e) => e !== ev && e.attacker === ev.attacker && e.tag === "volley") : undefined;
+          const behind = second && findUnitCell(f.board, second.target);
+          stage.ink(f.board, rain ? "rain" : lofted ? "volley-b" : "volley-c", [src.cell, cell, ...(behind ? [behind] : [])]);
           stage.abilityLabel(f.board, src.cell, `Volley ${ev.damage}`);
         }
       });
@@ -425,62 +584,70 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
         if (target) {
           const how = ev.tag === "cleave" ? " carries on into " : ev.tag === "thorns" ? " strikes back at " : ev.tag === "pierce" ? " impales " : ev.tag === "volley" ? " shoots " : " lands a parting blow on ";
           stage.pushFeed("hit", [stage.nameOf(src.unit), how, stage.nameOf(target), ` for ${ev.damage}`]);
-          if (lethal && !mainKills.has(ev.target)) stage.pushFeed("death", fallText(stage.nameOf(target)));
+          if (lethal) stage.pushFeed("death", fallText(stage.nameOf(target)));
         }
         if (volley) sfx("hit");
-        if (ev.tag === "pierce" || volley) stage.fxAt(f.board, cell, volley ? "impact" : "slash");
-        else {
-          const kind = ev.tag as "cleave" | "thorns" | "last-breath";
-          stage.fxAt(f.board, kind === "last-breath" ? src.cell : cell, kind);
-        }
-        if (!dmg.has(ev.target) || overflow) stage.setPose(ev.target, lethal ? "dying" : "hit", lethal ? POSE_MS.dying : POSE_MS.hit);
-        if (ev.blocked) stage.fxAt(f.board, cell, "block");
-        stage.fxAt(f.board, cell, "damage", { amount: ev.damage, lethal, blocked: ev.blocked });
+        if (ev.tag === "thorns" && !riposte && !retaliate) stage.fxAt(f.board, cell, "thorns");
+        else if (cuteSide(cell.side)) stage.fxAt(f.board, cell, "slash");
+        else if (lethal || pierce || volley) stage.ink(f.board, lethal ? "kill" : "hit", [cell], { seed: 1 + (blows++ % 7) });
+        if (lethal || !dmg.has(ev.target) || overflow) stage.setPose(ev.target, lethal ? "dying" : "hit", lethal ? POSE_MS.dying : POSE_MS.hit);
+        guardFx(ev, cell);
+        stage.fxAt(f.board, cell, "damage", { amount: ev.damage, lethal, blocked: ev.endured ? undefined : ev.blocked, chip: byArmour(ev) });
         if (lethal) stage.fxAt(f.board, cell, "death");
-        if (lethal && !mainKills.has(ev.target) && ev.damage > 0) bountyPop(f.board, ev.attacker);
+        if (lethal && ev.damage > 0) bountyPop(f.board, ev.attacker);
         if (overflow && !prefersReducedMotion()) stage.fx.shake(0.35, performance.now());
         if (ev.endured) rebirth(ev);
       });
-      t = lands + EXTRA_STEP_MS;
+      t = pierce ? Math.max(t, lands + EXTRA_STEP_MS) : lands + EXTRA_STEP_MS;
     }
     let healAt = extras.length > 0 ? t : 160;
+    let healEnd = 0;
     for (const ev of f.events) {
       if (ev.type !== "heal") continue;
       const cell = findUnitCell(f.board, ev.unit);
       if (!cell) continue;
       // A Mend relayed by Beacons travels there first, bouncing off each.
       const healer = ev.source ? findUnitCell(f.board, ev.source) : null;
+      let lands = healAt;
+      const giver = healer && f.board.slots[healer.side][healer.lane][healer.spot];
+      if (giver && giver.hp > 0) later(healAt, () => stage.setPose(giver.id, "ability", POSE_MS.ability));
       if (healer && ev.via?.length) {
         const hops = [healer, ...ev.via.flatMap((id) => findUnitCell(f.board, id) ?? []), cell];
-        relayHops(stage, later, f.board, hops, healAt);
-        healAt += relayTime(hops);
+        const amp = ev.amp ?? 1;
+        lands += relayHops(stage, later, f.board, hops, healAt, (m) => statText(0, Math.max(1, Math.round((ev.amount / amp) * m))), statText(0, ev.amount));
+      } else if (healer) {
+        later(healAt, () => stage.ink(f.board, "mend", [healer, cell], { cut: ev.cut }));
+        lands += LANDS.mend;
+      } else {
+        // Lifesteal: the life runs back from whoever it hit.
+        const hit = [...attacks, ...extras].find((a) => a.attacker === ev.unit && a.damage > 0)?.target;
+        const from = hit && findUnitCell(f.board, hit);
+        if (from) {
+          later(healAt, () => stage.ink(f.board, "steal", [from, cell]));
+          lands += 200;
+        }
       }
       // Already shown under this unit's damage number: just apply it.
       if (healedOn.has(ev.unit) && !ev.source) {
-        later(healAt, () => apply(ev));
+        later(lands, () => apply(ev));
         continue;
       }
-      later(healAt, () => {
+      later(lands, () => {
         apply(ev);
         stage.fxAt(f.board, cell, "heal", { amount: ev.amount });
         // A Medic's Mend: name it on the feed (lifesteal heals carry no source).
         const healer = ev.source ? unitAt(f.board, ev.source)?.unit : undefined;
         const target = f.board.slots[cell.side][cell.lane][cell.spot];
         if (healer && target) {
-          if (healer.hp > 0) stage.setPose(healer.id, "ability", POSE_MS.ability);
-          stage.fxAt(f.board, findUnitCell(f.board, healer.id) ?? cell, "rally");
-          for (const id of ev.via ?? []) {
-            const at = findUnitCell(f.board, id);
-            if (at) stage.fxAt(f.board, at, "merge");
-          }
           const via = ev.via?.length ? ` (Beacon ×${ampText(ev.amp ?? 1)})` : "";
           stage.pushFeed("ability", [stage.nameOf(healer), " mends ", stage.nameOf(target), ` +${ev.amount}♥${via}${ev.cut ? ` (🥀 −${ev.cut})` : ""}`]);
         }
       });
+      healEnd = Math.max(healEnd, lands);
       healAt += 120;
     }
-    /** Hold the beat until the last side hit or heal has been on screen a moment. */
-    const sequenceHold = Math.max(0, Math.max(t, healAt) + 350 - f.duration);
+    /** Hold the beat until the last side hit or heal has been on screen a moment (nothing to wait for: move on). */
+    const sequenceHold = t > EXTRA_GAP_MS || healEnd > 0 ? Math.max(0, Math.max(t, healEnd) + 350 - f.duration) : 0;
     const total = [...dmg.values()].reduce((x, y) => x + y, 0);
     if (!prefersReducedMotion() && total > 0) {
       const intensity = Math.min(0.7, 0.1 + total / 60 + (dying.size > 0 ? 0.2 : 0));
@@ -488,7 +655,7 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
     }
     const big = biggest >= BIG_HIT || dying.size > 0;
     const stop = big && !prefersReducedMotion() ? HIT_STOP_MS : 0;
-    return Math.max(stop + (abilityFired ? ABILITY_HOLD_MS : 0), sequenceHold);
+    return freeze + Math.max(stop + (abilityFired ? ABILITY_HOLD_MS : 0), sequenceHold);
   };
 
   // Frames are chained rather than all scheduled up front at absolute
@@ -499,13 +666,15 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
     const frame = frames[i++];
     stage.showBoard(frame.board);
     let wait = stage.scaled(frame.duration);
+    if (frame.kind === "settle" && i > 1) stepUp(frames[i - 2].board, frame.board);
     if (frame.kind === "windup") windup(frame);
     else if (frame.kind === "clash") wait += stage.scaled(clash(frame));
     else if (frame.kind === "ability") wait += stage.scaled(ability(frame));
     timer = window.setTimeout(step, wait);
   };
 
-  timer = window.setTimeout(step, stage.scaled(REVEAL_MS));
+  const opened = frames.length > 0 ? reveal(frames[0].board) : 0;
+  timer = window.setTimeout(step, stage.scaled(REVEAL_MS + opened));
   return () => {
     clearTimeout(timer);
     fxTimers.forEach(clearTimeout);

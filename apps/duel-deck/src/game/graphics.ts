@@ -36,6 +36,18 @@ export function canvasDpr(): number {
   return level === "high" ? d : Math.min(d, 2);
 }
 
+/** Sharpest the board is drawn once this device has shown it can't keep up (`easeBoard`). */
+let boardMax = Infinity;
+/** The board's pixel ratio: 2 at most in a battle, where everything moves (a 3x phone draws under half the pixels). */
+export const boardDpr = (battle: boolean): number => Math.min(canvasDpr(), battle ? 2 : Infinity, boardMax);
+/** The board is running slow: draw it less sharply from here on. False when it's as low as it goes. */
+export function easeBoard(battle: boolean): boolean {
+  const next = boardDpr(battle) > 2 ? 2 : 1.5;
+  if (next >= boardDpr(battle)) return false;
+  boardMax = next;
+  return true;
+}
+
 /** A glow's blur radius, or none below High. */
 export const glow = (blur: number): number => (level === "high" ? blur : 0);
 

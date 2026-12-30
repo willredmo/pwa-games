@@ -6,7 +6,7 @@ import { prefersReducedMotion, type PoseState } from "../../board/anim";
 import type { FxLayer } from "../../board/fx";
 import { draw, type RenderState } from "../../board/render";
 import { overlayOpen } from "../overlayOpen";
-import { maxFps, stillFps } from "../../game/graphics";
+import { easeBoard, maxFps, stillFps } from "../../game/graphics";
 
 /**
  * The board growing into a battle and shrinking back out (the FLIP on
@@ -18,6 +18,10 @@ export const BOARD_ZOOM_MS = 700;
 /** Board redraw intervals: while anything moves (60 fps), and while only the idle bob does (30, or 15 with no idle motion). */
 const frameMsMoving = () => 1000 / maxFps();
 const frameMsStill = () => 1000 / stillFps();
+
+/** Out of this many battle frames, half slower than this (ms) means the device is struggling. */
+const SLOW_SAMPLE = 60;
+const SLOW_FRAME_MS = 25;
 
 /** What Game renders into each frame: the render state, minus the clock, poses and fx. */
 export type BoardView = Omit<RenderState, "time" | "poses" | "fx">;
@@ -84,6 +88,18 @@ export function useBoardLoop(
   useEffect(() => {
     let raf = 0;
     let last = -Infinity;
+    // A fight that can't hold about 40 frames a second gets a less sharp board (see `easeBoard`).
+    let slow = 0;
+    let counted = 0;
+    const watch = (gap: number) => {
+      // A pause (another tab, a long task) says nothing about drawing.
+      if (gap > 250) return;
+      counted++;
+      if (gap > SLOW_FRAME_MS) slow++;
+      if (counted < SLOW_SAMPLE) return;
+      if (slow > SLOW_SAMPLE / 2) easeBoard(true);
+      slow = counted = 0;
+    };
     const anyPoseRunning = (now: number) => {
       const poses = posesRef.current;
       for (const id in poses) if (now < poses[id].start + poses[id].duration) return true;
@@ -100,6 +116,7 @@ export function useBoardLoop(
       if (covered && !moving) return;
       // A little under the interval, so a 60 Hz screen doesn't skip every other frame.
       if (now - last < (moving && !covered ? frameMsMoving() : frameMsStill()) - 4) return;
+      if (view.battle && !covered) watch(now - last);
       last = now;
       draw(canvas, { ...view, time: performance.now(), poses: posesRef.current, fx: fxRef.current });
     };
