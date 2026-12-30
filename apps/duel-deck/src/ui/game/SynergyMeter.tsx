@@ -2,6 +2,7 @@
 // class bonus (Full Assault, Iron Line, Sanctuary), one pip per slot.
 
 import { capacityOf, sideUnits } from "../../engine/board";
+import { ClassMark } from "../ClassMark";
 import { ARCHETYPES, SYNERGIES, SYNERGY_MIN, UNITS, synergyOf } from "../../engine/units";
 import type { Archetype, Board } from "../../engine/types";
 import { PLAYER } from "../../game/match";
@@ -34,7 +35,7 @@ export function SynergyMeter({ goal, compact }: { goal: SynergyGoal; compact?: b
       }. ${syn.text}`;
   return (
     <span className={`syn-meter syn-meter--${goal.cls}${goal.done ? " syn-meter--done" : ""}`} title={title} aria-label={title}>
-      <span aria-hidden="true">{syn.icon}</span>
+      {compact ? <ClassMark cls={goal.cls} /> : <span aria-hidden="true">{syn.icon}</span>}
       {compact && <span className="syn-meter__count" aria-hidden="true">{goal.done ? "✓" : `${goal.have}/${goal.cap}`}</span>}
       {!compact && <span className="syn-meter__pips" aria-hidden="true">
         {goal.pips.map((p, i) => (

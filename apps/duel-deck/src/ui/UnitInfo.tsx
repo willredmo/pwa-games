@@ -1,9 +1,11 @@
 import { cardOf, cardStats } from "../game/cards";
 import type { Unit, UnitTraits } from "../engine/types";
 import { displayName, kawaiiName } from "../game/kawaii";
-import { ARCHETYPES, MAX_LEVEL, SYNERGIES, UNITS, isMastered, levelOf } from "../engine/units";
+import { ClassTag } from "./ClassMark";
+import { MAX_LEVEL, SYNERGIES, UNITS, isMastered, levelOf } from "../engine/units";
 import { getAugment } from "../game/augments";
 import { abilityText, type Live } from "../game/describe";
+import { statText } from "./StatText";
 import { UnitPortrait } from "./UnitPortrait";
 
 // Hover card for a unit on the board: its numbers now, its numbers before any
@@ -183,12 +185,12 @@ export function UnitInfo({
       </div>
       <div className="unit-info__base">
         Level {levelOf(unit.merges)}
-        {levelOf(unit.merges) === cap ? " (max)" : ""} · Base ⚔{unit.baseAtk} ♥{unit.baseMaxHp}
-        {UNITS[unit.key] && ` · ${ARCHETYPES[UNITS[unit.key].archetype].icon} ${ARCHETYPES[UNITS[unit.key].archetype].name}`}
+        {levelOf(unit.merges) === cap ? " (max)" : ""} · Base {statText(`⚔${unit.baseAtk} ♥${unit.baseMaxHp}`)}
+        {UNITS[unit.key] && <> · <ClassTag cls={UNITS[unit.key].archetype} /></>}
       </div>
       {UNITS[unit.key]?.mastery && (
         <div className={`unit-info__mastery${isMastered(unit.merges, cap) ? " unit-info__mastery--on" : ""}`}>
-          {isMastered(unit.merges, cap) ? "★ Mastered" : `★ Level ${cap}: ${UNITS[unit.key].mastery}`}
+          {isMastered(unit.merges, cap) ? "★ Mastered" : statText(`★ Level ${cap}: ${UNITS[unit.key].mastery}`)}
         </div>
       )}
       {toKnight != null && toKnight > 0 && (
@@ -200,7 +202,7 @@ export function UnitInfo({
       {UNITS[unit.key]?.ability && (
         <div className="unit-info__line">
           <span className="unit-info__src">✦ {UNITS[unit.key].ability!.name}</span>
-          <span className="unit-info__fx">{abilityText(unit.key, { unit, live, cap })}</span>
+          <span className="unit-info__fx">{statText(abilityText(unit.key, { unit, live, cap }))}</span>
         </div>
       )}
       {details.map((d, i) => {
@@ -217,7 +219,7 @@ export function UnitInfo({
         return (
           <div className="unit-info__line" key={`${d.id}-${i}`}>
             <span className="unit-info__src">{label}</span>
-            <span className="unit-info__fx">{fx}</span>
+            <span className="unit-info__fx">{statText(fx)}</span>
           </div>
         );
       })}
@@ -247,11 +249,11 @@ function UnitInfoCompact({ unit, dock, toKnight, cap, live }: { unit: Unit; live
       </div>
       <div className="unit-info__base">
         {level === cap ? "★ MAX" : level > cap ? `★ Lv${level}` : `Lv${level}`}
-        {st && ` · ${ARCHETYPES[st.archetype].icon} ${ARCHETYPES[st.archetype].name}`}
+        {st && <> · <ClassTag cls={st.archetype} /></>}
         {st?.ability && ` · ✦ ${st.ability.name}`}
         {toKnight != null && toKnight > 0 && ` · ⚜ ${toKnight} to Knight`}
       </div>
-      {st?.ability && <div className="unit-info__ability-text">{abilityText(unit.key, { unit, live, cap })}</div>}
+      {st?.ability && <div className="unit-info__ability-text">{statText(abilityText(unit.key, { unit, live, cap }))}</div>}
       {icons && <div className="unit-info__icons">{icons}</div>}
     </div>
   );
@@ -296,8 +298,8 @@ export function OfferInfo({
           </span>
         </div>
         <div className="unit-info__base">
-          {ARCHETYPES[u.archetype].icon} {ARCHETYPES[u.archetype].name}
-          {u.ability && ` · ✦ ${u.ability.name}: ${abilityText(unitKey, { cap, live, merges })}`}
+          <ClassTag cls={u.archetype} />
+          {u.ability && statText(` · ✦ ${u.ability.name}: ${abilityText(unitKey, { cap, live, merges })}`)}
         </div>
       </div>
     );
@@ -322,11 +324,11 @@ export function OfferInfo({
       </div>
       <div className="unit-info__base">{u.role}</div>
       <div className="unit-info__class">
-        {ARCHETYPES[u.archetype].icon} {ARCHETYPES[u.archetype].name} class · 5 of this class on your row get{" "}
+        <ClassTag cls={u.archetype} /> class · 5 of this class on your row get{" "}
         <strong>
           {SYNERGIES[u.archetype].icon} {SYNERGIES[u.archetype].name}
         </strong>
-        : {SYNERGIES[u.archetype].text}
+        : {statText(SYNERGIES[u.archetype].text)}
       </div>
       {u.ability && (
         <div className="unit-info__ability">
@@ -334,11 +336,11 @@ export function OfferInfo({
             <span className="unit-info__ability-name">✦ {u.ability.name}</span>
             <span className="unit-info__ability-trigger">{u.ability.trigger}</span>
           </div>
-          <div className="unit-info__ability-text">{abilityText(unitKey, { cap, live, merges })}</div>
-          {u.ability.scaling && <div className="unit-info__ability-scaling">↑ {u.ability.scaling}</div>}
+          <div className="unit-info__ability-text">{statText(abilityText(unitKey, { cap, live, merges }))}</div>
+          {u.ability.scaling && <div className="unit-info__ability-scaling">↑ {statText(u.ability.scaling)}</div>}
           {u.mastery && (
             <div className="unit-info__ability-scaling">
-              ★ Level {cap}: {u.mastery}
+              ★ Level {cap}: {statText(u.mastery)}
             </div>
           )}
         </div>

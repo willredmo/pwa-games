@@ -1442,7 +1442,9 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): 
   // Every unit draws in ink (board/ink.ts), except a side in Kawaii or Bloody: those styles
   // dress up the chibi art (board/chibi.ts), which draws nothing while it loads. The shapes
   // below are for a unit without it, or when it can't load.
-  if (drawInk(ctx, { ...o, mastered: o.mastered || o.masteredArt })) return;
+  if (drawInk(ctx, { ...o, mastered: o.mastered || o.masteredArt, flair: o.sideways })) return;
+  // The other art has no moves of its own for these two: a hop, and the usual entrance.
+  if (o.pose === "victory" || o.pose === "rise") o = { ...o, pose: o.pose === "victory" ? "merge" : "spawn" };
   if (drawChibi(ctx, { ...o, mastered: o.mastered || o.masteredArt, paintWounds: (c, w) => drawWounds(c, 30, w, o.seed) })) return;
   const { key, pose, t, time, seed } = o;
   const cute = cuteSide(o.side);

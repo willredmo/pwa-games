@@ -1,7 +1,8 @@
 import type { Side } from "../engine/types";
 import { bloodySide, cuteSide } from "./looks";
-import { INK_UNITS, type InkMove } from "./ink-art";
-import { clamp01, easeOutBack, easeOutCubic, prefersReducedMotion, pulse, type Pose } from "./anim";
+import { INK_FLOOR, INK_UNITS, type InkMove } from "./ink-art";
+import { drawVictory, victoryAt, type VictoryFrame } from "./victory";
+import { clamp01, easeInOutSine, easeOutBack, easeOutCubic, prefersReducedMotion, pulse, type Pose } from "./anim";
 
 // The ink units (design/guard2, the user's chosen look): every unit is a small
 // program of brush strokes, no pictures. This file turns the game's poses into
@@ -140,6 +141,8 @@ export interface InkOpts {
   tall?: number;
   /** Where its feet stand (CSS y), when not at the box's usual line. */
   feet?: number;
+  /** Room around it for a victory move's coins, sparks and dust (the front pair; not a queue row). */
+  flair?: boolean;
 }
 
 const idOf = (key: string, mastered?: boolean) => {
@@ -160,6 +163,7 @@ export function drawInk(ctx: CanvasRenderingContext2D, o: InkOpts): boolean {
   let at = time > 0 ? time / 1000 + (seed % 97) * 0.37 : 0;
   // Sharing one canvas between all still copies of a unit; moving ones have their own.
   let who = time > 0 ? `${seed}` : "still";
+  let vic: VictoryFrame | null = null;
   let X = 0, Y = 0, turn = 0, S = 1, SX = 1, SY = 1, A = 1, flash = 0, glow = 0;
   const hop = (height: number, beat: number) => {
     const up = Math.sin(Math.PI * beat) * amp, land = 1 - up;
@@ -187,10 +191,27 @@ export function drawInk(ctx: CanvasRenderingContext2D, o: InkOpts): boolean {
     case "hit": {
       const p = pulse(Math.min(1, t * 1.6));
       flash = (1 - easeOutCubic(t)) * 0.7;
-      SY = 1 - 0.1 * p;
-      SX = 1 + 0.07 * p;
-      X = -6 * p;
-      turn = -0.1 * Math.sin(Math.PI * Math.min(1, t * 1.4));
+      // A flinch, not a shove (the user's call, 2.1.2).
+      SY = 1 - 0.06 * p;
+      SX = 1 + 0.04 * p;
+      X = -2.5 * p;
+      turn = -0.04 * Math.sin(Math.PI * Math.min(1, t * 1.4));
+      break;
+    }
+    case "rise":
+      // The death, backwards: the puddle runs back up into the unit.
+      move = "death";
+      at = DEATH_END * (1 - easeInOutSine(clamp01(t)));
+      break;
+    case "victory": {
+      const v = victoryAt(o.key, clamp01(t));
+      if (!v) break;
+      vic = v;
+      if (v.move !== "idle") {
+        move = v.move;
+        at = v.at;
+      }
+      who = `${seed}v`;
       break;
     }
     case "spawn":
@@ -228,14 +249,21 @@ export function drawInk(ctx: CanvasRenderingContext2D, o: InkOpts): boolean {
     default:
   }
   if (A <= 0) return true;
-  if (move !== "idle" && time <= 0) who = `${seed}`;
+  if (move !== "idle" && time <= 0 && !vic) who = `${seed}`;
 
   const k = scaleOf(o);
+  INK_FLOOR.shadow = !vic;
   const s = paint(id, o.side === "enemy" ? 1 : 0, who, move, at, k * pixels(ctx));
+  INK_FLOOR.shadow = true;
   if (!s) return false;
   ctx.save();
   ctx.globalAlpha *= A;
   place(ctx, o.cx, o.feet ?? o.cy + o.size * FEET_AT, k, o.side);
+  if (vic) {
+    drawVictory(ctx, o.key, clamp01(t), vic, !!o.flair, () => blit(ctx, s));
+    ctx.restore();
+    return true;
+  }
   if (glow > 0) {
     ctx.save();
     ctx.globalAlpha *= Math.min(1, glow) * 0.55;

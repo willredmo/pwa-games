@@ -1,6 +1,7 @@
 import type { Board, Shape, Side, Unit } from "../engine/types";
 import { capacityOf } from "../engine/board";
-import { MAX_LEVEL, levelOf } from "../engine/units";
+import { MAX_LEVEL, UNITS, levelOf } from "../engine/units";
+import { drawClassMark } from "./class-marks";
 import { levelCapOf } from "../engine/board";
 import {
   activePose,
@@ -150,7 +151,8 @@ export type TargetKind =
   | "replace"
   | "reorder"
   | "merge-or-move"
-  | "merge-or-add";
+  | "merge-or-add"
+  | "upgrade";
 
 /** Colour and badge text per drop outcome — shared by outlines, badges and labels. */
 const KIND_STYLE: Record<TargetKind, { color: string; badge: string }> = {
@@ -159,6 +161,8 @@ const KIND_STYLE: Record<TargetKind, { color: string; badge: string }> = {
   merge: { color: COLORS.merge, badge: "⇪ MERGE" },
   replace: { color: COLORS.replace, badge: "⇄ REPLACE" },
   reorder: { color: "#b8b0e0", badge: "↕ MOVE" },
+  // A unit an upgrade in hand can go to: an outline alone, so its name and numbers stay readable.
+  upgrade: { color: COLORS.merge, badge: "" },
   // A same-type unit while moving one of yours: split slot, see drawDropHints.
   "merge-or-move": { color: COLORS.merge, badge: "⇪ MERGE  |  MOVE ↕" },
   // A same-type unit while holding an offer, with room: left merges, right inserts.
@@ -963,7 +967,9 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
           if ((v.pose === "attack" ? 1 : 0) !== passIdx) continue;
           // In battle the queue waits in the half-light; dying units keep
           // full strength so their fall still reads.
-          const waiting = !!state.battle && unit.hp > 0 && spot !== frontOf(side, lane);
+          // Once the other row has fallen, everyone left lights up: they all strike and celebrate.
+          const foes = board.slots[side === "player" ? "enemy" : "player"];
+          const waiting = !!state.battle && unit.hp > 0 && spot !== frontOf(side, lane) && foes.some((l) => l.some((u) => u && u.hp > 0));
           drawUnit(ctx, state, unit, side, lane, v, l, pad, time, animated, reduce, waiting);
         }
       }
@@ -1008,7 +1014,7 @@ function drawDropHints(
 
   for (const cell of state.validTargets) {
     const kind = kinds[`${cell.lane},${cell.spot}`];
-    if (!kind) continue;
+    if (!kind || kind === "upgrade") continue;
     const sr = slotRect(l, "player", cell.lane, cell.spot);
     const x = sr.x + pad;
     const y = sr.y + pad;
@@ -1259,8 +1265,8 @@ function drawUnit(
     }
     case "hit": {
       if (reduce) break;
-      bdy = -toward * 0.12 * l.rowH * pulse(t);
-      bdx = Math.sin(t * 38) * (1 - t) * h * 0.05;
+      bdy = -toward * 0.05 * l.rowH * pulse(t);
+      bdx = Math.sin(t * 38) * (1 - t) * h * 0.02;
       break;
     }
     case "dying": {
@@ -1353,12 +1359,32 @@ function drawUnit(
   });
   ctx.restore();
 
+  // Its class, on the row's left edge by the feet.
+  const cls = UNITS[unit.key]?.archetype;
+  const markR = Math.max(6.5, h * 0.17);
+  if (cls) drawClassMark(ctx, cls, x + h * 0.06 + markR * 1.14, y + h * 0.95 - markR * 1.14, markR);
+
   // One line: name, level and badges on the left, attack and health on the right.
-  const midLine = cy;
+  // A row too tall for its width (a phone's, as a fight thins out) has no room for
+  // that: its text gets a little smaller, and when that isn't enough, attack and
+  // health go on a second line, under the name. The same for every row of a size.
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  const fs = Math.max(11, Math.min(20, h * 0.36));
-  const ss = Math.max(14, Math.min(26, h * 0.46));
+  let fs = Math.max(11, Math.min(20, h * 0.36));
+  let ss = Math.max(14, Math.min(26, h * 0.46));
+
+  const room = (w - h * 1.87) / (ss * 5.45 + fs * 8);
+  const twoLines = room < 0.8;
+  if (room < 1 && !twoLines) {
+    fs *= room;
+    ss *= room;
+  }
+  if (twoLines) {
+    fs = Math.min(fs, h * 0.3);
+    ss = Math.min(ss, h * 0.36);
+  }
+  const midLine = twoLines ? cy - h * 0.23 : cy;
+  const statLine = twoLines ? cy + h * 0.19 : cy;
 
   // Stats in two columns, so rows line up; a long number pushes its column out.
   const statFont = `800 ${Math.round(ss)}px ${FONT}`;
@@ -1366,22 +1392,24 @@ function drawUnit(
   const right = x + w - h * 0.2;
   const colW = (n: number) => Math.max(ss * 2.6, ss * 1.1 + ctx.measureText(`${n}`).width);
   const hp = Math.max(0, unit.hp);
-  const hpX = right - colW(hp);
-  const atkX = hpX - ss * 0.25 - colW(unit.atk);
-  stat(ctx, "atk", unit.atk, atkX, midLine, ss);
-  stat(ctx, "hp", hp, hpX, midLine, ss);
-  let edge = atkX - h * 0.12;
+  const atkX = twoLines ? x + h * TEXT_X : right - colW(hp) - ss * 0.25 - colW(unit.atk);
+  const hpX = twoLines ? atkX + ss * 0.25 + colW(unit.atk) : right - colW(hp);
+  stat(ctx, "atk", unit.atk, atkX, statLine, ss);
+  stat(ctx, "hp", hp, hpX, statLine, ss);
+  let edge = twoLines ? right : atkX - h * 0.12;
   // What's left of a shield (Barrier, Iron Line), before the stats.
   const shieldMax = unit.traits?.shield ?? 0;
   const shieldNow = Math.max(0, Math.min(shieldMax, unit.shieldLeft ?? shieldMax));
   if (shieldMax > 0) {
     ctx.font = `800 ${Math.round(ss * 0.72)}px ${FONT}`;
     ctx.fillStyle = shieldNow > 0 ? COLORS.shield : COLORS.shieldSpent;
-    ctx.textAlign = "right";
     const label = `🔰${shieldNow}`;
-    ctx.fillText(label, edge, midLine);
-    edge -= ctx.measureText(label).width + h * 0.12;
-    ctx.textAlign = "left";
+    if (twoLines) ctx.fillText(label, hpX + colW(hp) + ss * 0.25, statLine);
+    else {
+      edge -= ctx.measureText(label).width;
+      ctx.fillText(label, edge, midLine);
+      edge -= h * 0.12;
+    }
   }
 
   const cap = levelCapOf(state.board);
@@ -1620,8 +1648,8 @@ function drawUnitStacked(
       break;
     case "hit":
       if (!reduce) {
-        bdx = -facing * 0.03 * w * pulse(t);
-        bdy = Math.sin(t * 38) * (1 - t) * h * 0.02;
+        bdx = -facing * 0.01 * w * pulse(t);
+        bdy = Math.sin(t * 38) * (1 - t) * h * 0.006;
       }
       break;
     case "dying":
@@ -1711,6 +1739,9 @@ function drawUnitStacked(
   ctx.fillStyle = COLORS.name;
   ctx.fillText(name, x + inset, topY + fs * 0.07);
   ctx.shadowBlur = 0;
+  // Its class, under the name.
+  const cls = UNITS[unit.key]?.archetype;
+  if (cls) drawClassMark(ctx, cls, x + inset + fs * 0.62, topY + bh * 1.25, fs * 0.62);
 
   // Gained for good since the last fight: a green rim and what it was, under the badge.
   const gain = state.gained?.[unit.id];

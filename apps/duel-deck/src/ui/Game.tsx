@@ -18,6 +18,10 @@ import {
   writeLane,
 } from "../engine/board";
 import { resolveRound } from "../engine/combat";
+import { ClassMark } from "./ClassMark";
+import { RoundStrikes, type Strike, type StrikeRun } from "./RoundStrikes";
+import { victorySounds } from "../board/victory";
+import { CLASS_LOOK } from "../board/class-marks";
 import { ARCHETYPES, OFFER_KEYS, SYNERGIES, UNITS, isMastered, levelOf, synergyOf } from "../engine/units";
 import type { Archetype, Board, RoundResult, Side, Unit } from "../engine/types";
 import {
@@ -79,7 +83,7 @@ import { POSE_MS, prefersReducedMotion, type Pose, type PoseState } from "../boa
 import { inkSide } from "../board/ink";
 import { FxLayer, type FxKind } from "../board/fx";
 import { levelLabel, setBattleView } from "../board/render";
-import { HpBar } from "./HpBar";
+import { HpBar, type HpLoss } from "./HpBar";
 import { aiCommander, commandersOn, dealCommanders, getCommander, powerReadyAt, powerUsable, takeCommander, usePower } from "../game/commanders";
 import { CommanderPortrait } from "./CommanderPortrait";
 import { PowerButton, PowerPanel } from "./CommanderPower";
@@ -94,6 +98,7 @@ import { PatchNotes } from "./PatchNotes";
 import { PassCover } from "./PassCover";
 import { EVENT_SECONDS, aiEvent, dealEvent, eventCard, eventTaken, isEventRound, nextEventRound, takeEvent, type EventDeal } from "../game/events";
 import { emptySeat, joinRows, mirrorBoard, mirrorFight, otherSeat, type Hotseat } from "../game/hotseat";
+import { IceCracks } from "./IceCracks";
 import { UnitPortrait } from "./UnitPortrait";
 import { OfferInfo, UnitInfo, type Dock } from "./UnitInfo";
 import {
@@ -116,7 +121,7 @@ import { ghostRow, recordCommit, standardRules, type Ghost } from "../game/ghost
 import { rateGhostDuel, shareGhost } from "../online/ghosts";
 import { getRelic } from "../game/relics";
 import { SAVE_VERSION, SPEEDS, clearMatch, saveMatch, type Look, type SavedMatch, type Speed } from "../game/save";
-import { sfx } from "../game/sound";
+import { drum, sfx } from "../game/sound";
 import { setMusic } from "../game/music";
 import { myLook, setFoeLook } from "../board/looks";
 import { askRematch, matchOf, packCommit, otherPlayer, sendCommit, sendEvent, unpackCommit, watchRoom, type Commit, type EventPick, type Session } from "../online/room";
@@ -186,6 +191,24 @@ const EXPLOSION_DELAY_MS = 350;
 const EXPLOSION_MS = 1700;
 /** Winning the match: a beat after the last blow, the enemy's HP bar blows up (see HpBarBlast). */
 const BAR_BLAST_DELAY_MS = 300;
+/** The loser's health bar breaking after a round, at normal speed. */
+const LOSS_MS = 1700;
+/**
+ * The end of a round, one survivor after another (the user's picks, 2026-12-30; design/battle/end.html):
+ * each swings, its stroke leaves STROKE_MS in and lands at STRIKE_MS. The next starts STRIKE_GAP_MS later
+ * (closer together in a long row, so all are in within STRIKES_MAX_MS), then the bar breaks and they
+ * celebrate, and any health regained comes in HEAL_MS after that.
+ */
+const STROKE_MS = 230;
+const STRIKE_MS = 360;
+const STRIKE_GAP_MS = 200;
+const STRIKES_MAX_MS = 700;
+const BREAK_AFTER_MS = 180;
+const HEAL_MS = 650;
+/** Longer when it's the side whose bar just broke, so the green doesn't land on the red. */
+const HEAL_LATER_MS = 1350;
+/** Victory moves start this far apart, front to back; so do fallen units rising for the next round. */
+const STAGGER_MS = 80;
 
 /**
  * "waiting" is online only: your row is committed and locked, and the round
@@ -419,11 +442,16 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   // Each round's building starts on the cards.
   useEffect(() => {
     if (phase !== "pick") setBuildTab("cards");
+    if (phase !== "augment") setAim(null);
   }, [phase]);
   // Calm music while planning, the driving loop in battle (a replay too), none on the result screen.
   useEffect(() => setMusic(phase === "battle" ? "battle" : phase === "over" ? null : "plan"), [phase]);
   const [result, setResult] = useState<RoundResult | null>(null);
   const [frames, setFrames] = useState<Frame[]>([]);
+  /** The health bar breaking of whoever lost the round. */
+  /** The survivors' strokes flying to that bar, before it breaks. */
+  const [strikes, setStrikes] = useState<StrikeRun | null>(null);
+  const [barLoss, setBarLoss] = useState<(HpLoss & { side: Side }) | null>(null);
   const [banner, setBanner] = useState<{ message: string | null; tone: BannerTone; nonce: number; sub?: string | null }>({
     message: null,
     tone: "neutral",
@@ -451,6 +479,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const [showAugments, setShowAugments] = useState(false);
   /** Augment offer temporarily hidden so the player can inspect the board. */
   const [peeking, setPeeking] = useState(false);
+  /** A choose-a-unit upgrade taken, waiting for its unit to be tapped on the board (then confirmed under it). */
+  const [aim, setAim] = useState<{ id: string; unitId: string | null } | null>(null);
   /** The commander sheet: yours (with its power) or the enemy's. */
   const [powerOpen, setPowerOpen] = useState<"mine" | "foe" | null>(null);
   /**
@@ -558,6 +588,19 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
   const longPress = useRef<{ timer: number; x: number; y: number } | null>(null);
   /** Set when a press opened or closed a card, so its trailing click does nothing else. */
   const swallowClick = useRef(false);
+  /** React keys of the offer cards, by slot: see `cardKeyFor`. */
+  const cardKeys = useRef<{ deal: string; card: string; id: string }[]>([]);
+  /**
+   * A new key deals a card in afresh, so it only changes for a newly dealt card. Freezing, unfreezing,
+   * and a frozen card's next round keep it: a changed key would wipe the unit and draw it again.
+   */
+  const cardKeyFor = (i: number, card: string, isFrozen: boolean) => {
+    const deal = `${round}-${rerollN}`;
+    const had = cardKeys.current[i];
+    if (had && had.card === card && (had.deal === deal || isFrozen)) had.deal = deal;
+    else cardKeys.current[i] = { deal, card, id: `${deal}-${card}-${i}` };
+    return cardKeys.current[i].id;
+  };
   /** How the last board press was made (a click isn't a PointerEvent in older Safari). */
   const boardPointerType = useRef("mouse");
 
@@ -763,10 +806,18 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
    * colours, hints) reads this one value, so both input styles look identical.
    */
   const grab: Grab | null = drag ?? selected;
+  /** The choose-a-unit upgrade whose unit is being picked on the board. */
+  const aiming = phase === "augment" && aim ? getAugment(aim.id) : undefined;
+  const aimUnit = aiming ? sideUnits(board, PLAYER).find((u) => u.id === aim?.unitId) : undefined;
+  const canAim = (u: Unit) => u.side === PLAYER && !!aiming?.target?.can(u, board, PLAYER);
   const validTargets: Cell[] = useMemo(
     () => (phase === "pick" && grab ? validTargetsFor(dropRules, grab) : []),
     [phase, grab, dropRules],
   );
+  /** Units the upgrade can go to, outlined; the chosen one wears the selection ring instead. */
+  const aimCells: Cell[] = aiming
+    ? board.slots.player.flatMap((row, lane) => row.flatMap((u, spot) => (u && u !== aimUnit && canAim(u) ? [{ side: PLAYER, lane, spot } as Cell] : [])))
+    : [];
   /** What each valid target would do with the thing in hand, for the badges. */
   const targetKinds = grab ? targetKindsFor(dropRules, grab, validTargets) : {};
   /** Short outcome label for the hovered slot, drawn on the board itself. */
@@ -807,16 +858,15 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     return out;
   }, [gains]);
   // The enemy fold (see the comment where it renders): defined here because the board reads it.
-  const slotsMine = capacityOf(board, PLAYER);
-  const queueRows = sideUnits(board, ENEMY).length + slotsMine - 2 + (rules.economy && slotsMine < ECON.maxSlots ? 1 : 0);
-  const foldable = !tutorial && queueRows > (window.innerHeight < 740 ? 8 : 10);
-  const folded = foldable && phase === "pick" && !enemyOpen && sideUnits(board, ENEMY).length > 1;
+  // While planning only your own army shows in full (the user's call, 2026-12-30); the strip opens the enemy's.
+  const foldable = !tutorial && sideUnits(board, ENEMY).length > 1;
+  const folded = foldable && (phase === "pick" || !!aiming) && !enemyOpen;
   const slotPurse = phase === "pick" ? playerAug.current.econ : undefined;
   const slotPrice = slotPurse ? slotCost(slotPurse) : null;
   viewRef.current = {
     board,
-    validTargets,
-    targetKinds,
+    validTargets: aiming ? aimCells : validTargets,
+    targetKinds: aiming ? Object.fromEntries(aimCells.map((c) => [`${c.lane},${c.spot}`, "upgrade" as const])) : targetKinds,
     dropLabel,
     heldKey: grab?.kind === "offer" ? grab.key : null,
     hits: [],
@@ -825,7 +875,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     dropCell: grab ? dropCell : null,
     dropKind: grab ? actionFor(dropCell, grab) : undefined,
     draggingId: drag?.kind === "unit" ? drag.unitId : null,
-    selectedId: !drag && selected?.kind === "unit" ? selected.unitId : null,
+    selectedId: aiming ? (aimUnit?.id ?? null) : !drag && selected?.kind === "unit" ? selected.unitId : null,
     auraIcon,
     unitName: displayName,
     promoteIn: squireToGo,
@@ -909,16 +959,21 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       const dealt = tutorial && TUTORIAL_OFFERS[roundNum] ? TUTORIAL_OFFERS[roundNum].slice() : rollOffer(OFFER_COUNT, playerAug.current);
       const nextOffer = dealt.map((k, i) => (keep.includes(i) && prevOffer[i] ? prevOffer[i] : k));
       // Fallen units respawn with the same ids, so a held `dying` pose (its last
-      // frame is fully faded) would leave them invisible. Replay their entrance.
+      // frame is fully faded) would leave them invisible: their puddles run back up into them.
       const now = performance.now();
       const poses: Record<string, PoseState> = {};
+      const still = prefersReducedMotion();
+      let risen = 0;
       for (const side of [PLAYER, ENEMY]) {
         for (const u of sideUnits(next, side)) {
           if (posesRef.current[u.id]?.pose === "dying") {
-            poses[u.id] = { pose: "spawn", start: now, duration: POSE_MS.spawn };
+            // Your front leads, then the row behind it.
+            const k = side === PLAYER ? risen++ : 0;
+            poses[u.id] = { pose: "rise", start: now + (still ? 0 : k * STAGGER_MS), duration: still ? 1 : POSE_MS.rise };
           }
         }
       }
+      if (Object.keys(poses).length > 0 && !still) drum("rise");
       posesRef.current = poses;
       // Upgrade rounds open with the upgrade, so it can shape this round's picks.
       // The pool is never refilled, so an exhausted one just skips the choice.
@@ -1611,6 +1666,13 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       swallowClick.current = false;
       return;
     }
+    // Picking the unit an upgrade goes to: a tap chooses it, the button under the board confirms.
+    const under = aiming ? unitUnder(e.clientX, e.clientY) : null;
+    if (under && canAim(under)) {
+      sfx("place");
+      setAim({ id: aim!.id, unitId: under.id });
+      return;
+    }
     // A touch tap that can't act on anything (an enemy unit, or any unit
     // outside the pick phase) opens the info card instead of doing nothing.
     const touch = boardPointerType.current !== "mouse";
@@ -2050,6 +2112,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           }
         }
       }
+      // Health as the blows leave it; what settling the round gives back comes in after, in green.
+      const struck = { ...result.board.hp };
       const grew: Growth[] = [];
       const healed = settleRound(result, PLAYER, playerAug.current, committed, grew);
       const enemyGrew: Growth[] = [];
@@ -2093,7 +2157,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       // The HP bars read the shown board, which still holds the pre-round
       // pools — show the hit as the banner lands. (On the final round there is
       // no next round to carry it, so the loser's bar stayed above zero.)
-      setBoard((b) => ({ ...b, hp: { ...result.board.hp } }));
+      const showHp = (hp: Board["hp"]) => setBoard((b) => ({ ...b, hp: { ...hp } }));
       const { damageDealt: dealt, roundWinner: winner } = result;
       const bountyAmt = result.bounty ?? 0;
       const bounty = bountyAmt > 0 ? ` · +${bountyAmt} bounty` : "";
@@ -2124,22 +2188,83 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       };
       setLastRound(summaryFor(PLAYER));
       if (hot.current) otherRound.current.lastRound = summaryFor(ENEMY);
-      if (winner && hot.current) showBanner(`${seatName(winner)} holds the row! ${left} left · −${result.hpLoss}${winner === PLAYER ? bounty : ""}`, "win");
-      else if (winner === PLAYER) showBanner(`You hold the row! ${left} left · −${result.hpLoss}${bounty}`, "win");
-      else if (winner === ENEMY) showBanner(`Wiped out! ${left} left · −${result.hpLoss}${bounty}`, "lose");
-      else showBanner(`Both rows fall${bounty}`, "draw");
-      // The round's verdict, on the banner rather than the last blow — a draw
-      // gets nothing, since neither sting would be true.
-      if (winner === PLAYER || (winner && hot.current)) sfx("round-win");
-      else if (winner === ENEMY) sfx("round-loss");
+      // Won or lost, a round shows on the health bars, not as text (the user's call,
+      // 2026-12-30): the loser's bar breaks. The match's last blow on the enemy
+      // has its own blast. A draw takes no health, so it's the one that says so.
+      const blast = result.matchWinner === PLAYER && blastOn();
+      const loser: Side = winner === PLAYER ? ENEMY : PLAYER;
+      const cheering = !!winner && (winner === PLAYER || !!hot.current);
+      const still = prefersReducedMotion();
+      /** When the bar breaks (ms at normal speed). */
+      let breakAt = 0;
+      const holding = winner ? sideUnits(result.board, winner) : [];
+      if (!winner) {
+        showBanner(`Both rows fall${bounty}`, "draw");
+        showHp(struck);
+        drum("draw");
+      } else {
+        const max = startHpOf(result.board, loser);
+        const hitters = still || result.hpLoss <= 0 ? [] : holding.filter((u) => u.atk > 0);
+        const canvas = canvasRef.current;
+        const box = canvas?.getBoundingClientRect();
+        const power = hitters.reduce((n, u) => n + u.atk, 0);
+        const gap = Math.min(STRIKE_GAP_MS, STRIKES_MAX_MS / Math.max(1, hitters.length - 1));
+        const flying: Strike[] = [];
+        let sum = 0;
+        let taken = 0;
+        hitters.forEach((u, i) => {
+          // Their attacks add up to the loss; a bounty or All in on top is shared out between them.
+          sum += u.atk;
+          const amount = Math.round((result.hpLoss * sum) / power) - taken;
+          const from = committed.hp[loser] - taken; // not worked back from the end: the last blow can overkill
+          taken += amount;
+          const left = Math.max(struck[loser], from - amount);
+          const cell = findUnitCell(result.board, u.id);
+          const at = cell && canvas ? unitCenter(canvas, result.board, cell) : null;
+          if (at && box) flying.push({ x: box.left + at.x, y: box.top + at.y, amount, go: scaled(i * gap + STROKE_MS), hit: scaled(i * gap + STRIKE_MS), from: Math.max(0, from) / max });
+          t.later(i * gap, () => {
+            setPose(u.id, "attack", POSE_MS.attack);
+            drum("swish");
+          });
+          t.later(i * gap + STRIKE_MS, () => {
+            showHp({ ...struck, [loser]: left });
+            drum("strike", i % 3);
+          });
+        });
+        if (hitters.length > 0) {
+          breakAt = (hitters.length - 1) * gap + STRIKE_MS + BREAK_AFTER_MS;
+          setStrikes({ n: round, side: loser, strikes: flying, end: scaled(breakAt), pace: scaled(1) });
+        }
+        t.later(breakAt, () => {
+          showHp(struck);
+          if (!blast && result.hpLoss > 0) {
+            const ms = Math.max(700, scaled(LOSS_MS));
+            setBarLoss({ n: round, side: loser, amount: result.hpLoss, ms });
+            timeout(() => setBarLoss(null), ms);
+          }
+          // The round's verdict, on the health bars rather than the last blow.
+          sfx(cheering ? "round-win" : "round-loss");
+          if (!cheering || still) return;
+          // Your survivors celebrate, each its own way. Only the front one is heard.
+          holding.forEach((u, i) => t.later(i * STAGGER_MS, () => setPose(u.id, "victory", POSE_MS.victory)));
+          for (const [at, sound, i] of victorySounds(holding[0]?.key ?? "")) t.later(at * 1000, () => drum(sound, i));
+        });
+        timeout(() => setStrikes(null), scaled(breakAt) + 1200);
+      }
+      const regained = healed > 0 || enemyHealed > 0;
+      const healAt = winner && (loser === PLAYER ? healed : enemyHealed) > 0 ? HEAL_LATER_MS : HEAL_MS;
+      if (regained)
+        t.later(breakAt + healAt, () => {
+          showHp(result.board.hp);
+          drum("heal", 1);
+        });
       // Losing the match blows your row up before the result screen; winning
       // blows up the enemy's HP bar, in slow motion. Neither follows the battle
       // speed: they happen once, at the very end.
       const boom = result.matchWinner === ENEMY;
       // Low graphics has no blast, so no wait for one either.
-      const blast = result.matchWinner === PLAYER && blastOn();
-      if (blast) timeout(() => setBarBlast(true), BAR_BLAST_DELAY_MS);
-      if (boom) t.later(EXPLOSION_DELAY_MS, () => explodeRow(committed));
+      if (blast) timeout(() => setBarBlast(true), scaled(breakAt) + BAR_BLAST_DELAY_MS);
+      if (boom) t.later(breakAt + EXPLOSION_DELAY_MS, () => explodeRow(committed));
       // Let the result banner land before the next round deals.
       t.after(() => {
         if (result.matchWinner) {
@@ -2159,7 +2284,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           // units stood in the bigger battle layout (far off on a phone).
           setGains(grew);
           otherRound.current.gains = enemyGrew;
-          const zoomed = performance.now() + (prefersReducedMotion() ? 100 : BOARD_ZOOM_MS);
+          const zoomed = performance.now() + (prefersReducedMotion() ? 100 : Math.max(BOARD_ZOOM_MS, POSE_MS.rise + sideUnits(respawned, PLAYER).length * STAGGER_MS));
           roundShow.current = () => {
             const wait = Math.max(150, zoomed - performance.now());
             if (grew.length > 0) {
@@ -2191,7 +2316,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             }
           };
         }
-      }, scaled(RESULT_MS) + (boom ? scaled(EXPLOSION_DELAY_MS) + EXPLOSION_MS : 0) + (blast ? BAR_BLAST_DELAY_MS + HP_BAR_BLAST_MS : 0));
+      }, scaled(breakAt + Math.max(RESULT_MS, cheering ? POSE_MS.victory + (holding.length - 1) * STAGGER_MS + 100 : 0, regained ? healAt + 900 : 0)) + (boom ? scaled(EXPLOSION_DELAY_MS) + EXPLOSION_MS : 0) + (blast ? BAR_BLAST_DELAY_MS + HP_BAR_BLAST_MS : 0));
     };
 
     const stage: PlaybackStage = {
@@ -2309,6 +2434,9 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             ? "Waiting for your opponent"
             : "Match over";
 
+  /** A health bar starts over when it isn't the same health: the seats change (pass and play), or a replay opens or closes. */
+  const barKey = `${hot.current?.seat ?? 0}${replaying ? "r" : ""}`;
+
   // The ghost follows the pointer for a drag, or over the board for a click-selection.
   const ghostKey = drag ? drag.key : selected && hoverPos ? selected.key : null;
   const ghostPos = drag ? dragPos : hoverPos;
@@ -2333,8 +2461,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           ☰
         </button>
         <div className="duel-hd">
-          <HpBar side={PLAYER} label={sideLabel(PLAYER)} hp={Math.max(0, board.hp.player)} max={startHpOf(board)} />
-          <HpBar side={ENEMY} label={sideLabel(ENEMY)} hp={Math.max(0, board.hp.enemy)} max={startHpOf(board, ENEMY)} blown={barBlast} />
+          <HpBar key={`p${barKey}`} side={PLAYER} label={sideLabel(PLAYER)} hp={Math.max(0, board.hp.player)} max={startHpOf(board)} loss={barLoss?.side === PLAYER ? barLoss : null} biting={strikes?.side === PLAYER && !barLoss} />
+          <HpBar key={`e${barKey}`} side={ENEMY} label={sideLabel(ENEMY)} hp={Math.max(0, board.hp.enemy)} max={startHpOf(board, ENEMY)} blown={barBlast} loss={barLoss?.side === ENEMY ? barLoss : null} biting={strikes?.side === ENEMY && !barLoss} />
           <span className="duel-hd__round" title={phaseLabel}>
             Round {round}
             {upgradeIn !== null && upgradeIn > 0 && phase !== "over" && (
@@ -2358,12 +2486,13 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             <span className="enemy-strip__show">▾</span>
           </button>
         )}
-        {foldable && phase === "pick" && enemyOpen && (
+        {foldable && (phase === "pick" || aiming) && enemyOpen && (
           <button className="enemy-fold-btn" onClick={() => setEnemyOpen(false)} title="Fold the enemy's row to make yours bigger">
             ▴ Fold
           </button>
         )}
         {phase === "pick" && grab && <p className="board-toast">{outcomeHint(dropRules, grab, dropCell) ?? shortOptionsHint(dropRules, grab, grab === drag)}</p>}
+        {aiming && <p className="board-toast">Tap a unit for {aiming.icon} {aiming.name}</p>}
         <canvas
           ref={canvasRef}
           className={`app__board${drag ? " app__board--dragging" : ""}`}
@@ -2375,6 +2504,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         />
         <RoundBanner message={banner.message} tone={banner.tone} nonce={banner.nonce} sub={banner.sub} />
         {online && phase !== "over" && <EmoteBar session={online} />}
+        {strikes && <RoundStrikes run={strikes} />}
         {barBlast && <HpBarBlast selector=".hpbar--enemy" side="enemy" />}
         {tutorial && phase !== "over" && (
           <Tutorial
@@ -2428,8 +2558,6 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             onPeek={() => setPeeking((p) => !p)}
             rerollsLeft={[]}
             onReroll={() => {}}
-            units={[]}
-            canTarget={() => false}
           />
         )}
         {powerOpen && getCommander((powerOpen === "mine" ? playerAug : enemyAug).current.commander) && (
@@ -2476,8 +2604,6 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             onPeek={() => setPeeking((p) => !p)}
             rerollsLeft={[]}
             onReroll={() => {}}
-            units={[]}
-            canTarget={() => false}
           />
         )}
         {phase === "augment" && !choosingCommander && (
@@ -2501,9 +2627,13 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             }
             rerollsLeft={augRerolls}
             onReroll={rerollAugmentCard}
-            units={live.player.units}
             live={live.player}
-            canTarget={(id, u) => !!getAugment(id)?.target?.can(u, board, PLAYER)}
+            onAim={(id) => {
+              setPeeking(false);
+              setInfo(null);
+              setAim({ id, unitId: null });
+            }}
+            aiming={!!aiming}
           />
         )}
         {phase === "over" && result?.matchWinner && (
@@ -2787,7 +2917,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             </>
           ) : (
             <span className={`econ-bar__tip${purse.freeUsed ? "" : " econ-bar__tip--free"}`} title={`${purse.freeUsed ? "" : "Your first card each round is free. "}Cards cost ${ECON.unit} gold each; you can take ${picksLeft}`}>
-              {purse.freeUsed ? <>{cardPrice(purse)}<Coin /> each</> : "1 free"}{purse.recruit ? ` · 🌠+${purse.recruit} Lv` : ""}
+              {purse.freeUsed ? <>{cardPrice(purse)}<Coin /> each</> : <><span className="econ-bar__gift">🎁</span> 1 FREE</>}{purse.recruit ? ` · 🌠+${purse.recruit} Lv` : ""}
             </span>
           )}
           <button className={`econ-btn econ-bar__shop-btn${shopOpen ? " econ-bar__shop-btn--on" : ""}`} aria-expanded={shopOpen} onClick={() => (shopOpen ? setBuildTab("cards") : openShop())}>
@@ -2869,7 +2999,24 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           </button>
         )}
       </div>}
-      <div className={`hand${phase === "pick" && offer.length > OFFER_COUNT ? " hand--many" : ""}`}>
+      {aiming && (
+        <div className="aim-bar">
+          <p className="aim-bar__what">
+            <span className="aim-bar__icon" aria-hidden="true">{aiming.icon}</span>
+            <span>
+              <b>{aiming.name}</b>
+              <small aria-live="polite">{aimUnit ? `${displayName(aimUnit)} ${aiming.target?.verb}` : `The unit you tap ${aiming.target?.verb}`}</small>
+            </span>
+          </p>
+          <div className="aim-bar__btns">
+            <button className="ghost-btn" onClick={() => setAim(null)}>← Upgrades</button>
+            <button className="primary-btn" disabled={!aimUnit} onClick={() => aimUnit && onPickAugment(aiming.id, aimUnit.id)}>
+              {aimUnit ? <><span className="aim-bar__to">Give to </span>{displayName(aimUnit)}</> : "Tap a unit"}
+            </button>
+          </div>
+        </div>
+      )}
+      {!aiming && <div className={`hand${phase === "pick" && offer.length > OFFER_COUNT ? " hand--many" : ""}${phase === "pick" && purse && cardPrice(purse) === 0 ? " hand--free" : ""}`}>
         {phase === "pick" ? (
           offer.map((card, i) => {
             const key = cardKey(card);
@@ -2884,7 +3031,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             return (
               // A frozen card keeps its key, so it stays put through a reroll or a
               // new round instead of being dealt in again like the fresh cards.
-              <div className="card-wrap" key={isFrozen ? `frozen-${key}-${i}` : `${round}-${rerollN}-${key}-${i}`}>
+              <div className="card-wrap" key={cardKeyFor(i, card, isFrozen)}>
               <button
                 className={
                   `card${isSelected ? " card--selected" : ""}` +
@@ -2921,11 +3068,18 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                       : `${ARCHETYPES[u.archetype].name} class`
                   }
                 >
-                  {ARCHETYPES[u.archetype].icon}
+                  <ClassMark cls={u.archetype} />
                 </span>
-                <UnitPortrait unitKey={key} side="player" size={window.innerHeight < 700 ? 54 : compact ? 72 : 78} fill={0.62} merges={level - 1} />
+                <UnitPortrait unitKey={key} side="player" size={window.innerHeight < 700 ? 54 : compact ? 72 : 78} fill={0.62} merges={level - 1} frozen={isFrozen} />
                 {level > 1 && <span className="card__lv">Lv{level}</span>}
+                {/* What it costs. While the round's free card is waiting, only the gold bar's "1 free" says so. */}
+                {purse && !taken && cardPrice(purse) > 0 && (
+                  <span className="card__price">
+                    {cardPrice(purse)}<Coin />
+                  </span>
+                )}
                 <span className="card__name">{kawaiiName(key, u.name)}</span>
+                <span className="card__cls" style={{ color: CLASS_LOOK[u.archetype].color }}>{ARCHETYPES[u.archetype].name}</span>
                 {taken ? (
                   <span className="card__stats">taken</span>
                 ) : (
@@ -2951,7 +3105,12 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                 {/* Frozen: the card sealed in a block of ice (pointer-events none, so it still drags). */}
                 {isFrozen && !taken && (
                   <span className="card__ice" aria-hidden="true">
-                    <span className="card__ice-glint" />
+                    <span className="card__ice-wave">
+                      <span className="card__ice-block">
+                        <IceCracks seed={cardKeyFor(i, card, isFrozen)} />
+                      </span>
+                    </span>
+                    <span className="card__ice-crest" />
                   </span>
                 )}
               </button>
@@ -3014,7 +3173,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             <p className="hand__empty">{choosingCommander ? "Choose a commander above." : phase === "augment" ? "Choose an upgrade above." : phase === "event" ? "Round event above." : ""}</p>
           )
         )}
-      </div>
+      </div>}
 
       {/* The hint is a pop-up on the board while something is held
           (board-toast); this empty marker keeps the docked card's place. */}
@@ -3027,7 +3186,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       )}
 
       {/* What's making a hovered unit's numbers what they are. */}
-      {info && !grab && <UnitInfo unit={info.unit} live={live[info.unit.side]} x={info.x} y={info.y} toKnight={squireToGo(info.unit)} cap={levelCapOf(board)} />}
+      {info && !grab && !aiming && <UnitInfo unit={info.unit} live={live[info.unit.side]} x={info.x} y={info.y} toKnight={squireToGo(info.unit)} cap={levelCapOf(board)} />}
 
       {/* Picked up by a click or tap: its details, docked over the offer row
           and just above the hint (which carries the outcome warnings), so it

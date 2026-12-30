@@ -7,6 +7,7 @@ import { unlockLevel } from "../game/progression";
 import { useProgress, type XpAward } from "../online/progress";
 import { XpResult } from "./Progress";
 import { OFFERED_AUGMENTS as AUGMENTS, RALLY_CAP, RARITIES, RARITY_ODDS, getAugment, rarityOf, stacked, unitsAffectedBy, upgradeText, type Rarity } from "../game/augments";
+import { ClassMark, ClassTag } from "./ClassMark";
 import { ARCHETYPES, KNIGHT_LEVEL, MAX_LEVEL, SYNERGIES, SYNERGY_MIN, UNITS, UNIT_KEYS, levelOf } from "../engine/units";
 import { SynergyMeter, type SynergyGoal } from "./game/SynergyMeter";
 import { levelLabel, levelTier } from "../board/render";
@@ -46,10 +47,10 @@ interface AugmentPanelProps {
   /** Rerolls left on each card, by position, and the action that spends one. */
   rerollsLeft: number[];
   onReroll: (index: number) => void;
-  /** Your row, for choose-a-unit upgrades. */
-  units: Unit[];
-  /** Whether choose-a-unit upgrade `id` can land on `unit`. */
-  canTarget: (id: string, unit: Unit) => boolean;
+  /** A choose-a-unit upgrade was taken: its unit is picked on the board, then taken for real. */
+  onAim?: (id: string) => void;
+  /** That's happening now: the panel steps aside, keeping the card that was tapped. */
+  aiming?: boolean;
   /** A way out without taking a card (the daily challenge, back to its units). */
   onBack?: () => void;
   /** Just to read: the cards can't be taken or rerolled, and `onBack` closes it. */
@@ -100,7 +101,8 @@ const CATEGORY_LABEL: Record<string, string> = {
 /**
  * The upgrade choice, laid out like League's ARAM Mayhem: tall cards of one
  * rarity, each with its own reroll under it. Taking one is two steps (tap a
- * card, then "Take"), and a choose-a-unit upgrade adds a third: which unit.
+ * card, then "Take"), and a choose-a-unit upgrade adds a third: its unit, tapped on the
+ * board itself (Game's `aim`).
  */
 export function AugmentPanel({
   round,
@@ -110,8 +112,8 @@ export function AugmentPanel({
   onPeek,
   rerollsLeft,
   onReroll,
-  units,
-  canTarget,
+  onAim,
+  aiming,
   hint,
   onBack,
   onCancel,
@@ -131,9 +133,6 @@ export function AugmentPanel({
   // tapping a card only selects it, and "Take" commits the selection.
   const [selected, setSelected] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
-  /** A choose-a-unit upgrade taken, waiting for its unit. */
-  const [targeting, setTargeting] = useState<AugmentDef | null>(null);
-  const [targetId, setTargetId] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const armedAt = useRef(0);
   // Re-arm whenever the cards change (opening, a reroll), and drop a selection
@@ -150,21 +149,19 @@ export function AugmentPanel({
     setSelected(id);
   };
   const selectedDef = busy || (selected && taken?.[selected]) ? undefined : offers.find((a) => a.id === selected);
-  const choose = (id: string, unitId?: string) => {
+  const choose = (id: string) => {
     if (picked || peeking) return;
-    if (prefersReducedMotion()) return onPick(id, unitId);
+    if (prefersReducedMotion()) return onPick(id);
     setPicked(id);
-    timer.current = window.setTimeout(() => onPick(id, unitId), 450);
+    timer.current = window.setTimeout(() => onPick(id), 450);
   };
   const take = (def: AugmentDef) => {
-    if (def.target) {
-      setTargeting(def);
-      setTargetId(null);
-    } else choose(def.id);
+    if (def.target && onAim) onAim(def.id);
+    else choose(def.id);
   };
   // The cards' rarity (they share one; a pool that ran dry can mix them).
   const rarity = offers[0] ? rarityOf(offers[0]) : "silver";
-  const targetUnit = units.find((u) => u.id === targetId);
+  if (aiming) return null;
   return (
     <div className={`overlay overlay--augment${peeking ? " overlay--peek" : ""}`}>
       <div className={`panel panel--wide aug-panel aug-panel--${rarity}${event ? " event-panel" : ""}${peeking ? " panel--peek" : ""}`}>
@@ -195,48 +192,6 @@ export function AugmentPanel({
         <div className="panel__hint">
           {coins(hint) ?? `Round ${round} · lasts this match only · both players draw ${RARITY_LABEL[rarity].toLowerCase()}`}
         </div>
-        {targeting ? (
-          <div className="aug-target">
-            <div className="aug-target__head">
-              <span className="aug-target__icon">{targeting.icon}</span>
-              <span>
-                <strong>{targeting.name}</strong>: choose the unit that {targeting.target?.verb}.
-              </span>
-            </div>
-            <div className="aug-target__units">
-              {units.map((u) => {
-                const ok = canTarget(targeting.id, u);
-                return (
-                  <button
-                    key={u.id}
-                    className={`aug-unit${targetId === u.id ? " aug-unit--on" : ""}`}
-                    disabled={!ok || !!picked || peeking}
-                    onClick={() => setTargetId(u.id)}
-                    aria-pressed={targetId === u.id}
-                  >
-                    <UnitPortrait unitKey={u.key} side="player" size={40} merges={u.merges} />
-                    <span className="aug-unit__name">{UNITS[u.key]?.name ?? u.key}</span>
-                    <span className="aug-unit__lv">
-                      Lv {u.merges + 1} · ⚔{u.atk} ♥{u.maxHp}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="aug-target__actions">
-              <button className="ghost-btn" onClick={() => setTargeting(null)} disabled={!!picked || peeking}>
-                ← Other upgrades
-              </button>
-              <button
-                className="primary-btn take-btn"
-                disabled={!targetUnit || !!picked || peeking}
-                onClick={() => targetUnit && choose(targeting.id, targetUnit.id)}
-              >
-                {targetUnit ? `${targeting.icon} ${UNITS[targetUnit.key]?.name ?? targetUnit.key}` : "Tap a unit"}
-              </button>
-            </div>
-          </div>
-        ) : (
           <>
             <div
               className={`aug-cards${offers.length > 3 ? " aug-cards--many" : ""}${picked ? " aug-cards--picked" : ""}`}
@@ -314,7 +269,6 @@ export function AugmentPanel({
               </button>
             )}
           </>
-        )}
       </div>
     </div>
   );
@@ -1060,7 +1014,7 @@ function CodexUnits({ onUnit, onAug }: { onUnit: (key: string) => void; onAug: (
           {CLASS_ORDER.map((a) => (
             <div key={a} className={`class-card class-card--${a}`}>
               <div className="class-card__head">
-                <span className="class-card__icon" aria-hidden="true">{ARCHETYPES[a].icon}</span>
+                <span className="class-card__icon" aria-hidden="true"><ClassMark cls={a} /></span>
                 <h3>{ARCHETYPES[a].name}</h3>
               </div>
               <div className="class-card__units">
@@ -1084,7 +1038,7 @@ function CodexUnits({ onUnit, onAug }: { onUnit: (key: string) => void; onAug: (
       {CLASS_ORDER.map((a) => (
         <section key={a} className="unit-codex" aria-label={ARCHETYPES[a].name}>
           <h3 className={`codex-class codex-class--${a}`}>
-            {ARCHETYPES[a].icon} {ARCHETYPES[a].name}
+            <ClassTag cls={a} />
           </h3>
           {UNIT_KEYS.filter((k) => UNITS[k].archetype === a).map((key) => {
             const u = UNITS[key];
@@ -1105,7 +1059,7 @@ function CodexUnits({ onUnit, onAug }: { onUnit: (key: string) => void; onAug: (
                   </header>
                   {lore && <p className="unit-entry__title">{lore.title}</p>}
                   <p className="unit-entry__role">
-                    {u.role} · {ARCHETYPES[u.archetype].icon} {ARCHETYPES[u.archetype].name}
+                    {u.role} · <ClassTag cls={u.archetype} />
                   </p>
                   {u.ability && (
                     <p className="unit-entry__ability">

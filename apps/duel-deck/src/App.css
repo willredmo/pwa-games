@@ -544,6 +544,33 @@
   transform-origin: left center;
   transition: transform 0.5s ease-out;
 }
+/* A lost round: the piece lost cracks off the loser's bar and falls (HpBar's `loss`). */
+.hpbar--loss .hpbar__ghost { opacity: 0; }
+.hpbar__break { grid-column: 1 / -1; grid-row: 2; position: relative; height: 0.55rem; z-index: 6; pointer-events: none; }
+.hpbar__piece { position: absolute; top: 0; bottom: 0; min-width: 6px; display: flex; }
+.hpbar__piece i { flex: 1; background: #ff5a4a; opacity: 0; }
+.hpbar__piece i:nth-child(1) { clip-path: polygon(0 0, 100% 0, 72% 45%, 100% 100%, 0 100%); }
+.hpbar__piece i:nth-child(2) { clip-path: polygon(0 0, 78% 0, 100% 100%, 0 100%, 24% 45%); }
+.hpbar__piece i:nth-child(3) { clip-path: polygon(0 0, 100% 0, 80% 60%, 100% 100%, 22% 100%); }
+.hpbar__piece i:nth-child(4) { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 20% 55%); }
+.hpbar__lost {
+  position: absolute;
+  top: 0.75rem;
+  --half: -50%;
+  transform: translateX(var(--half));
+  font-size: 2.1rem;
+  line-height: 1;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #ff6a58;
+  text-shadow: 0 2px 0 #1a1226, 0 -2px 0 #1a1226, 2px 0 0 #1a1226, -2px 0 0 #1a1226, 0 4px 10px rgba(0, 0, 0, 0.6);
+}
+.hpbar--enemy .hpbar__lost { --half: 50%; }
+.hpbar--biting .hpbar__ghost { background: #ff5a4a; transition: none; }
+/* Health regained: that part of the bar is green, then settles into the side's colour. */
+.hpbar__gain { position: absolute; top: 0; bottom: 0; background: #4fe08a; box-shadow: 0 0 8px rgba(79, 224, 138, 0.8); transform-origin: left center; }
+.hpbar--enemy .hpbar__gain { transform-origin: right center; }
+.hpbar__lost.hpbar__gained { color: #5fe592; font-size: 1.7rem; }
 .hpbar__fill::after {
   content: "";
   position: absolute;
@@ -672,6 +699,30 @@ html[data-look="kawaii"] .app-root::after {
 @media (prefers-reduced-motion: no-preference) {
   .gains-btn { animation: gains-pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.4) backwards; }
 }
+/* The bar swells with the blow, shakes, and settles. */
+@keyframes hp-loss-bar {
+  0% { transform: none; }
+  5% { transform: translate(-6px, 1px) scaleY(2.1); }
+  10% { transform: translate(5px, -1px) scaleY(2); }
+  15% { transform: translate(-4px, 1px) scaleY(1.9); }
+  20% { transform: translate(3px, 0) scaleY(1.8); }
+  26%, 62% { transform: scaleY(1.7); }
+  80%, 100% { transform: none; }
+}
+@keyframes hp-loss-count { 0% { transform: none; } 8% { transform: scale(var(--grow, 1.4)); color: #ff6a58; } 60% { transform: scale(var(--grow, 1.25)); color: #ff6a58; } 85%, 100% { transform: none; } }
+@keyframes hp-shard {
+  0% { opacity: 1; transform: scaleY(2.1); }
+  16% { opacity: 1; transform: scaleY(1.9); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  50% { opacity: 1; transform: translate(var(--x), 26px) rotate(var(--turn)) scaleY(1.7); }
+  66%, 100% { opacity: 0; transform: translate(calc(var(--x) * 1.7), 56px) rotate(calc(var(--turn) * 1.8)) scaleY(1.5); }
+}
+@keyframes hp-gain { 0% { transform: scaleX(0); } 22% { transform: none; } 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes hp-lost {
+  0%, 4% { opacity: 0; transform: translateX(var(--half)) scale(2); }
+  13% { opacity: 1; transform: translateX(var(--half)) scale(0.92); }
+  19%, 78% { opacity: 1; transform: translateX(var(--half)); }
+  100% { opacity: 0; transform: translateX(var(--half)) translateY(-8px); }
+}
 @keyframes gains-pop { from { opacity: 0; transform: scale(0.6); } }
 .result-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; }
 
@@ -686,6 +737,17 @@ html[data-look="kawaii"] .app-root::after {
     pointer-events: none;
     animation: hp-flash 0.4s ease-out;
   }
+  /* Several blows in a row: the white flash would hide the red bites. */
+  .hpbar--biting .hpbar__track--hit::after { animation: none; }
+  .hpbar--loss .hpbar__track { animation: hp-loss-bar var(--loss-t) linear; }
+  .hpbar--loss .hpbar__track::after { animation-duration: 0.5s; background: #ff5a4a; }
+  .hpbar.hpbar--loss .hpbar__hp { transform-origin: left center; animation: hp-loss-count var(--loss-t) ease-out; }
+  /* The enemy's name sits right beside their number, so theirs grows less. */
+  .hpbar--enemy.hpbar--loss .hpbar__hp { --grow: 1.15; transform-origin: right center; }
+  .hpbar__piece i { animation: hp-shard var(--loss-t) calc(var(--loss-t) * var(--wait)) linear backwards; }
+  .hpbar__lost { animation: hp-lost var(--loss-t) linear both; }
+  .hpbar__gain { animation: hp-gain 1.5s ease-out both; }
+  .hpbar__lost.hpbar__gained { animation: hp-lost 1.5s linear both; }
   .hpbar--low .hpbar__fill { animation: hp-pulse 0.8s ease-in-out infinite; }
   .hpbar--low .hpbar__hp { color: #ff7a6b; animation: hp-pulse 0.8s ease-in-out infinite; }
 
@@ -849,7 +911,11 @@ html[data-look="kawaii"] .app-root::after {
 }
 .unit-info__portrait--enemy { background: radial-gradient(ellipse at 50% 60%, rgba(209, 72, 58, 0.28), transparent 70%); }
 .unit-info__head { display: flex; justify-content: space-between; gap: 0.6rem; font-size: 0.82rem; }
-.unit-info__stats { display: inline-flex; gap: 0.4rem; font-weight: 800; }
+.unit-info__stats { display: inline-flex; gap: 0.5rem; font-size: 1rem; font-weight: 800; }
+/* Attack and health in the board's own colours, wherever the card names them. */
+.unit-info .stat--atk { color: #ffc65c; }
+.unit-info .stat--hp { color: #7fe0a0; }
+.unit-info .stat-n { font-weight: 800; white-space: nowrap; }
 .unit-info__base { color: #b7abc9; margin: 0.05rem 0 0.25rem; }
 /* One line per source: its name, then what it does, wrapping only if long. */
 .unit-info__line {
@@ -857,7 +923,7 @@ html[data-look="kawaii"] .app-root::after {
   border-top: 1px solid #3a2f5c;
 }
 .unit-info__src { font-weight: 700; color: #e3dff2; margin-right: 0.35rem; }
-.unit-info__fx { color: #ffe27a; }
+.unit-info__fx { color: #e3dff2; }
 .unit-info__none { color: #b7abc9; font-style: italic; border-top: 1px solid #3a2f5c; padding-top: 0.3rem; }
 .reroll-btn { white-space: nowrap; flex: none; }
 .unit-info--offer { width: 15rem; max-width: calc(100vw - 16px); }
@@ -890,7 +956,7 @@ html[data-look="kawaii"] .app-root::after {
   color: #c9a24a;
 }
 .unit-info__ability-text { margin-top: 0.15rem; color: #e3dff2; }
-.unit-info__ability-scaling { margin-top: 0.15rem; font-size: 0.92em; font-weight: 700; color: #5fe08f; }
+.unit-info__ability-scaling { margin-top: 0.15rem; font-size: 0.92em; font-weight: 600; color: #b7abc9; }
 
 /* --- New-version toast (ui/UpdatePrompt.tsx) --- */
 .update-toast {
@@ -1124,15 +1190,14 @@ button.menu-item:hover { border-color: #5a5180; }
   border-color: #8fd3ff !important;
   box-shadow: 0 0 0 1px rgba(143, 211, 255, 0.5), 0 0 14px rgba(124, 200, 255, 0.35);
   background-image:
-    linear-gradient(160deg, rgba(200, 235, 255, 0.16), rgba(124, 200, 255, 0.04) 55%, rgba(200, 235, 255, 0.12)),
-    repeating-linear-gradient(60deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 9px);
+    linear-gradient(160deg, rgba(200, 235, 255, 0.16), rgba(124, 200, 255, 0.04) 55%, rgba(200, 235, 255, 0.12));
 }
 .card-row--frozen {
   border-color: #8fd3ff !important;
   box-shadow: 0 0 0 1px rgba(143, 211, 255, 0.45), 0 0 16px rgba(124, 200, 255, 0.3);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .card--frozen, .card-row--frozen { animation: frost-shimmer 3.2s ease-in-out infinite; }
+  .card-row--frozen { animation: frost-shimmer 3.2s ease-in-out infinite; }
 }
 .card__merge {
   position: absolute;
@@ -1150,19 +1215,33 @@ button.menu-item:hover { border-color: #5a5180; }
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 8px rgba(95, 224, 143, 0.55);
   pointer-events: none;
 }
+/* Freezing: a wave of ice from the top right corner, where the freeze button is. The wave is a tilted box
+   (three cards wide and tall) that slides in and clips the block inside it; the block slides back by as
+   much, so the ice itself stands still. Transforms only (iOS). */
 .card--frozen .card__ice {
   position: absolute;
   inset: 1px;
   z-index: 2;
-  border-radius: 8px;
+  border-radius: 11px;
   overflow: hidden;
   pointer-events: none;
-  /* The block: a cold tint, a pale top face, bevelled edges and frost creeping in from the corners. */
+}
+.card__ice-wave, .card__ice-crest { position: absolute; inset: -100%; transform: rotate(135deg); }
+.card__ice-wave { overflow: hidden; }
+.card__ice-block {
+  position: absolute;
+  left: 33.333%;
+  top: 33.333%;
+  width: 33.334%;
+  height: 33.334%;
+  border-radius: 11px;
+  overflow: hidden;
+  transform: rotate(-135deg);
+  /* The block: a cold tint, a pale top face, bevelled edges and frost in the corners (ui/IceCracks.tsx draws the cracks). */
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 140' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='rgba(255,255,255,0.55)' stroke-width='0.9' stroke-linecap='round'%3E%3Cpath d='M8 0 L22 26 L16 40 L30 58'/%3E%3Cpath d='M22 26 L36 30'/%3E%3Cpath d='M100 96 L80 104 L74 122 L58 140'/%3E%3Cpath d='M80 104 L88 120'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat,
     radial-gradient(120% 60% at 0% 0%, rgba(255, 255, 255, 0.55), transparent 45%),
     radial-gradient(90% 50% at 100% 100%, rgba(235, 248, 255, 0.5), transparent 45%),
-    linear-gradient(160deg, rgba(220, 244, 255, 0.42) 0%, rgba(140, 205, 245, 0.26) 45%, rgba(90, 165, 230, 0.34) 100%);
+    linear-gradient(160deg, rgba(220, 244, 255, 0.42) 0%, rgba(140, 205, 245, 0.24) 45%, rgba(90, 165, 230, 0.26) 100%);
   border: 1px solid rgba(225, 246, 255, 0.85);
   box-shadow:
     inset 0 2px 0 rgba(255, 255, 255, 0.55),
@@ -1170,11 +1249,20 @@ button.menu-item:hover { border-color: #5a5180; }
     inset -4px 0 0 rgba(70, 140, 210, 0.22),
     inset 3px 0 0 rgba(255, 255, 255, 0.2),
     inset 0 0 16px rgba(210, 242, 255, 0.6);
-  backdrop-filter: blur(0.7px);
-  -webkit-backdrop-filter: blur(0.7px);
 }
+/* The water at the front of the wave: a crest that rolls along its edge, and a ripple behind it. */
+.card__ice-crest::before, .card__ice-crest::after {
+  content: "";
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  right: -21px;
+  width: 34px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 36'%3E%3Cdefs%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' x2='28' y1='0' y2='0'%3E%3Cstop offset='0' stop-color='%23bfe8ff' stop-opacity='0'/%3E%3Cstop offset='.5' stop-color='%23a5dcff' stop-opacity='.9'/%3E%3Cstop offset='1' stop-color='%23e8f8ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M0 0 H20 C30 6 30 12 20 18 C10 24 10 30 20 36 H0Z'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2.6' d='M10 -6 L20 0 C30 6 30 12 20 18 C10 24 10 30 20 36 L30 42'/%3E%3C/svg%3E") 0 0 / 34px 36px repeat-y;
+}
+.card__ice-crest::after { right: -3px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 36'%3E%3Cpath fill='none' stroke='%23fff' stroke-opacity='.75' stroke-width='1.6' d='M10 -6 L20 0 C30 6 30 12 20 18 C10 24 10 30 20 36 L30 42'/%3E%3C/svg%3E") 0 0 / 34px 36px repeat-y; }
 /* A frosty rim along the top edge, like the block's rough upper face. */
-.card--frozen .card__ice::before {
+.card__ice-block::before {
   content: "";
   position: absolute;
   left: 0;
@@ -1182,32 +1270,28 @@ button.menu-item:hover { border-color: #5a5180; }
   top: 0;
   height: 9px;
   background:
-    radial-gradient(circle at 50% 0, rgba(255, 255, 255, 0.95) 0 3px, transparent 3.5px) 0 0 / 9px 9px repeat-x,
+    radial-gradient(circle at 50% 0, rgba(255, 255, 255, 0.95) 0 3px, transparent 3.5px) 0 0 / 9px 12px repeat-x,
     linear-gradient(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0));
 }
-/* The unit inside looks cold. */
-.card--frozen canvas { filter: saturate(0.55) brightness(1.08) hue-rotate(-8deg); }
-.card__ice-glint {
-  position: absolute;
-  top: -30%;
-  left: -60%;
-  width: 40%;
-  height: 160%;
-  transform: translateX(0) rotate(25deg);
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-  opacity: 0.6;
-}
+.card__ice-cracks { position: absolute; inset: 0; width: 100%; height: 100%; }
 @media (prefers-reduced-motion: no-preference) {
-  .card--frozen .card__ice { animation: ice-in 0.35s cubic-bezier(0.2, 1.3, 0.4, 1); }
-  .card__ice-glint { animation: ice-glint 3.6s ease-in-out infinite; }
+  /* The wave and the block must share one duration and easing, or the ice drifts while it spreads. */
+  .card__ice-wave, .card__ice-crest { animation: ice-wave 0.65s cubic-bezier(0.4, 0.1, 0.5, 1) backwards; }
+  .card__ice-block { animation: ice-hold 0.65s cubic-bezier(0.4, 0.1, 0.5, 1) backwards; }
+  .card__ice-crest::before { animation: ice-foam 0.65s linear; }
+  .card__ice-crest::after { animation: ice-foam 0.65s linear reverse; }
 }
-@keyframes ice-in {
-  from { opacity: 0; transform: scale(1.12); }
-  to { opacity: 1; transform: none; }
+@keyframes ice-wave {
+  from { transform: translate(155px, -155px) rotate(135deg); }
+  to { transform: translate(0, 0) rotate(135deg); }
 }
-@keyframes ice-glint {
-  0%, 55% { transform: translateX(0) rotate(25deg); }
-  85%, 100% { transform: translateX(475%) rotate(25deg); }
+@keyframes ice-hold {
+  from { transform: rotate(-135deg) translate(-155px, 155px); }
+  to { transform: rotate(-135deg) translate(0, 0); }
+}
+@keyframes ice-foam {
+  from { transform: translateY(-20px); }
+  to { transform: translateY(20px); }
 }
 @keyframes frost-shimmer {
   0%, 100% { box-shadow: 0 0 0 1px rgba(143, 211, 255, 0.45), 0 0 10px rgba(124, 200, 255, 0.25); }
@@ -1497,7 +1581,10 @@ button.menu-item:hover { border-color: #5a5180; }
 }
 
 /* Unit class on offer cards, and synergy progress in the pick label. */
-.card__class { position: absolute; top: 3px; left: 5px; font-size: 0.72rem; line-height: 1; opacity: 0.85; pointer-events: none; }
+.card__class { position: absolute; top: -0.3rem; left: -0.3rem; z-index: 3; font-size: 1.15rem; line-height: 0; border-radius: 50%; box-shadow: 0 0 0 2px #171229; pointer-events: none; }
+.class-mark { width: 1.15em; height: 1.15em; vertical-align: -0.22em; }
+.card__class .class-mark { vertical-align: top; }
+.class-tag { font-weight: 800; white-space: nowrap; }
 .unit-info__class { margin-top: 0.25rem; font-size: 0.9em; opacity: 0.85; }
 /* Synergy meter on the pick label: a pip per slot, coloured by class. */
 .syn-meter { display: inline-flex; align-items: center; gap: 0.25rem; font-weight: 700; color: #e9e4ff; }
@@ -1518,11 +1605,7 @@ button.menu-item:hover { border-color: #5a5180; }
 @keyframes syn-glow { from { opacity: 0.72; } to { opacity: 1; } }
 /* An offer card whose class counts toward the row's synergy. */
 .card__class--goal {
-  opacity: 1;
-  padding: 1px 2px;
-  border-radius: 6px;
-  background: rgba(255, 214, 102, 0.22);
-  box-shadow: 0 0 0 1px #ffd666, 0 0 8px rgba(255, 214, 102, 0.55);
+  box-shadow: 0 0 0 2px #ffd666, 0 0 8px rgba(255, 214, 102, 0.55);
 }
 
 /* Online emotes (ui/EmoteBar.tsx): a button at the board's bottom-right, a

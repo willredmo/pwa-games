@@ -97,11 +97,23 @@ export interface UnitPortraitProps {
   bleed?: number;
   /** The character's size as a share of `size` (default 0.43, room for weapons). */
   fill?: number;
+  /** Frozen in ice: it stops mid-pose, and carries on from there once thawed. */
+  frozen?: boolean;
 }
 
-export function UnitPortrait({ unitKey, side, size, merges = 0, pose = "idle", bleed = 0, fill = 0.43 }: UnitPortraitProps) {
+/** How long the wave of ice takes to reach the unit (App.css `ice-wave`). */
+const ICE_REACHES_MS = 260;
+
+export function UnitPortrait({ unitKey, side, size, merges = 0, pose = "idle", bleed = 0, fill = 0.43, frozen = false }: UnitPortraitProps) {
   const full = size + bleed * 2;
   const ref = useRef<HTMLCanvasElement>(null);
+  // When it freezes (a time in the future as the ice spreads; 0 = already frozen when it appeared), or null.
+  // Read by the loop rather than an effect dependency: re-running the drawing effect would blank the canvas.
+  const iceAt = useRef<number | null>(frozen ? 0 : null);
+  useEffect(() => {
+    if (!frozen) iceAt.current = null;
+    else if (iceAt.current === null) iceAt.current = performance.now() + ICE_REACHES_MS;
+  }, [frozen]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -143,8 +155,22 @@ export function UnitPortrait({ unitKey, side, size, merges = 0, pose = "idle", b
       // A still portrait drawn before the chibi art loaded draws again once it has.
       return onChibiReady(() => draw(0));
     }
-    draw(performance.now());
-    return animate(canvas, draw, pose === "idle" ? IDLE_FPS : POSE_FPS);
+    // The unit's own clock, which stands still while it's frozen.
+    let clock = performance.now();
+    let last = clock;
+    draw(clock);
+    const step = (now: number) => {
+      const held = iceAt.current !== null && now >= iceAt.current;
+      if (!held) draw((clock += now - last));
+      last = now;
+    };
+    const stop = animate(canvas, step, pose === "idle" ? IDLE_FPS : POSE_FPS);
+    // Frozen before the chibi art loaded (Kawaii, Bloody): it still needs drawing once.
+    const off = onChibiReady(() => draw(clock));
+    return () => {
+      stop();
+      off?.();
+    };
   }, [unitKey, side, size, merges, pose, full, fill]);
 
   return (

@@ -10,19 +10,20 @@ import { isKawaii } from "../../game/kawaii";
 
 // Battle playback pacing. Each tick is three beats: wind-up (lunge toward the
 // clash), clash (impact, damage, hold), settle (survivors step forward).
-export const REVEAL_MS = 650;
+// The waits were cut by about a third in 2.1.2 (the user: "a little slow in between attacks"); swings keep their speed.
+export const REVEAL_MS = 450;
 /** Wind-up ends at this fraction of the attack pose — where the lunge connects. */
 export const CLASH_AT = 0.55;
 export const WINDUP_MS = POSE_MS.attack * CLASH_AT;
-export const HOLD_MS = 520;
-export const HOLD_KILL_MS = 720;
-export const SETTLE_MS = 520;
+export const HOLD_MS = 330;
+export const HOLD_KILL_MS = 520;
+export const SETTLE_MS = 360;
 /**
  * The settle after a tick where nobody fell: nobody steps up, so there's
  * nothing to watch but the HP bars finishing their drain. It was the full
  * SETTLE_MS, about an eighth of every round's playback (scripts/pacing.ts).
  */
-export const SETTLE_STILL_MS = 180;
+export const SETTLE_STILL_MS = 60;
 /** Extra freeze on a big blow (ms, before speed scaling). */
 export const HIT_STOP_MS = 70;
 export const BIG_HIT = 7;
@@ -30,20 +31,20 @@ export const BIG_HIT = 7;
  * An ability beat: playback pauses on death buffs and Charge so the beam,
  * the name and the numbers can be read before the battle moves on.
  */
-export const ABILITY_MS = 1100;
+export const ABILITY_MS = 850;
 /** One supporting unit's start-of-round buff (each gets its own beat). */
-export const OPENING_BEAT_MS = 800;
+export const OPENING_BEAT_MS = 650;
 
 /** A Beacon chain's multiplier for labels: "1.5", "2", "3". */
 export const ampText = (amp: number) => String(Math.round(amp * 100) / 100);
 /** After the main blows, before the first side hit (Overflow, Thorns…) plays. */
-export const EXTRA_GAP_MS = 450;
+export const EXTRA_GAP_MS = 330;
 /** Overflow's shockwave travel: its damage lands on the second target on arrival. */
 export const OVERFLOW_TRAVEL_MS = 620;
 /** Between consecutive side hits. */
-export const EXTRA_STEP_MS = 380;
+export const EXTRA_STEP_MS = 300;
 /** Extra hold on a clash with an in-swing ability (dodge, Overflow, Riposte). */
-export const ABILITY_HOLD_MS = 650;
+export const ABILITY_HOLD_MS = 450;
 
 /** Endure's rebirth plays this long after the blow, once its damage number is up. */
 export const ENDURE_DELAY_MS = 280;
@@ -140,7 +141,7 @@ export function buildFrames(committed: Board, ticks: Tick[], opening: BattleEven
       );
       events = tick.events.filter((e) => !strikeEvents.includes(e));
       frames.push({ kind: "windup", board: prev, events: strikeEvents, duration: WINDUP_MS * 0.7 });
-      frames.push({ kind: "clash", board: prev, events: strikeEvents, duration: HOLD_MS * 0.6 });
+      frames.push({ kind: "clash", board: prev, events: strikeEvents, duration: HOLD_MS * 0.8 });
       prev = applyEvents(prev, strikeEvents);
     }
     // Death buffs get their own beat after the blows, so they aren't lost in the clash.

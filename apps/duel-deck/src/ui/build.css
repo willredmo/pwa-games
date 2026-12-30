@@ -58,7 +58,15 @@ html:not([data-look="kawaii"]) .app.app--battle::before {
   background: var(--pill); color: #fff; font-size: 0.88rem; font-weight: 700;
 }
 .app .econ-bar--match .econ-btn--sell { background: #7a4a2a; }
-.app .econ-bar__tip--free { flex: none; color: #7fe0a0; font-weight: 800; }
+.app .econ-bar__tip--free { position: relative; flex: none; overflow: visible; padding: 0.32rem 0.75rem; border-radius: 999px; background: #3ddc84; color: #06250f; font-size: 1.05rem; line-height: 1.2; font-weight: 900; white-space: nowrap; box-shadow: 0 0 0 2px #c9ffdf, 0 0 14px rgba(61, 220, 132, 0.6); }
+/* A ring runs out from it, so the eye finds the free card first. */
+.app .econ-bar__tip--free::after { content: ""; position: absolute; inset: -2px; border-radius: inherit; border: 2px solid #7dffb4; opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .app .econ-bar__tip--free { animation: free-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.5) backwards; }
+  .app .econ-bar__tip--free::after { animation: free-ring 1.8s ease-out 0.5s infinite; }
+}
+@keyframes free-in { from { opacity: 0; transform: scale(0.4); } }
+@keyframes free-ring { 0% { opacity: 0.9; transform: none; } 60%, 100% { opacity: 0; transform: scale(1.22, 1.6); } }
 .app .econ-bar--match .econ-bar__unit { padding: 0 0.5rem; font-size: 0.8rem; }
 .app .econ-bar__shop-btn { margin-left: auto; }
 .app .econ-bar__reroll { margin-left: 0; }
@@ -67,6 +75,12 @@ html:not([data-look="kawaii"]) .app.app--battle::before {
 /* Cards */
 .app .hand { width: min(100%, 30rem); min-height: 132px; gap: 0.4rem; flex-wrap: nowrap; }
 .app .hand .card-wrap { flex: 1 1 0; min-width: 0; }
+/* One box round the whole hand while the round's free card waits: any one of these. It takes no room, so nothing moves when it goes. */
+.app .hand--free { position: relative; }
+.app .hand--free::before { content: ""; position: absolute; inset: -0.4rem -0.35rem; border-radius: 17px; border: 3px solid #3ddc84; background: rgba(61, 220, 132, 0.13); box-shadow: 0 0 16px rgba(61, 220, 132, 0.45); pointer-events: none; }
+.app .hand--free .card-wrap { position: relative; }
+@media (prefers-reduced-motion: no-preference) { .app .hand--free::before { animation: free-box 0.4s ease-out backwards; } }
+@keyframes free-box { from { opacity: 0; transform: scale(1.05); } }
 .app .hand .card {
   width: 100%; min-height: 132px; justify-content: flex-end; gap: 0.1rem; padding: 0.3rem 0.15rem 0.55rem;
   border: 2px solid transparent; border-radius: 14px; background-color: #352b54;
@@ -75,12 +89,16 @@ html:not([data-look="kawaii"]) .app.app--battle::before {
 .app .hand .card--selected { border-color: var(--gold); box-shadow: none; }
 .app .hand .card--taken { background-color: #241d3a; border-color: #4a3d72; }
 .app .hand .card__name { font-size: 0.8rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app .hand .card__cls { font-size: 0.68rem; line-height: 1; font-weight: 800; }
+.app .hand .card--taken .card__cls { display: none; }
 .app .hand .card__stats { gap: 0.45rem; font-size: 0.8rem; }
 .app .hand .stat { display: inline-flex; align-items: center; gap: 0.15rem; font-size: 1rem; }
 .app .hand .stat--atk { color: #ffc65c; }
 .app .hand .stat--hp { color: #7fe0a0; }
 .app .hand .card__merge { background: #3fae6d; color: #08210f; font-size: 0.7rem; }
 /* Luck's better cards: a level tag on the top edge, and an edge in its colour. */
+/* The price sits over the unit's feet, so the card keeps its height. */
+.app .hand .card__price { position: relative; z-index: 2; margin-top: -0.75rem; padding: 0 0.4rem; border-radius: 999px; background: #171229; color: #ffc65c; font-size: 0.72rem; font-weight: 800; line-height: 1.4; }
 .app .hand .card__lv { position: absolute; left: 50%; top: -0.6rem; transform: translateX(-50%); z-index: 3; padding: 0 0.4rem; border-radius: 999px; background: #58a6ff; color: #071a30; font-size: 0.72rem; font-weight: 900; line-height: 1.35; }
 .app .hand .card--lv2:not(.card--selected):not(.card--taken) { border-color: #58a6ff; }
 .app .hand .card--lv3:not(.card--selected):not(.card--taken) { border-color: #c79bff; }
@@ -91,6 +109,17 @@ html:not([data-look="kawaii"]) .app.app--battle::before {
 .app .shop-grid .econ-btn > span { white-space: nowrap; }
 .app .shop-grid__odds { font-size: 0.68rem; font-weight: 700; color: #7fe0a0; white-space: nowrap; }
 .app .shop-grid__tip { font-size: 0.74rem; color: var(--soft); }
+
+/* An upgrade that goes to one unit: tap it on the board, then confirm here, where the cards were. */
+.app .aim-bar { display: flex; flex-direction: column; justify-content: space-between; gap: 0.6rem; width: min(100%, 30rem); min-height: 132px; box-sizing: border-box; padding: 0.7rem 0.8rem; border-radius: 16px; background: #2a2145; box-shadow: inset 0 0 0 2px #5fe08f; }
+.app .aim-bar__what { display: flex; align-items: center; gap: 0.7rem; margin: 0; text-align: left; }
+.app .aim-bar__icon { font-size: 1.9rem; line-height: 1; }
+.app .aim-bar__what b { display: block; font-size: 1rem; }
+.app .aim-bar__what small { font-size: 0.84rem; color: var(--soft); }
+.app .aim-bar__btns { display: flex; gap: 0.5rem; padding-bottom: 5px; }
+.app .aim-bar__btns button { min-height: 2.9rem; border-radius: 14px; font-family: inherit; white-space: nowrap; }
+.app .aim-bar__btns .ghost-btn { border: 0; background: #40355f; color: #f6efe2; font-weight: 700; padding: 0 0.8rem; }
+.app .aim-bar__btns .primary-btn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* Undo, upgrades, and the one gold button */
 .app .hud { width: min(100%, 30rem); flex-wrap: nowrap; gap: 0.5rem; padding-bottom: 5px; }
@@ -149,8 +178,9 @@ html:not([data-look="kawaii"]) .app.app--battle::before {
 .app .hud .primary-btn:not(:disabled) { animation: none; }
 
 /* The smallest phones: no room for the card price (it's on every card's Info). */
-@media (max-width: 22.5rem) { .app .econ-bar__tip:not(.econ-bar__tip--free) { display: none; } }
+@media (max-width: 26rem) { .app .aim-bar__what small { display: block; min-height: 2.7em; line-height: 1.35; } .app .econ-bar:has(.econ-bar__tip--free) .econ-bar__gold small { display: none; } }
+@media (max-width: 22.5rem) { .app .econ-bar__tip:not(.econ-bar__tip--free) { display: none; } .app .econ-bar__gift { display: none; } }
 /* Narrow phones: a smaller level tag under the class badge, clear of the freeze button, and no room for the next income. */
 @media (max-width: 24rem) { .app .hand .card__lv { top: 1.55rem; left: 0.1rem; transform: none; padding: 0 0.2rem; font-size: 0.6rem; } }
-@media (max-width: 21rem) { .app .econ-bar__gold small { display: none; } .app .shop-grid__odds { font-size: 0.58rem; } }
+@media (max-width: 21rem) { .app .aim-bar__to { display: none; } .app .hand .card__cls { font-size: 0.6rem; } .app .econ-bar__gold small { display: none; } .app .econ-bar__tip--free { padding: 0.25rem 0.5rem; font-size: 0.88rem; } .app .econ-bar { gap: 0.25rem; } .app .shop-grid__odds { font-size: 0.58rem; } }
 @media (max-height: 43rem) { .app .shop-grid__tip { display: none; } }

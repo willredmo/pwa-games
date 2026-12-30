@@ -1,4 +1,6 @@
 // Made by design/guard2/game_export.py from the design scripts there. Change those, not this.
+/** Whether units draw their own floor shadow. */
+export const INK_FLOOR = { shadow: true };
 // Shared by all five: easing, one set of poses, a two-bone arm. Art space is 200x200, x -100..100, ground y 85, facing right.
 const PI=Math.PI, TAU=PI*2, clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v, mix=(a,b,t)=>a+(b-a)*t;
 const ss=(a,b,v)=>{v=clamp((v-a)/(b-a));return v*v*(3-2*v)};
@@ -27,7 +29,7 @@ const bounce=t=>{t=clamp(t);return t<.6?(t/.6)**2:t<.85?1-.16*(1-((t-.725)/.125)
 const poly=(c,f,...a)=>{c.fillStyle=f;c.beginPath();for(let i=0;i<a.length;i+=2)c.lineTo(a[i],a[i+1]);c.closePath();c.fill()};
 const path=(c,f,d)=>{c.fillStyle=f;c.fill(new Path2D(d))};
 const at=(c,x,y,r,f)=>{c.save();c.translate(x,y);c.rotate(r);f();c.restore()};
-const shadow=(c,x,w,a=.32)=>{c.fillStyle=`rgba(8,4,20,${a})`;c.beginPath();c.ellipse(x,85,w,w*.16,0,0,TAU);c.fill()};
+const shadow=(c,x,w,a=.32)=>{c.fillStyle=INK_FLOOR.shadow?`rgba(8,4,20,${a})`:'transparent';c.beginPath();c.ellipse(x,85,w,w*.16,0,0,TAU);c.fill()};
 const GUARDS=[];
 
 // The ink brush: turns a few points and a width into a textured stroke. Shared by every ink unit.
@@ -219,7 +221,7 @@ for(const V of [...'ABCDEFT',...[...'ABCDEF12345678'].map(f=>'T'+f),'T5M'])GUARD
   inkStart(c,V[0]=='T'?'C':V);const{P:CP,Q:CQ}=inkTeam(foe);
   const I='#f4ead9',G='#b9aac4',T=foe?'#ff4f45':'#4aa3ff',KI=V[0]=='T'?CP:I,KG=V[0]=='T'?CQ:G,p=pose(anim,t),mst=V[2]=='M',k=p.k,dd=anim=='death'?t:0,m=0,mm=clamp((dd-.8)/1.350),ks=bounce((dd-.2)/.5),kw=ss(.1,.55,dd)**1.5,sd=Math.floor(t*6)%4*31;
   const q=pose(anim,t-.09),lag=(q.dx-p.dx)*1.2-(q.lean-p.lean)*50,w=Math.sin(t*2.6)*4;
-  if(mst)SWAP=GILD;c.fillStyle=`rgba(8,4,20,.32)`;c.beginPath();c.ellipse(p.dx*.6,85,44,6,0,0,TAU);c.fill();
+  if(mst)SWAP=GILD;c.fillStyle=INK_FLOOR.shadow?`rgba(8,4,20,.32)`:'transparent';c.beginPath();c.ellipse(p.dx*.6,85,44,6,0,0,TAU);c.fill();
   if(dd)inkPuddle(c,4,62,ss(.6,1.900,dd),mm,ss(1.500,2.950,dd),t,[[KI,3],[KG,2.200],[I,2.500],[T,2],[G,1.500],['#2a2140',.4]],T,3,ss(2.400,2.850,dd));
   const real=c;if(mm)c=meltStart(real);
   c.save();c.translate(p.dx,0);
@@ -286,7 +288,7 @@ for(const V of ['',...'ABCDEFGH12345678','5M'])GUARDS.push({id:'inkArcher'+V,dra
   const loose=at?t-.46:vo?t-.72:k?t-.3:-1,pull=at?keys(t,[[0,.3],[.32,1],[.45,1],[.47,0],[.75,0],[1.1,.3]]):vo?keys(t,[[0,.3],[.45,1],[.71,1],[.73,0],[1.1,0],[1.5,.3]]):k?keys(t,[[0,.3],[.25,.7],[.3,0],[2,0]]):.3+.04*Math.sin(t*2.6);
   const aim=(at?keys(t,[[0,.14],[.3,0],[.6,-.03],[1.1,.14]]):vo?keys(t,[[0,.14],[.4,-.85],[.8,-.92],[1.5,.14]]):.14+.02*Math.sin(t*2.6))+kn*1.05;
   const kick=loose>0?Math.exp(-loose*9)*4:0,lean=(at?-.05*pull:vo?-.2*ss(0,.4,t)*(1-ss(.85,1.4,t)):.02*Math.sin(t*2.6))+kn*.34,dx=-kick-(at?pull*2:0)-kn*4,y=k?0:Math.sin(t*2.6)*1.2,w=Math.sin(t*2.6)*3,lag=kick*2;
-  c.fillStyle='rgba(8,4,20,.32)';c.beginPath();c.ellipse(dx*.5,85,36,5.5,0,0,TAU);c.fill();if(k)inkPuddle(c,4,58,ss(.8,2.050,t),mm,ss(1.500,2.950,t),t,[[P,3],[Q,2.500],[I,2],[WOOD,1.500],[T,1.600],[G,1]],T,7,ss(2.400,2.850,t));
+  c.fillStyle=INK_FLOOR.shadow?'rgba(8,4,20,.32)':'transparent';c.beginPath();c.ellipse(dx*.5,85,36,5.5,0,0,TAU);c.fill();if(k)inkPuddle(c,4,58,ss(.8,2.050,t),mm,ss(1.500,2.950,t),t,[[P,3],[Q,2.500],[I,2],[WOOD,1.500],[T,1.600],[G,1]],T,7,ss(2.400,2.850,t));
   const real=c;if(mm)c=meltStart(real);
   c.save();c.translate(dx,0);
   const b=y+kn*32,X=yy=>(60-yy)*Math.sin(lean)*.8,a=(x,yy)=>[x+X(yy),yy+b*clamp((80-yy)/60)],B=(col,wd,p,s,pr)=>brush(c,col,wd,p.map(q=>[...q]),s+sd,pr);
@@ -328,7 +330,7 @@ for(const V of ['',...'ABCDEF12345678','5M'])GUARDS.push({id:'inkMedic'+V,draw(c
   const at=anim=='attack',me=anim=='guard',k=anim=='death'?clamp(t/1.7):0,kn=ss(.1,.4,k)*.7,dd=anim=='death'?t:0,fl=bounce((dd-.5)/.6),m=0,mm=clamp((dd-1.080)/1.050),v=ss(1.500,2.950,dd),MC=[[I,4],[G,2],[T,1.700],[Q,1.300],[WOOD,1.200],[PT,1.200]],sd=Math.floor(t*6)%4*31,g=me?keys(t,[[0,0],[.3,1.08],[.42,1],[1.05,1],[1.5,0]]):0;
   const lean=(at?keys(t,[[0,0],[.3,-.13],[.43,.2],[.6,.16],[1.1,0]]):.02*Math.sin(t*2.6))-g*.06,dx=at?keys(t,[[0,0],[.3,-6],[.43,12],[.6,10],[1.1,0]]):0,y=(k?0:Math.sin(t*2.6)*1.3)-g*3,w=Math.sin(t*2.6)*3;
   const q=at?keys(t-.09,[[0,0],[.3,-6],[.43,12],[.6,10],[1.1,0]]):0,lag=(q-dx)*.9;
-  c.fillStyle=`rgba(8,4,20,${.32*(1-mm)})`;c.beginPath();c.ellipse(dx*.5-fl*18,85,38+fl*34,5.5,0,0,TAU);c.fill();
+  c.fillStyle=INK_FLOOR.shadow?`rgba(8,4,20,${.32*(1-mm)})`:'transparent';c.beginPath();c.ellipse(dx*.5-fl*18,85,38+fl*34,5.5,0,0,TAU);c.fill();
   if(dd)inkPuddle(c,-10,70,ss(1.050,2.050,dd),mm,v,t,MC,T,5,ss(2.400,2.850,dd));
   // the potion on the ground: splash, shards and a spreading puddle
   const F0=[60,79],br=.26;if(k>br){const u=ss(br,br+.3,k),v=clamp((k-br)/.3);c.fillStyle=blend(PT,inkMix(MC),ss(1.500,2.950,dd)*.8);c.globalAlpha=.85;c.beginPath();for(let i=0;i<18;i++){const an=i/18*TAU,rr=1+.14*Math.sin(i*2.3);c.lineTo(F0[0]+2+Math.cos(an)*30*u*rr,83+Math.sin(an)*4.6*u*rr)}c.fill();c.globalAlpha=1;
@@ -378,7 +380,7 @@ function unit(id,o){for(const M of o.gild?['','M']:[''])GUARDS.push({id:id+M,dra
   const step=u=>{const v=pose(anim,u);if(o.move&&anim=='attack'){o.move(v,clamp(u,0,L));v.dx*=.35}return v},p=step(t),q=step(t-.09),at=anim=='attack',ab=anim=='guard',dd=anim=='death'?t:0,[m0,m1]=o.melt,mm=clamp((dd-m0)/m1),sd=Math.floor(t*6)%4*31,g=ab?keys(t,[[0,0],[.25,1.1],[.38,1],[1.05,1],[1.5,0]]):0;
   const lag=(q.dx-p.dx)*1.2-(q.lean-p.lean)*50,w=Math.sin(t*2.6)*4,real=c;
   real.save();real.translate(0,85*(1-o.size));real.scale(o.size,o.size);
-  c.fillStyle=`rgba(8,4,20,${.32*(1-mm)})`;c.beginPath();c.ellipse(p.dx*.6,85,o.wide,6,0,0,TAU);c.fill();
+  c.fillStyle=INK_FLOOR.shadow?`rgba(8,4,20,${.32*(1-mm)})`:'transparent';c.beginPath();c.ellipse(p.dx*.6,85,o.wide,6,0,0,TAU);c.fill();
   if(dd)inkPuddle(c,o.px,o.prx,ss(m0-.2,2.000,dd),mm,ss(1.500,2.950,dd),t,o.cols(T,P,Q),T,o.seed,ss(2.400,2.850,dd));
   if(mm)c=meltStart(real);c.save();c.translate(p.dx,0);
   const z={c,M,t,p,at,ab,g,dd,T,P,Q,w,lag,foe,R:v=>v,down:0,lean:p.lean,anim};

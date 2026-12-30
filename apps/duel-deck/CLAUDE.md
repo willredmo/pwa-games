@@ -1674,7 +1674,7 @@ tabs, `.hdr-hp`, the doubled canvas of the fold).
   have rows, so they grow as the fight thins out.
 - **The front pair always shares the middle row** (`MID_ROWS`), folded or not. The fold is now drawn:
   `foldT` slides the enemy's queue away under `.enemy-strip`, whose height is `FOLD_STRIP` (= `--strip`).
-  It folds past 10 queue rows, 8 on screens under 740px tall.
+  It folds by default whenever the enemy has more than a front unit (2.1.2, the user's call; not in the tutorial).
 - **Header** (`.duel-hd`): both `HpBar`s and the round, in every phase (yours drains left, theirs right).
   Undo, upgrades and Battle while building; speed and upgrades in battle.
 

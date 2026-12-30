@@ -483,7 +483,7 @@ export function playBattle(frames: Frame[], stage: PlaybackStage, finish: (t: Pl
     const sequenceHold = Math.max(0, Math.max(t, healAt) + 350 - f.duration);
     const total = [...dmg.values()].reduce((x, y) => x + y, 0);
     if (!prefersReducedMotion() && total > 0) {
-      const intensity = Math.min(1, 0.2 + total / 18 + (dying.size > 0 ? 0.3 : 0));
+      const intensity = Math.min(0.7, 0.1 + total / 60 + (dying.size > 0 ? 0.2 : 0));
       stage.fx.shake(intensity, performance.now());
     }
     const big = biggest >= BIG_HIT || dying.size > 0;

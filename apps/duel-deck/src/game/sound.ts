@@ -178,14 +178,61 @@ function phrase(notes: { freq: number; at: number; dur?: number; gain?: number; 
   }
 }
 
-/**
- * A struck bell: a sine with an inharmonic partial (×2.76, like a real bell's
- * first overtone) and a long ring. Reads as a clear "ding" over battle noise.
- */
-function bell(freq: number, at: number, gain = 0.1, dur = 0.7): void {
-  tone({ freq, gain, dur, type: "sine", at });
-  tone({ freq: freq * 2.76, gain: gain * 0.35, dur: dur * 0.5, type: "sine", at });
-  tone({ freq: freq * 2, gain: gain * 0.25, dur: dur * 0.7, type: "triangle", at });
+/** The round's ending, all on drums (design/battle/end.html, sound "Drums"). */
+export type Drum = "swish" | "step" | "rise" | "drop" | "strike" | "slam" | "stamp" | "count" | "cheer" | "lost" | "draw" | "heal" | "roar";
+/** `i` (0..2) steps a run of the same sound up in pitch; `at` is seconds from now. */
+export function drum(kind: Drum, i = 0, at = 0): void {
+  if (!enabled || !ctx) return;
+  pitch = 1;
+  const k = [1, 1.26, 1.5][i] ?? 1.5;
+  /** A drum head: a low tone that drops as it rings. */
+  const skin = (freq: number, to: number, gain: number, dur: number, later = 0) => tone({ freq, to, gain, dur, type: "sine", at: at + later });
+  switch (kind) {
+    case "swish":
+      burst({ freq: 900, to: 3200, q: 1, gain: 0.12, decay: 0.16, at });
+      break;
+    case "step":
+      burst({ freq: 260, to: 140, q: 1, gain: 0.26, decay: 0.09, type: "lowpass", at });
+      break;
+    case "rise":
+      burst({ freq: 300, to: 1500, q: 2, gain: 0.12, decay: 0.24, at });
+      skin(180, 520, 0.07, 0.5, 0.05);
+      break;
+    case "drop":
+      skin(900, 320, 0.07, 0.14);
+      break;
+    case "strike":
+      skin(120 * k, 55 * k, 0.32, 0.24);
+      burst({ freq: 1900, to: 700, q: 1, gain: 0.16, decay: 0.06, at });
+      break;
+    case "slam":
+      skin(130, 38, 0.42, 0.5);
+      burst({ freq: 1500, to: 250, q: 0.7, gain: 0.3, decay: 0.2, at });
+      burst({ freq: 160, to: 80, q: 0.8, gain: 0.3, decay: 0.24, type: "lowpass", at: at + 0.04 });
+      break;
+    case "stamp":
+      skin(150, 60, 0.34, 0.2);
+      burst({ freq: 900, to: 300, q: 1, gain: 0.26, decay: 0.09, at });
+      break;
+    case "count":
+      burst({ freq: 500 * k, q: 5, gain: 0.4, decay: 0.07, at });
+      break;
+    case "cheer":
+      for (let n = 0; n < 3; n++) skin(140 * [1, 1.26, 1.5][n], 90 * [1, 1.26, 1.5][n], 0.26, 0.2, n * 0.12);
+      break;
+    case "lost":
+    case "roar":
+      skin(110, 50, 0.32, 0.4);
+      skin(82, 36, 0.32, 0.6, 0.18);
+      break;
+    case "draw":
+      skin(110, 70, 0.26, 0.25);
+      skin(110, 70, 0.2, 0.3, 0.16);
+      break;
+    case "heal":
+      tone({ freq: 392 * k, gain: 0.09, dur: 0.2, type: "triangle", at });
+      break;
+  }
 }
 
 const VARIED = new Set<Sfx>(["hit", "big-hit", "death", "dodge", "block", "place", "explode"]);
@@ -279,16 +326,13 @@ export function sfx(kind: Sfx, strength = 0.5, rate = 1): void {
       ]);
       break;
     case "round-win":
-      // Two bell strikes a fifth apart (chosen over a fanfare and coins): no
-      // other cue uses bells, so winning a round is unmistakable.
-      bell(784, 0, 0.11, 0.6);
-      bell(1175, 0.13, 0.12, 0.9);
+      // The health bar breaks, then three rising drums (the user's pick, 2026-12-30, over the old two bells).
+      drum("slam");
+      drum("cheer", 0, 0.12);
       break;
     case "round-loss":
-      phrase([
-        { freq: 392, at: 0, dur: 0.18, gain: 0.07 },
-        { freq: 262, at: 0.11, dur: 0.32, gain: 0.07 },
-      ]);
+      drum("slam");
+      drum("lost", 0, 0.12);
       break;
     case "victory":
       phrase([

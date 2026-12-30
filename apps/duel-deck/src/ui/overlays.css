@@ -974,36 +974,6 @@ button.unit-entry__aug:hover, button.unit-entry__aug:focus-visible { border-colo
   50%, 100% { opacity: 0; transform: translateX(480%) skewX(-18deg); }
 }
 
-/* Choose-a-unit step. */
-.aug-target { margin-top: 0.6rem; }
-.aug-target__head { display: flex; gap: 0.5rem; align-items: center; font-size: 0.9rem; }
-.aug-target__icon { font-size: 1.6rem; }
-.aug-target__units {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(5.4rem, 1fr));
-  gap: 0.45rem;
-  margin: 0.7rem 0;
-}
-.aug-unit {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.15rem;
-  padding: 0.4rem 0.2rem;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
-  color: inherit;
-  cursor: pointer;
-  transition: transform 120ms ease;
-}
-.aug-unit:disabled { opacity: 0.3; cursor: default; }
-.aug-unit--on { border-color: var(--aug-glow); box-shadow: 0 0 0 2px var(--aug-glow); transform: translateY(-2px); }
-.aug-unit__name { font-size: 0.72rem; font-weight: 700; }
-.aug-unit__lv { font-size: 0.65rem; color: var(--muted); }
-.aug-target__actions { display: flex; gap: 0.5rem; justify-content: space-between; align-items: center; }
-.aug-target__actions .take-btn { margin-top: 0; flex: 1; }
-
 @media (max-width: 420px) {
   .aug-cards { gap: 0.35rem; }
   .aug-card { padding: 3px; border-radius: 11px; }
