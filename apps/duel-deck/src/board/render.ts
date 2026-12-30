@@ -785,13 +785,13 @@ export function draw(canvas: HTMLCanvasElement, state: RenderState): void {
         ctx.fillStyle = weave(ctx);
         ctx.fill();
       }
-      if (empty && (spot > 0 || side === "player")) {
+      if (empty && spot > 0) {
         const k = h * contentScale(h);
-        ctx.font = `600 ${Math.round(Math.max(11, Math.min(17, (spot === 0 ? l.rowH : k) * 0.34)))}px ${FONT}`;
+        ctx.font = `600 ${Math.round(Math.max(11, Math.min(17, k * 0.34)))}px ${FONT}`;
         ctx.textBaseline = "middle";
-        ctx.fillStyle = cute ? "rgba(255, 190, 224, 0.75)" : spot === 0 || next ? COLORS.name : COLORS.emptyText;
-        ctx.textAlign = spot === 0 ? "center" : "left";
-        ctx.fillText(spot === 0 ? "Front slot" : next ? `Open slot ${spot + 1}` : `Slot ${spot + 1}`, spot === 0 ? x + w / 2 : x + k * 0.4, y + h / 2);
+        ctx.fillStyle = cute ? "rgba(255, 190, 224, 0.75)" : next ? COLORS.name : COLORS.emptyText;
+        ctx.textAlign = "left";
+        ctx.fillText(next ? `Open slot ${spot + 1}` : `Slot ${spot + 1}`, x + k * 0.4, y + h / 2);
         if (next) {
           const { cost, can } = state.nextSlot!;
           ctx.globalAlpha = show * (can ? 1 : 0.5);

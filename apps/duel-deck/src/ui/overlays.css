@@ -942,10 +942,11 @@ button.unit-entry__aug:hover, button.unit-entry__aug:focus-visible { border-colo
   position: relative;
   display: grid;
   place-items: center;
-  width: 2.6rem;
-  height: 2.1rem;
+  /* As wide as its card. */
+  width: 100%;
+  height: 2.75rem;
   border: 1px solid #a07a3a;
-  border-radius: 4px;
+  border-radius: 10px;
   background: linear-gradient(180deg, #4b3a22, #2c2113);
   box-shadow: inset 0 1px 0 rgba(255, 220, 150, 0.25), 0 2px 6px rgba(0, 0, 0, 0.5);
   color: #f0dcae;
@@ -954,8 +955,8 @@ button.unit-entry__aug:hover, button.unit-entry__aug:focus-visible { border-colo
   cursor: pointer;
   transition: transform 120ms ease, opacity 160ms ease;
 }
-.aug-reroll:not(:disabled):hover { transform: scale(1.06); }
-.aug-reroll:not(:disabled):active { transform: scale(0.94); }
+.aug-reroll:not(:disabled):hover { transform: scale(1.03); }
+.aug-reroll:not(:disabled):active { transform: scale(0.97); }
 .aug-reroll:disabled { opacity: 0.3; cursor: default; }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1368,7 +1369,7 @@ button.econ-bar__gold:hover { border-color: #e2b24a; }
 .aug-reroll__n {
   position: absolute;
   top: -0.45rem;
-  right: -0.45rem;
+  right: 0.35rem;
   min-width: 1.05rem;
   height: 1.05rem;
   padding: 0 0.2rem;
@@ -1474,3 +1475,56 @@ button.econ-bar__gold:hover { border-color: #e2b24a; }
   .overlay--augment .panel__head .peek-toggle { min-width: 0; padding-inline: 0.7rem; flex: none; }
   .overlay--augment .panel__head h2 { font-size: 1.15rem; }
 }
+
+/* An upgrade that does nothing for the units you have now. */
+.app .now-line.now-line--idle { color: #ff8585; font-weight: 600; }
+
+/* --- Round events ------------------------------------------------------------
+   The same panel as an upgrade choice, dressed as a notice board: paper notes,
+   one per line, on wood. Upgrades are dark cards side by side. */
+.app .aug-panel.event-panel:not(.panel--peek) {
+  border: 3px solid #a8703a;
+  background: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.12) 0 2px, transparent 2px 3.6rem), linear-gradient(180deg, #6d4526, #4a2d18);
+  box-shadow: inset 0 0 0 2px #38200f, 0 18px 50px rgba(0, 0, 0, 0.6);
+}
+.app .overlay--augment > .event-panel { width: min(100%, 32rem); }
+.event-panel__ribbon { display: flex; justify-content: center; margin: -0.2rem 0 0.7rem; }
+.event-panel__ribbon span {
+  padding: 0.35rem 1.9rem;
+  background: #b8342c;
+  color: #fff3dc;
+  font-size: 1.15rem;
+  font-weight: 900;
+  -webkit-clip-path: polygon(0 0, 100% 0, calc(100% - 0.8rem) 50%, 100% 100%, 0 100%, 0.8rem 50%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.8rem) 50%, 100% 100%, 0 100%, 0.8rem 50%);
+}
+.panel--peek .event-panel__ribbon { visibility: hidden; }
+.app .event-panel .panel__hint { color: #f0dcbc; }
+.event-panel .aug-cards { grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
+.event-panel .aug-card {
+  min-height: 0;
+  padding: 0;
+  border-radius: 5px;
+  background: linear-gradient(170deg, #fbeecb, #e9d2a0);
+  box-shadow: 0 3px 0 #a98a55, 0 7px 14px rgba(0, 0, 0, 0.4);
+  color: #3a2412;
+  text-align: left;
+}
+.event-panel .aug-card::before { content: none; }
+.event-panel .aug-card__bg { display: none; }
+.event-panel .aug-card__inner {
+  display: grid;
+  grid-template-columns: 3.4rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.1rem 0.7rem;
+  padding: 0.75rem 0.8rem 0.75rem 0.7rem;
+  text-align: left;
+}
+.event-panel .aug-card__icon { grid-row: 1 / span 2; width: 3.4rem; height: 3.4rem; margin: 0; font-size: 2rem; background: rgba(122, 78, 34, 0.16); box-shadow: none; }
+.event-panel .aug-card__name { color: #3a2412; font-size: 1.05rem; }
+.event-panel .aug-card .aug-card__tag { justify-self: end; background: #2f6b62; color: #fff; font-size: 0.7rem; }
+.event-panel .aug-card__desc { grid-column: 2 / -1; margin: 0; color: #57391d; font-size: 0.86rem; font-weight: 600; }
+.event-panel .aug-card--selected { box-shadow: 0 0 0 3px #ffc24a, 0 7px 16px rgba(0, 0, 0, 0.5); }
+.event-panel .aug-card .aug-card__check { right: auto; left: 0.4rem; top: 0.4rem; }
+.event-panel .aug-card--chosen { transform: scale(1.03); }
+.event-panel .aug-card--taken .aug-card__tag { background: #b8342c; }

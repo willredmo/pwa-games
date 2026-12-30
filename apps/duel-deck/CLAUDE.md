@@ -1605,6 +1605,8 @@ behind on health first (a tie is a coin toss from the seed).
   player waits on it (`showTheirEvent`, held until this device is on that round), and
   the first has `EVENT_SECONDS` 20 before the first offer is taken. What it gave
   travels in the commit as usual. A rematch clears `events`.
+- **Looks nothing like an upgrade choice** (2026-12-30, the user's call): `AugmentPanel`'s `event` prop dresses it as a
+  notice board (`.event-panel` in overlays.css): paper notes, one per line, on wood, under a red ribbon.
 - **Effects after a round wait for the row** (1.27.1): gains and coin pops go in `roundShow`,
   played when the phase is "pick" and the phone uncovered. A bare `timeout` after
   `startRound` plays behind whatever choice the round opens with.

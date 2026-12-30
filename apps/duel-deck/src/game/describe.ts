@@ -143,6 +143,9 @@ const contextOf = (l: Live, upgrades: number): AugmentContext => ({
   upgrades,
 });
 
+/** Whether an `upgradeNow` line says the upgrade does nothing for this side at the moment (drawn red, not green). */
+export const nowIsIdle = (now: string) => /^(nothing yet|none on your row|no Knight|off,|used|all paid|0 gold)/.test(now);
+
 /**
  * What an upgrade is doing for this side right now (or, while it's only on
  * offer, would do), in a few words. Null when its description already says it

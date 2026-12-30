@@ -2391,7 +2391,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
           <AugmentPanel
             key={`event-${deal.round}-${hot.current ? eventSide : ""}`}
             title={
-              hot.current ? `${seatName(eventSide)}${eventSide === deal.first ? " picks first" : ", your pick"}` : "Round event"
+              hot.current ? `${seatName(eventSide)}${eventSide === deal.first ? " picks first" : ", your pick"}` : eventSide === PLAYER ? "Pick one offer" : "The enemy picks first"
             }
             hint={
               hot.current
@@ -2402,6 +2402,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                     ? `${deal.tied ? "The enemy won the coin toss" : "The enemy is behind"}, so it picks first. You're next.`
                     : `${deal.tied ? "The enemy won the coin toss" : "The enemy is behind"}, so it picked first. Take one of the others.`
             }
+            event
             prompt={`Tap an offer to choose it${eventTimed ? ` · ${eventLeft}s` : ""}`}
             busy={
               !hot.current && eventSide === ENEMY

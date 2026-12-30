@@ -15,7 +15,7 @@ import { AUGMENT_EVERY } from "../game/match";
 import { getRelic } from "../game/relics";
 import { COMMANDERS, commandersOn, getCommander } from "../game/commanders";
 import { CommanderPortrait } from "./CommanderPortrait";
-import { upgradeNow, type Live } from "../game/describe";
+import { nowIsIdle, upgradeNow, type Live } from "../game/describe";
 import { ECON, MAX_LUCK, luckCost, luckOf, oddsText, banCost, cardPrice, earnings, incomeCost, interestOf, levelCost, slotCost, healAmount, type Earned, type Econ, catchUpGap, upgradeGold, interestStep } from "../game/economy";
 import { mvpOf, roundsPlayed, turningRound, type MatchStats, type UnitTally } from "../game/stats";
 import { resultTip } from "../game/resultTip";
@@ -67,6 +67,8 @@ interface AugmentPanelProps {
   /** The button before a card is tapped, or (`busy`) what's being waited for, when nothing can be taken yet. */
   prompt?: string;
   busy?: string;
+  /** A round event: a parchment notice board with one note per line, so it never looks like an upgrade choice. */
+  event?: boolean;
   /** Your side of the match: the cards then say what each upgrade would do now. */
   live?: Live;
   /** Round events: offers already gone, and who took each. */
@@ -119,6 +121,7 @@ export function AugmentPanel({
   tags,
   prompt,
   busy,
+  event,
   taken,
   live,
   art,
@@ -164,7 +167,12 @@ export function AugmentPanel({
   const targetUnit = units.find((u) => u.id === targetId);
   return (
     <div className={`overlay overlay--augment${peeking ? " overlay--peek" : ""}`}>
-      <div className={`panel panel--wide aug-panel aug-panel--${rarity}${peeking ? " panel--peek" : ""}`}>
+      <div className={`panel panel--wide aug-panel aug-panel--${rarity}${event ? " event-panel" : ""}${peeking ? " panel--peek" : ""}`}>
+        {event && (
+          <div className="event-panel__ribbon">
+            <span>📜 Round event</span>
+          </div>
+        )}
         <div className="panel__head">
           <h2 className="aug-panel__title">
             {title ? (
@@ -315,7 +323,7 @@ export function AugmentPanel({
 /** What an upgrade does (or would do) for this side right now, when that isn't already said. */
 export function NowLine({ a, live }: { a: AugmentDef; live: Live }) {
   const now = upgradeNow(a, live);
-  return now ? <span className="now-line">Now: {now}</span> : null;
+  return now ? <span className={`now-line ${nowIsIdle(now) ? "now-line--idle" : ""}`}>Now: {now}</span> : null;
 }
 
 function AugmentList({ ids, empty, live }: { ids: string[]; empty: string; live?: Live }) {

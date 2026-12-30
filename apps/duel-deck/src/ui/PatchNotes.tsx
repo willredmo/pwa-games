@@ -19,10 +19,15 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
-    version: "2.1.1",
+    version: "2.1.2",
     date: "",
     draft: true,
     notes: [],
+  },
+  {
+    version: "2.1.1",
+    date: "2026-12-30",
+    notes: ["👆 The reroll buttons under upgrade cards are as wide as the cards, so they're easier to tap.", "🎨 On upgrade cards, the \"Now\" line is green when it helps units you have and red when it does nothing yet.", "🧹 The empty front slot no longer has a label.", "📜 Round events have their own look: paper notes on a wooden board, so they're easy to tell from upgrades."],
   },
   {
     version: "2.1.0",
