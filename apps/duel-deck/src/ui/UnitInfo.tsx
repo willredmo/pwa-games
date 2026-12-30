@@ -1,3 +1,4 @@
+import { cardOf, cardStats } from "../game/cards";
 import type { Unit, UnitTraits } from "../engine/types";
 import { displayName, kawaiiName } from "../game/kawaii";
 import { ARCHETYPES, MAX_LEVEL, SYNERGIES, UNITS, isMastered, levelOf } from "../engine/units";
@@ -262,6 +263,7 @@ function UnitInfoCompact({ unit, dock, toKnight, cap, live }: { unit: Unit; live
  */
 export function OfferInfo({
   unitKey,
+  level = 1,
   x = 0,
   y = 0,
   dock,
@@ -269,6 +271,8 @@ export function OfferInfo({
   live,
 }: {
   unitKey: string;
+  /** The level the card arrives at (Luck). */
+  level?: number;
   live?: Live;
   x?: number;
   y?: number;
@@ -279,12 +283,13 @@ export function OfferInfo({
 }) {
   const u = UNITS[unitKey];
   if (!u) return null;
-  const { atk, maxHp: hp } = u;
+  const { atk, hp } = cardStats(cardOf(unitKey, level));
+  const merges = level - 1;
   if (dock) {
     return (
       <div className="unit-info unit-info--docked" style={dockedStyle(dock)} role="tooltip">
         <div className="unit-info__head">
-          <strong>{kawaiiName(unitKey, u.name)}</strong>
+          <strong>{kawaiiName(unitKey, u.name)}{level > 1 && ` · Lv${level}`}</strong>
           <span className="unit-info__stats">
             <span className="stat stat--atk">⚔{atk}</span>
             <span className="stat stat--hp">♥{hp}</span>
@@ -292,7 +297,7 @@ export function OfferInfo({
         </div>
         <div className="unit-info__base">
           {ARCHETYPES[u.archetype].icon} {ARCHETYPES[u.archetype].name}
-          {u.ability && ` · ✦ ${u.ability.name}: ${abilityText(unitKey, { cap, live })}`}
+          {u.ability && ` · ✦ ${u.ability.name}: ${abilityText(unitKey, { cap, live, merges })}`}
         </div>
       </div>
     );
@@ -309,7 +314,7 @@ export function OfferInfo({
         <UnitPortrait unitKey={unitKey} side="player" size={PORTRAIT_PX} merges={0} />
       </div>
       <div className="unit-info__head">
-        <strong>{kawaiiName(unitKey, u.name)}</strong>
+        <strong>{kawaiiName(unitKey, u.name)}{level > 1 && ` · Lv${level}`}</strong>
         <span className="unit-info__stats">
           <span className="stat stat--atk">⚔{atk}</span>
           <span className="stat stat--hp">♥{hp}</span>
@@ -329,7 +334,7 @@ export function OfferInfo({
             <span className="unit-info__ability-name">✦ {u.ability.name}</span>
             <span className="unit-info__ability-trigger">{u.ability.trigger}</span>
           </div>
-          <div className="unit-info__ability-text">{abilityText(unitKey, { cap, live })}</div>
+          <div className="unit-info__ability-text">{abilityText(unitKey, { cap, live, merges })}</div>
           {u.ability.scaling && <div className="unit-info__ability-scaling">↑ {u.ability.scaling}</div>}
           {u.mastery && (
             <div className="unit-info__ability-scaling">

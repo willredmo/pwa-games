@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ink: dark faces</title>
+<style>
+body{margin:0;background:#1c1631;color:#f3ecff;font:16px/1.45 "Avenir Next",system-ui,sans-serif;padding:20px clamp(14px,3vw,40px) 40px}
+h1{font-size:26px;margin:0 0 4px}p{margin:0;color:#c3b8d6}
+.bar{position:sticky;top:0;z-index:2;display:flex;gap:8px;flex-wrap:wrap;padding:14px 0;background:#1c1631}
+button{font:600 15px inherit;font-family:inherit;color:#f3ecff;background:#4a3d72;border:0;border-radius:10px;padding:10px 16px;cursor:pointer}
+button[aria-pressed=true]{background:#ffc24a;color:#2b1708}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+article{background:#2a2242;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.big{width:100%;aspect-ratio:1;display:block;background:radial-gradient(circle at 50% 60%,#4b3a72,#2d2450 70%)}
+.face{width:100%;aspect-ratio:1.55;display:block;background:#3a2e60}
+.tabs{display:flex;gap:4px;margin-top:16px;border-bottom:2px solid #4a3d72}.tabs button{background:none;border-radius:10px 10px 0 0;font-size:18px;padding:10px 20px}.tabs button[aria-selected=true]{background:#4a3d72;color:#ffc24a}
+.row{width:100%;height:112px;display:block;background:#1a1430}
+.txt{padding:14px 16px 16px}h2{font-size:19px;margin:0 0 6px}.txt p{font-size:14.5px}.kb{margin-top:10px!important;color:#ffc24a!important;font-weight:600}
+</style>
+<h1>Dark face variations</h1><p>Pick a character, then a letter. Each card shows the face up close, the whole unit, and both teams at board size.</p>
+<div class="tabs" id="tabs" role="tablist"></div><div class="bar" id="bar"></div><div class="grid" id="grid"></div>
+<script>/*CODE*/</script>
+<script>
+const LOOK={1:['A. One eye','The current face: one round glowing eye.'],2:['B. Two eyes','A pair of round eyes. Easier to see which way they look.'],3:['C. Narrow eyes','Two slanted slits, like a scowl.'],4:['D. Visor line','One bright line right across the face.'],5:['E. Soft glow','A haze of team colour with a small bright spark.'],6:['F. Empty','Nothing but shadow.'],7:['G. Lit profile','The edge of a face caught in team-coloured light.'],8:['H. Trailing eye','One eye with a flicker of light streaming back.']};
+const HAIR={},TABS={Archer:['inkArcher',[...'12345678']],Medic:['inkMedic',[...'12345678']],Guard:['inkT',[...'12345678']]};
+const grid=document.getElementById('grid'),bar=document.getElementById('bar'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let mode=still?'idle':'all',t0=performance.now();
+const Q=new URLSearchParams(location.search),FIX=Q.get('a');
+[['all','Play all'],['idle','Idle'],['attack','Attack'],['guard','Ability'],['death','Death']].forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',k==mode);b.onclick=()=>{mode=k;t0=performance.now();[...bar.children].slice(0,5).forEach(x=>x.setAttribute('aria-pressed',x==b))};bar.append(b)});
+let slow=false;{const b=document.createElement('button');b.textContent='Slow motion';b.setAttribute('aria-pressed',false);b.onclick=()=>{slow=!slow;t0=performance.now();b.setAttribute('aria-pressed',slow)};bar.append(b)}
+let cards=[];const tabs=document.getElementById('tabs');
+const seen=window.IntersectionObserver&&new IntersectionObserver(es=>es.forEach(e=>{const k=cards.find(c=>c.a==e.target);if(k)k.vis=e.isIntersecting}));
+function open_(name){const[pre,vs]=TABS[name];if(seen)seen.disconnect();grid.textContent='';[...tabs.children].forEach(b=>b.setAttribute('aria-selected',b.textContent==name));
+  cards=vs.map(v=>{const G=GUARDS.find(g=>g.id==pre+v),a=document.createElement('article'),I=LOOK[v];a.innerHTML=`<canvas class="face" role="img" aria-label="${name}, ${I[0]}"></canvas><canvas class="big" aria-hidden="true"></canvas><canvas class="row" aria-hidden="true"></canvas><div class="txt"><h2>${I[0]}</h2><p>${I[1]} ${pre!='inkT'&&HAIR[v]||''}</p></div>`;grid.append(a);const[f,b,r]=a.querySelectorAll('canvas');if(seen)seen.observe(a);return{G,f,b,r,vis:true,a}})}
+Object.keys(TABS).forEach(n=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('role','tab');b.onclick=()=>{open_(n);try{history.replaceState(0,'','#'+n)}catch(e){}};tabs.append(b)});
+open_(TABS[location.hash.slice(1)]?location.hash.slice(1):'Archer');
+const SEQ=[['idle',2.4],['attack',1.5],['guard',1.8],['death',3.8]];
+function now(){let t=(performance.now()-t0)/(slow?4000:1000);if(FIX)return[FIX,+Q.get('t')||0];if(still&&mode=='idle')return['idle',0];if(mode=='idle')return['idle',t];if(mode!='all')return[mode,Math.min(t%(LEN[mode]+.8),LEN[mode])];t%=9.5;for(const[a,d]of SEQ){if(t<d)return a!='idle'&&a!='death'&&t>LEN[a]?['idle',t-LEN[a]]:[a,t];t-=d}return['idle',0]}
+function put(c,G,x,y,s,a,t,foe){c.save();c.translate(x,y);c.scale(foe?-s:s,s);G.draw(c,a,t,foe?1:0);c.restore()}
+function fit(cv){const r=Math.min(devicePixelRatio||1,2),w=cv.clientWidth,h=cv.clientHeight;if(cv.width!=Math.round(w*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}const c=cv.getContext('2d');c.setTransform(r,0,0,r,0,0);c.clearRect(0,0,w,h);return[c,w,h]}
+const COST={};
+function draw(){const[a,t]=now();for(const k of cards){if(!k.vis)continue;const s0=performance.now();let[c,w,h]=fit(k.f);put(c,k.G,w*.48,h*.5+57*h/62,h/62,a,t);[c,w,h]=fit(k.b);put(c,k.G,w/2,h*.58,w/225,a,t);
+  [c,w,h]=fit(k.r);const s=.5;put(c,k.G,w*.72,62,.25,a,t);put(c,k.G,w*.9,62,.13,a,t);put(c,k.G,w*.18,58,s,a,t);put(c,k.G,w*.45,58,s,a=='attack'?'guard':a=='guard'?'attack':'idle',a=='death'?0:t,1);
+  COST[k.G.id]=performance.now()-s0}}
+(function loop(){draw();requestAnimationFrame(loop)})();
+</script></html>

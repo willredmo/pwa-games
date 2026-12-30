@@ -39,7 +39,8 @@ import {
   type Rarity,
   hpCostOf,
 } from "./augments";
-import { ECON, affordable, buyHeal, canBuyUpgrade, econOf, incomeCost, levelCost, payCard, slotCost, upgradeCost } from "./economy";
+import { cardKey, cardLevel, cardOf, cardStats } from "./cards";
+import { ECON, affordable, buyHeal, canBuyUpgrade, econOf, incomeCost, levelCost, luckCost, luckOf, payCard, rollLevel, slotCost, upgradeCost } from "./economy";
 import learned from "./learned.json";
 
 // Match configuration and round flow, per the tracker doc's v1 scope.
@@ -244,6 +245,7 @@ export function startHpOf(board: Board, side?: Side): number {
  * with only five unit types, sampling without replacement would offer the whole
  * pool every round and make the pick meaningless. `keys` narrows the pool to
  * the unit types the player has unlocked (progression); the CPU draws from all.
+ * Each card also draws its level from the side's Luck (cards.ts reads one).
  */
 export function rollOffer(count = OFFER_COUNT, state?: AugmentState, keys: readonly string[] = OFFER_KEYS): string[] {
   // Quartermaster: a smaller hand, except a Resupply's, which is all types already on the row.
@@ -256,14 +258,24 @@ export function rollOffer(count = OFFER_COUNT, state?: AugmentState, keys: reado
     weights = pool.map((k) => offerWeight(k, state));
   }
   const total = weights.reduce((a, b) => a + b, 0);
+  const luck = luckOf(state?.econ);
   return Array.from({ length: count }, () => {
     let r = Math.random() * total;
+    let key = pool[pool.length - 1];
     for (let i = 0; i < pool.length; i++) {
       r -= weights[i];
-      if (r < 0) return pool[i];
+      if (r < 0) {
+        key = pool[i];
+        break;
+      }
     }
-    return pool[pool.length - 1];
+    return cardOf(key, rollLevel(luck));
   });
+}
+
+/** The levels a card brings past its first, onto the unit it just became or merged into (up to the cap). */
+export function addCardLevels(board: Board, side: Side, lane: number, spot: number, card: string, ratio?: number): void {
+  for (let n = 1; n < cardLevel(card); n++) if (!upgradeUnit(board, side, lane, spot, cardKey(card), ratio)) return;
 }
 
 /**
@@ -298,9 +310,10 @@ const KEEP_FIT = 6;
 export function deployToBack(
   board: Board,
   side: Side,
-  key: string,
+  card: string,
   state?: AugmentState,
 ): boolean {
+  const key = cardKey(card);
   const ratio = state ? mergeRatioFor(state) : undefined;
   // Fill the row first, then merge. Merging while slots stood empty left the AI
   // fielding two or three bodies against a full row — survivors score the
@@ -308,15 +321,19 @@ export function deployToBack(
   const spot = firstEmptySpot(board, side);
   if (spot) {
     place(board, side, spot.lane, spot.spot, makeUnit(key, side));
+    addCardLevels(board, side, spot.lane, spot.spot, card, ratio);
     return true;
   }
   for (let lane = 0; lane < board.lanes; lane++) {
     for (let s = 0; s < board.depth; s++) {
-      if (upgradeUnit(board, side, lane, s, key, ratio)) return true;
+      if (upgradeUnit(board, side, lane, s, key, ratio)) {
+        addCardLevels(board, side, lane, s, card, ratio);
+        return true;
+      }
     }
   }
-  const incoming = UNITS[key];
-  if (!incoming) return false;
+  if (!UNITS[key]) return false;
+  const incoming = cardStats(card, ratio);
   let worst: { lane: number; spot: number; score: number } | null = null;
   // A unit its own upgrades are built around is worth keeping: by raw stats a
   // 3/3 Archer was always the first thrown out, Fletching or not (2026-12-21).
@@ -329,8 +346,10 @@ export function deployToBack(
       if (!worst || score < worst.score) worst = { lane, spot: s, score };
     }
   }
-  if (worst && incoming.atk + incoming.maxHp > worst.score) {
-    return replaceUnit(board, side, worst.lane, worst.spot, key);
+  if (worst && incoming.atk + incoming.hp > worst.score) {
+    if (!replaceUnit(board, side, worst.lane, worst.spot, key)) return false;
+    addCardLevels(board, side, worst.lane, worst.spot, card, ratio);
+    return true;
   }
   return false;
 }
@@ -397,6 +416,8 @@ export interface AiOptions {
   allowed?: ReadonlySet<string>;
   /** Gold economy: false skips the late-game buys (upgrade, ban, train, heal), for the sim's comparisons. */
   sinks?: boolean;
+  /** False: never buys Luck, for the sim's comparisons. */
+  luck?: boolean;
 }
 
 /** The CPU's side of a round, logged beside the player's (`MatchLog.cpu`). */
@@ -458,8 +479,8 @@ export function humanCommit(board: Board, side: Side, state: AugmentState): stri
   const offer = rollOffer(OFFER_COUNT, state);
   const ratio = mergeRatioFor(state);
   const share = LEARNED.roomPicks > 0 ? LEARNED.roomMerges / LEARNED.roomPicks : HUMAN_ROOM_MERGE_SHARE;
-  const appeal = (key: string) => {
-    const c = LEARNED.cards[key];
+  const appeal = (card: string) => {
+    const c = LEARNED.cards[cardKey(card)];
     return c?.offered ? c.taken / c.offered : 0;
   };
   const picked: string[] = [];
@@ -468,11 +489,12 @@ export function humanCommit(board: Board, side: Side, state: AugmentState): stri
       const cap = mergeCapFor(board, side);
       const targets = sideUnits(board, side).sort((a, b) => b.merges - a.merges);
       for (const u of targets) {
-        const i = offer.findIndex((k) => canAbsorb(u.key, u.merges, k, 1, cap));
+        const i = offer.findIndex((k) => canAbsorb(u.key, u.merges, cardKey(k), 1, cap));
         if (i < 0) continue;
         const at = occupantAt(board, side, u.id);
-        if (at && upgradeUnit(board, side, at.lane, at.spot, offer[i], ratio)) {
-          picked.push(...offer.splice(i, 1));
+        if (at && upgradeUnit(board, side, at.lane, at.spot, cardKey(offer[i]), ratio)) {
+          addCardLevels(board, side, at.lane, at.spot, offer[i], ratio);
+          picked.push(...offer.splice(i, 1).map(cardKey));
           return true;
         }
       }
@@ -481,10 +503,11 @@ export function humanCommit(board: Board, side: Side, state: AugmentState): stri
     const add = () => {
       const spot = firstEmptySpot(board, side);
       if (!spot || offer.length === 0) return false;
-      const key = [...offer].sort((a, b) => appeal(b) - appeal(a))[0];
-      place(board, side, spot.lane, spot.spot, makeUnit(key, side));
-      offer.splice(offer.indexOf(key), 1);
-      picked.push(key);
+      const card = [...offer].sort((a, b) => appeal(b) - appeal(a) || cardLevel(b) - cardLevel(a))[0];
+      place(board, side, spot.lane, spot.spot, makeUnit(cardKey(card), side));
+      addCardLevels(board, side, spot.lane, spot.spot, card, ratio);
+      offer.splice(offer.indexOf(card), 1);
+      picked.push(cardKey(card));
       return true;
     };
     if (Math.random() < share) merge() || add();
@@ -526,12 +549,12 @@ export function learnedEdge(id: string): number {
 /** Easy: two random cards, placed where they land, no rerolls, no arranging. */
 function easyCommit(board: Board, side: Side, state?: AugmentState, trace?: AiTrace, picks = PICK_COUNT): string[] {
   const offer = rollOffer(OFFER_COUNT, state);
-  if (trace) Object.assign(trace, { o: offer, rr: 0 });
+  if (trace) Object.assign(trace, { o: offer.map(cardKey), rr: 0 });
   const picked: string[] = [];
   const order = offer.map((_, i) => i).sort(() => Math.random() - 0.5);
   for (const i of order) {
     if (picked.length >= picks) break;
-    if (deployToBack(board, side, offer[i], state)) picked.push(offer[i]);
+    if (deployToBack(board, side, offer[i], state)) picked.push(cardKey(offer[i]));
   }
   return picked;
 }
@@ -684,22 +707,25 @@ const rowKey = (board: Board, side: Side) =>
  * that takes it, or, with a full row and nothing to merge into, replacing a
  * unit or leaving the pick unspent.
  */
-function addOptions(board: Board, side: Side, key: string, state: AugmentState): Board[] {
+function addOptions(board: Board, side: Side, card: string, state: AugmentState): Board[] {
+  const key = cardKey(card);
+  const ratio = mergeRatioFor(state);
   const out: Board[] = [];
   const spot = firstEmptySpot(board, side);
   if (spot) {
     const b = cloneBoard(board);
     place(b, side, spot.lane, spot.spot, makeUnit(key, side));
+    addCardLevels(b, side, spot.lane, spot.spot, card, ratio);
     out.push(b);
   }
   const cap = mergeCapFor(board, side);
-  const ratio = mergeRatioFor(state);
   let merged = false;
   for (let lane = 0; lane < board.lanes; lane++) {
     board.slots[side][lane].forEach((u, s) => {
       if (!u || !canAbsorb(u.key, u.merges, key, 1, cap)) return;
       const b = cloneBoard(board);
       if (upgradeUnit(b, side, lane, s, key, ratio)) {
+        addCardLevels(b, side, lane, s, card, ratio);
         out.push(b);
         merged = true;
       }
@@ -711,7 +737,9 @@ function addOptions(board: Board, side: Side, key: string, state: AugmentState):
       board.slots[side][lane].forEach((u, s) => {
         if (!u) return;
         const b = cloneBoard(board);
-        if (replaceUnit(b, side, lane, s, key)) out.push(b);
+        if (!replaceUnit(b, side, lane, s, key)) return;
+        addCardLevels(b, side, lane, s, card, ratio);
+        out.push(b);
       });
     }
   }
@@ -848,7 +876,7 @@ function hardCommit(
             seen.add(k);
             const picked = [first !== board ? offer[i] : null, cand !== first ? offer[j] : null].filter(
               (x): x is string => !!x,
-            );
+            ).map(cardKey);
             const growth = growthValue(cand, side);
             const arranged = cloneBoard(cand);
             arrange(arranged, side, FORMATIONS[0]);
@@ -887,7 +915,7 @@ function hardCommit(
     if (next && next.score > best.score) [best, dealt] = [next, offer];
   }
   if (trace) {
-    Object.assign(trace, { o: dealt, rr: rerolls, pred: rowTrace(predicted, opp) });
+    Object.assign(trace, { o: dealt.map(cardKey), rr: rerolls, pred: rowTrace(predicted, opp) });
     if (best) trace.est = Math.round(best.fight);
   }
   if (!best) return [];
@@ -920,12 +948,12 @@ export function aiCommit(
   let rerolls = 0;
   for (let left = state ? unitRerollsFor(state) : UNIT_REROLLS; left > 0; left--) {
     const cap = mergeCapFor(board, side);
-    const usable = offer.some((k) => sideUnits(board, side).some((u) => canAbsorb(u.key, u.merges, k, 1, cap)));
+    const usable = offer.some((k) => sideUnits(board, side).some((u) => canAbsorb(u.key, u.merges, cardKey(k), 1, cap)));
     if (usable || firstEmptySpot(board, side)) break;
     offer = rollOffer(OFFER_COUNT, state);
     rerolls++;
   }
-  if (opts.trace) Object.assign(opts.trace, { o: offer, rr: rerolls });
+  if (opts.trace) Object.assign(opts.trace, { o: offer.map(cardKey), rr: rerolls });
   const available = offer.map((_, i) => i);
   const picked: string[] = [];
   while (picked.length < (opts.picks ?? PICK_COUNT) && available.length > 0) {
@@ -941,7 +969,7 @@ export function aiCommit(
     const fit = augmentFit(state);
     const lean = classLean(board, side);
     const value = (i: number) => {
-      const key = offer[i];
+      const key = cardKey(offer[i]);
       // Owning a type only matters once the row is full and picks merge.
       const owns = !firstEmptySpot(board, side) && mine.some((u) => canAbsorb(u.key, u.merges, key, 1, cap));
       // Survivors deal the round's damage, so a unit's health matters as well
@@ -953,6 +981,7 @@ export function aiCommit(
       return (
         (owns ? 100 : 0) +
         base +
+        (cardLevel(offer[i]) - 1) * AI_CARD_LEVEL +
         (key === "squire" ? 0 : (fit.get(key) ?? 0)) +
         (lean && UNITS[key]?.archetype === lean ? SYNERGY_NUDGE : 0)
       );
@@ -960,9 +989,9 @@ export function aiCommit(
     available.sort((a, b) => value(b) - value(a));
     // Best-valued offer that can actually be used, so a full row doesn't waste picks.
     for (let n = 0; n < available.length; n++) {
-      const key = offer[available[n]];
-      if (deployToBack(board, side, key, state)) {
-        picked.push(key);
+      const card = offer[available[n]];
+      if (deployToBack(board, side, card, state)) {
+        picked.push(cardKey(card));
         available.splice(n, 1);
         break;
       }
@@ -991,12 +1020,16 @@ const AI_INCOME_BY = 6;
  * The CPU's turn in a gold match: invest, then spend what's left on cards.
  * Easy just buys cards. From `pnpm economy`, where one income upgrade and a
  * filled row did well. Hard buys extra cards the Normal way first, since its
- * search takes two and arranges the row last. It doesn't buy level-2 cards yet.
+ * search takes two and arranges the row last. Both buy Luck (`AI_LUCK`).
  */
 /** The CPU heals below this share of its starting health. */
 const AI_HEAL_BELOW = 0.4;
 /** Most gold level-ups the CPU buys a round. */
 const AI_LEVEL_UPS = 3;
+/** What each level past the first is worth in Normal's pick values (a unit type is 4-9). */
+const AI_CARD_LEVEL = 4;
+/** When the CPU buys Luck: from this round, one step a round, up to this much (the sim turns a side's off). */
+export const AI_LUCK = { from: 3, max: 5 };
 /** +1 incomes the CPU buys (the first by `AI_INCOME_BY`, each next 4 rounds later). */
 const AI_INCOMES = 2;
 
@@ -1035,6 +1068,12 @@ export function aiEconomyCommit(
     if (ready && e.incomes < AI_INCOMES && round <= AI_INCOME_BY + e.incomes * 4 && e.gold >= income) {
       e.gold -= income;
       e.incomes++;
+    }
+    // Luck: better cards for every round left, so early, but after its first units.
+    const luck = luckCost(e);
+    if (opts.luck !== false && luck !== null && ready && round >= AI_LUCK.from && luckOf(e) < AI_LUCK.max && e.gold >= luck) {
+      e.gold -= luck;
+      e.luck = luckOf(e) + 1;
     }
     // A slot whenever the row is full and it can pay (3, 5, 7, 9).
     const slot = slotCost(e);

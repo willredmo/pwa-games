@@ -55,7 +55,8 @@ efreshForRound compute (unit
 // 36 (2026-12-21): the Archer, whose Volley shoots from second in line.
 // 37 (2026-12-21): the Archer's upgrades (Fletching, Broadhead arrows, Rain of arrows).
 // 39 (2026-12-24): commanders switched off (`commandersOn`).
-export const PROTOCOL = 39;
+// 40 (2026-12-30): the round's first card is free, and Luck deals level-2 and level-3 cards.
+export const PROTOCOL = 40;
 
 export type Player = "p1" | "p2";
 export const otherPlayer = (p: Player): Player => (p === "p1" ? "p2" : "p1");

@@ -20,6 +20,31 @@ the code maps onto it and where the two intentionally differ.
   `localStorage["duel-deck:settings"]` with `sound: false, music: false`,
   then reload (a saved match resumes).
 
+## Automated tests (`pnpm run test`, tests/; the user's request, 2026-12-29)
+One command says whether everything still works and still looks as accepted: about 30 s, a plain summary, exit code 1
+on any failure. Pictures of what went wrong (before / after / difference) are in `tests/out/` (gitignored, emptied each run).
+
+| Command | What it checks |
+|---|---|
+| `pnpm run test` | All three below, at the same time |
+| `pnpm run test:engine` | The `pnpm quick` checks, each by its own exit code (the sim only has to run; balance isn't judged) |
+| `pnpm run test:units` | The ink units in `design/guard2/ink-units.html`: every unit in `ORDER` and its mastered look, every move, both sides. No errors or NaN, canvas left as found, nothing cut off or blank, every death ends as a puddle, the sides tell apart (blue / red), and the look matches the accepted sheets |
+| `pnpm run test:game` | A fresh build (never `dist/`) in a headless browser: tabs, new-match sheet, build screen and menu at 430x873, 360x640, 320x568 and 1280x800 (console errors, sideways overflow), a CPU match to round 2 with a reload, the tutorial opening, nine screens against accepted pictures |
+
+- **A look changed on purpose:** look at the pictures in `tests/out/`, then `pnpm run test:accept` (or
+  `node tests/run.mjs units --accept`). It stores the new look in `tests/reference/`; commit that with the change. Only
+  accept what was meant, never just to make the test pass. It refuses while any other check fails.
+- **`tests/known-issues.json`**: problems found and waiting for a fix. Printed on every run, don't fail it. Each entry
+  covers one complaint about one thing; the run says when an entry can go.
+- Art edited in design/guard2: run its `build.py` first, since the tests read the built page (they warn if it's behind).
+  A new unit or move moment needs `test:accept` once.
+- **Not covered:** Safari / WebKit (no WebKit here, so try iPhones by hand), sound, real online play and accounts, later
+  rounds, upgrades and events on screen, other modes past their opening, looks and graphics settings, whether a fight's
+  animation looks right, unit moments between the pictured ones, and speed. The game's own drawing of the ink art (`board/ink.ts`) is seen only on the nine screens.
+- No test package: `tests/lib/browser.mjs` drives Playwright's cached Chromium (or Google Chrome; `TEST_BROWSER` overrides)
+  over its DevTools pipe. The browser can reach only this computer, so nothing gets to the live database, and it is muted.
+  After a browser update, tiny differences can appear everywhere: check a few, then accept.
+
 ## Game guide (`GAME_GUIDE.md`, `pnpm guide`; the user's request, 2026-12-06)
 [`GAME_GUIDE.md`](GAME_GUIDE.md) explains the game as it stands to someone
 who hasn't played: the match loop, combat, units, classes, gold, upgrades,
@@ -1263,7 +1288,7 @@ Three changes to the build (pick) screen, all CSS + Game.tsx, no engine or
   (upgrades etc.) moves below the cards (`order: 30`).
 - **Cards / Shop tabs** (gold matches): the gold bar starts with
   `.build-tabs`; Shop hides the hand and shows `.shop-grid` (slot, income,
-  Lv2, upgrade, ban, heal; 3 columns) at the hand's measured height
+  Luck, upgrade, ban, heal; 3 columns) at the hand's measured height
   (`handH`), so nothing jumps. Back to Cards whenever the phase leaves pick.
 - **Enemy fold:** on big boards (`capacityOf` both sides > 10, not tutorial
   or challenge) the pick phase folds the enemy row into `.enemy-strip`
@@ -1410,8 +1435,41 @@ beside the Lancer's 55 / 61 / 69-75.
   of `augmentFit`, so a unit the side's upgrades are built around stays.
   Sim (5000): Knight 74 → 66%, Squire 33% → in band, Hoarder 39% → in band.
 
-### Chibi unit art in the game (2026-12-21, the user's call: "start with two units", then all)
-Every unit now draws with its chibi design (design/guard, Chibi + B6 shading); the shape art
+### Free first card and Luck (2.1.0, 2026-12-30, the user's call; `PROTOCOL` 40)
+"Your first card that you buy each round should always be free", and in the shop, instead of level-2 cards at +1
+gold each, "maybe just call it luck ... a higher chance of getting level 2 or level 3 characters ... it will all cost the same".
+- **Free card:** `Econ.freeUsed` (cleared by `earnRound`); `cardPrice`, `payCard` and `affordable` all know it.
+  Bargain takes 1 off the first card *paid for*. Selling pays 1 + 1 per 2 levels (was 2 +), so a card never sells
+  for more than its 2 gold.
+- **Luck:** `Econ.luck` 0-5, `ECON.luck` prices, `LUCK_ODDS`. It replaced `Econ.tier` / `tier2` / `tierExtra`
+  (`loadMatch` turns an old save's level-2 cards into Luck 2). Older sections here still name them.
+- **A card is a string with its level** (game/cards.ts): "guard" or "guard:2". Read it with `cardKey` / `cardLevel` /
+  `cardStats`, never as a unit key; `addCardLevels` lands the extra levels (merges, so they stop at the cap).
+  Telemetry and `aiCommit`'s return hold keys only.
+- **Levelling a placed unit with gold stays** (Training grounds, the Golden golem and levels past the cap need it).
+- **Tuning** (`pnpm sim --no-luck=enemy`): buying Luck beats never buying it 62%. At 6-14 gold with odds up to
+  10/45/45 it was 90%, so nobody could skip it. Median match 23 → 22 rounds, p90 35 → 33. Hard beats Normal ~75% (n 80).
+
+### Ink unit art in the game (2026-12-29, the user's call: "You can put them in the game now")
+Every unit draws in ink (design/guard2, brush C "Wet wash", Soft glow face): code only, no images.
+- **Source:** the design scripts in design/guard2. `python3 design/guard2/build.py` (or `game_export.py`
+  alone) writes the game's copy, `src/board/ink-art.js` (`INK_UNITS[id](ctx, move, t, foe)`; never edit it
+  by hand). The export cuts the attack's step forward to 35% (`STEP`): the fronts stand side by side.
+- **Drawing** (`board/ink.ts`, called first in `drawCharacter`): poses map to the drawings' moves (idle,
+  attack, guard = the ability, death); hit, spawn, merge, selected, dodge, dance and sad move the idle
+  drawing. Each unit on screen is painted on its own small canvas (at most 40, least recently shown
+  reused), then copied; idle ones repaint less often when painting is slow. A blow lands at pose time 0.45.
+- **Sizes:** `HEIGHT` holds each unit's measured height. In rows it's fitted to the row (`rowFit`, render.ts),
+  in the middle row to `STACK_TALL`, in square pictures by `portraitFit`, so hats aren't cut off.
+  A new unit needs an entry in `IDS` and `HEIGHT`.
+- **Deaths:** the dying pose melts it to art time 2.1 s; `drawInkPuddle` finishes on the board's floor
+  (`FxLayer.puddles`, from the "death" effect's `ink` and `after`): colours blend, then it fades under the next
+  unit. The slot's name and numbers fade, the ink doesn't, and nothing slides or shrinks.
+- **Styles:** a side in Kawaii or Bloody still draws the chibi art below, which their ears, faces, wounds and
+  lost limbs are built on. It loads only then.
+
+### Chibi unit art (2026-12-21, the user's call: "start with two units", then all)
+Now only for a side in Kawaii or Bloody (see above). Every unit has its chibi design (design/guard, Chibi + B6 shading); the shape art
 is the fallback while the art loads (and still draws Kawaii and Bloody details, below).
 - **Export:** `python3 design/guard/game_export.py` writes `src/board/chibi-art.json`
   (`{ units, attack }`) from anim.py: each unit's parts (back, legs, body, off, weapon,

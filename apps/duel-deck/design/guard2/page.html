@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Guard: ten new directions</title>
+<style>
+body{margin:0;background:#1c1631;color:#f3ecff;font:16px/1.45 "Avenir Next",system-ui,sans-serif;padding:20px clamp(14px,3vw,40px) 40px}
+h1{font-size:26px;margin:0 0 4px}p{margin:0;color:#c3b8d6}
+.bar{position:sticky;top:0;z-index:2;display:flex;gap:8px;flex-wrap:wrap;padding:14px 0;background:#1c1631}
+button{font:600 15px inherit;font-family:inherit;color:#f3ecff;background:#4a3d72;border:0;border-radius:10px;padding:10px 16px;cursor:pointer}
+button[aria-pressed=true]{background:#ffc24a;color:#2b1708}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px}
+article{background:#2a2242;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.big{width:100%;aspect-ratio:1;display:block;background:radial-gradient(circle at 50% 60%,#4b3a72,#2d2450 70%)}
+.row{width:100%;height:112px;display:block;background:#1a1430}
+.txt{padding:14px 16px 16px}h2{font-size:19px;margin:0 0 6px}.txt p{font-size:14.5px}.kb{margin-top:10px!important;color:#ffc24a!important;font-weight:600}
+</style>
+<h1>Guard: ten new directions</h1><p>Every one is drawn by code: no image files, no libraries. The strip under each shows both sides fighting at board size, then small.</p>
+<div class="bar" id="bar"></div><div class="grid" id="grid"></div>
+<script>/*CODE*/</script>
+<script>
+const INFO={
+poster:['1. Poster','Tall and slim, flat colour planes, no outlines. The cape trails every move.','Falls to a knee, then folds over.'],
+ink:['2. Ink','Pale brush strokes with one splash of team colour. The shield is a single brushed circle.','Melts into a puddle of ink.'],
+armour:['3. Empty armour','Floating plates worn by a small flame. No arms or legs to line up, so it is the easiest to animate.','The flame escapes and the plates drop.'],
+lowpoly:['4. Low-poly soldier','A real 3D model with flat facets. It can turn to face any direction.','Topples backwards.'],
+figurine:['5. Chess piece','A glazed porcelain piece with gold trim, real light and shadow.','Tips over like a taken pawn.'],
+puppet:['6. Shadow puppet','Jointed leather cut-outs on rods, with lamplight shining through the holes.','The lamp goes out and the strings go slack.'],
+beetle:['7. Beetle knight','A rhino beetle whose shell is its armour. It opens its wings to protect an ally.','Lands on its back with its legs in the air.'],
+bruiser:['8. Bruiser','Tiny head, giant shoulders and a shield the size of a door.','Drops to its knees, then goes down hard.'],
+stars:['9. Constellation','Stars joined by faint lines. The sword leaves a comet trail.','Drifts apart into the night.'],
+totem:['10. Totem','Three carved, painted logs that wobble as they fight.','The stack comes apart, log by log.']};
+const SIZE=/*SIZE*/;const ORDER=['poster','ink','armour','lowpoly','figurine','puppet','beetle','bruiser','stars','totem'];
+const grid=document.getElementById('grid'),bar=document.getElementById('bar'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let mode=still?'idle':'all',t0=performance.now();
+const Q=new URLSearchParams(location.search),FIX=Q.get('a');
+[['all','Play all'],['idle','Idle'],['attack','Attack'],['guard','Bodyguard'],['death','Death']].forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',k==mode);b.onclick=()=>{mode=k;t0=performance.now();[...bar.children].forEach(x=>x.setAttribute('aria-pressed',x==b))};bar.append(b)});
+const cards=ORDER.map(id=>{const G=GUARDS.find(g=>g.id==id),a=document.createElement('article'),I=INFO[id];a.innerHTML=`<canvas class="big" role="img" aria-label="${I[0]} guard"></canvas><canvas class="row" aria-hidden="true"></canvas><div class="txt"><h2>${I[0]}</h2><p>${I[1]} ${I[2]}</p><p class="kb">${SIZE[id]} KB compressed</p></div>`;grid.append(a);const[b,r]=a.querySelectorAll('canvas');return{G,b,r,vis:true,a}});
+if(window.IntersectionObserver){const o=new IntersectionObserver(es=>es.forEach(e=>{cards.find(c=>c.a==e.target).vis=e.isIntersecting}));cards.forEach(c=>o.observe(c.a))}
+const SEQ=[['idle',2.4],['attack',1.5],['guard',1.8],['death',3]];
+function now(){let t=(performance.now()-t0)/1000;if(FIX)return[FIX,+Q.get('t')||0];if(still&&mode=='idle')return['idle',0];if(mode=='idle')return['idle',t];if(mode!='all')return[mode,Math.min(t%(LEN[mode]+.8),LEN[mode])];t%=8.7;for(const[a,d]of SEQ){if(t<d)return a!='idle'&&a!='death'&&t>LEN[a]?['idle',t-LEN[a]]:[a,t];t-=d}return['idle',0]}
+function put(c,G,x,y,s,a,t,foe){c.save();c.translate(x,y);c.scale(foe?-s:s,s);G.draw(c,a,t,foe?1:0);c.restore()}
+function fit(cv){const r=Math.min(devicePixelRatio||1,2),w=cv.clientWidth,h=cv.clientHeight;if(cv.width!=Math.round(w*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}const c=cv.getContext('2d');c.setTransform(r,0,0,r,0,0);c.clearRect(0,0,w,h);return[c,w,h]}
+const COST={};
+function draw(){const[a,t]=now();for(const k of cards){if(!k.vis)continue;const s0=performance.now();let[c,w,h]=fit(k.b);put(c,k.G,w/2,h*.58,w/225,a,t);
+  [c,w,h]=fit(k.r);const s=.5;put(c,k.G,w*.72,62,.25,a,t);put(c,k.G,w*.9,62,.13,a,t);put(c,k.G,w*.18,58,s,a,t);put(c,k.G,w*.45,58,s,a=='attack'?'guard':a=='guard'?'attack':'idle',a=='death'?0:t,1);
+  COST[k.G.id]=performance.now()-s0}}
+(function loop(){draw();requestAnimationFrame(loop)})();
+</script></html>

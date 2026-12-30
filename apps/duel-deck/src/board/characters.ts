@@ -11,6 +11,7 @@ import {
   type Pose,
 } from "./anim";
 import { drawChibi } from "./chibi";
+import { drawInk } from "./ink";
 import { Detail, behind, detailFor, greaves, item, onBody, topAt, type Paint, type Part } from "./detail";
 
 export { Detail, detailFor };
@@ -54,6 +55,9 @@ export interface CharacterOpts {
    * middle row): lunges go right for the player, left for the enemy.
    */
   sideways?: boolean;
+  /** Ink units: the most height they may take, and where their feet stand (board/ink.ts). */
+  tall?: number;
+  feet?: number;
 }
 
 type RGB = readonly [number, number, number];
@@ -1435,8 +1439,10 @@ function drawWounds(ctx: CanvasRenderingContext2D, R: number, w: number, seed: n
 }
 
 export function drawCharacter(ctx: CanvasRenderingContext2D, o: CharacterOpts): void {
-  // Units with chibi art (board/chibi.ts) draw that, and nothing while it loads. The shapes
+  // Every unit draws in ink (board/ink.ts), except a side in Kawaii or Bloody: those styles
+  // dress up the chibi art (board/chibi.ts), which draws nothing while it loads. The shapes
   // below are for a unit without it, or when it can't load.
+  if (drawInk(ctx, { ...o, mastered: o.mastered || o.masteredArt })) return;
   if (drawChibi(ctx, { ...o, mastered: o.mastered || o.masteredArt, paintWounds: (c, w) => drawWounds(c, 30, w, o.seed) })) return;
   const { key, pose, t, time, seed } = o;
   const cute = cuteSide(o.side);

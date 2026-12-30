@@ -1,0 +1,338 @@
+{
+ "art": {
+  "file": "design/guard2/ink-units.html",
+  "built": "2026-12-30T04:47:36.021Z",
+  "sha256": "6b31064aaa042693e42b336d67102f2c0a901de6e81f87e241134811f3a1e615"
+ },
+ "browser": "HeadlessChrome/148.0.7778.96",
+ "sheets": {
+  "attack-ability": {
+   "rows": [
+    "inkStriker",
+    "inkStrikerM",
+    "inkBerserker",
+    "inkBerserkerM",
+    "inkLancer",
+    "inkLancerM",
+    "inkSkirmisher",
+    "inkSkirmisherM",
+    "inkArcher5",
+    "inkArcher5M"
+   ],
+   "cols": [
+    "yours 0.25",
+    "yours 0.55",
+    "yours 1",
+    "enemy 0.55",
+    "enemy 0.9"
+   ]
+  },
+  "attack-attack": {
+   "rows": [
+    "inkStriker",
+    "inkStrikerM",
+    "inkBerserker",
+    "inkBerserkerM",
+    "inkLancer",
+    "inkLancerM",
+    "inkSkirmisher",
+    "inkSkirmisherM",
+    "inkArcher5",
+    "inkArcher5M"
+   ],
+   "cols": [
+    "yours 0.2",
+    "yours 0.42",
+    "yours 0.75",
+    "enemy 0.42",
+    "enemy 0.6"
+   ]
+  },
+  "attack-death": {
+   "rows": [
+    "inkStriker",
+    "inkStrikerM",
+    "inkBerserker",
+    "inkBerserkerM",
+    "inkLancer",
+    "inkLancerM",
+    "inkSkirmisher",
+    "inkSkirmisherM",
+    "inkArcher5",
+    "inkArcher5M"
+   ],
+   "cols": [
+    "yours 0.5",
+    "yours 1.1",
+    "yours 1.6",
+    "yours 3",
+    "enemy 0.9",
+    "enemy 3"
+   ]
+  },
+  "attack-idle": {
+   "rows": [
+    "inkStriker",
+    "inkStrikerM",
+    "inkBerserker",
+    "inkBerserkerM",
+    "inkLancer",
+    "inkLancerM",
+    "inkSkirmisher",
+    "inkSkirmisherM",
+    "inkArcher5",
+    "inkArcher5M"
+   ],
+   "cols": [
+    "yours 0",
+    "yours 1.2",
+    "enemy 0.6"
+   ]
+  },
+  "defense-ability": {
+   "rows": [
+    "inkT5",
+    "inkT5M",
+    "inkBulwark",
+    "inkBulwarkM",
+    "inkSquire",
+    "inkKnight",
+    "inkKnightM",
+    "inkSentinel",
+    "inkSentinelM"
+   ],
+   "cols": [
+    "yours 0.25",
+    "yours 0.55",
+    "yours 1",
+    "enemy 0.55",
+    "enemy 0.9"
+   ]
+  },
+  "defense-attack": {
+   "rows": [
+    "inkT5",
+    "inkT5M",
+    "inkBulwark",
+    "inkBulwarkM",
+    "inkSquire",
+    "inkKnight",
+    "inkKnightM",
+    "inkSentinel",
+    "inkSentinelM"
+   ],
+   "cols": [
+    "yours 0.2",
+    "yours 0.42",
+    "yours 0.75",
+    "enemy 0.42",
+    "enemy 0.6"
+   ]
+  },
+  "defense-death": {
+   "rows": [
+    "inkT5",
+    "inkT5M",
+    "inkBulwark",
+    "inkBulwarkM",
+    "inkSquire",
+    "inkKnight",
+    "inkKnightM",
+    "inkSentinel",
+    "inkSentinelM"
+   ],
+   "cols": [
+    "yours 0.5",
+    "yours 1.1",
+    "yours 1.6",
+    "yours 3",
+    "enemy 0.9",
+    "enemy 3"
+   ]
+  },
+  "defense-idle": {
+   "rows": [
+    "inkT5",
+    "inkT5M",
+    "inkBulwark",
+    "inkBulwarkM",
+    "inkSquire",
+    "inkKnight",
+    "inkKnightM",
+    "inkSentinel",
+    "inkSentinelM"
+   ],
+   "cols": [
+    "yours 0",
+    "yours 1.2",
+    "enemy 0.6"
+   ]
+  },
+  "support-ability": {
+   "rows": [
+    "inkHerald",
+    "inkHeraldM",
+    "inkMedic5",
+    "inkMedic5M",
+    "inkWarden",
+    "inkWardenM",
+    "inkAcolyte",
+    "inkAcolyteM",
+    "inkBeacon",
+    "inkBeaconM"
+   ],
+   "cols": [
+    "yours 0.25",
+    "yours 0.55",
+    "yours 1",
+    "enemy 0.55",
+    "enemy 0.9"
+   ]
+  },
+  "support-attack": {
+   "rows": [
+    "inkHerald",
+    "inkHeraldM",
+    "inkMedic5",
+    "inkMedic5M",
+    "inkWarden",
+    "inkWardenM",
+    "inkAcolyte",
+    "inkAcolyteM",
+    "inkBeacon",
+    "inkBeaconM"
+   ],
+   "cols": [
+    "yours 0.2",
+    "yours 0.42",
+    "yours 0.75",
+    "enemy 0.42",
+    "enemy 0.6"
+   ]
+  },
+  "support-death": {
+   "rows": [
+    "inkHerald",
+    "inkHeraldM",
+    "inkMedic5",
+    "inkMedic5M",
+    "inkWarden",
+    "inkWardenM",
+    "inkAcolyte",
+    "inkAcolyteM",
+    "inkBeacon",
+    "inkBeaconM"
+   ],
+   "cols": [
+    "yours 0.5",
+    "yours 1.1",
+    "yours 1.6",
+    "yours 3",
+    "enemy 0.9",
+    "enemy 3"
+   ]
+  },
+  "support-idle": {
+   "rows": [
+    "inkHerald",
+    "inkHeraldM",
+    "inkMedic5",
+    "inkMedic5M",
+    "inkWarden",
+    "inkWardenM",
+    "inkAcolyte",
+    "inkAcolyteM",
+    "inkBeacon",
+    "inkBeaconM"
+   ],
+   "cols": [
+    "yours 0",
+    "yours 1.2",
+    "enemy 0.6"
+   ]
+  },
+  "trade-ability": {
+   "rows": [
+    "inkMerchant",
+    "inkMerchantM",
+    "inkHoarder",
+    "inkHoarderM",
+    "inkBounty",
+    "inkBountyM",
+    "inkTaxman",
+    "inkTaxmanM",
+    "inkGolem",
+    "inkGolemM"
+   ],
+   "cols": [
+    "yours 0.25",
+    "yours 0.55",
+    "yours 1",
+    "enemy 0.55",
+    "enemy 0.9"
+   ]
+  },
+  "trade-attack": {
+   "rows": [
+    "inkMerchant",
+    "inkMerchantM",
+    "inkHoarder",
+    "inkHoarderM",
+    "inkBounty",
+    "inkBountyM",
+    "inkTaxman",
+    "inkTaxmanM",
+    "inkGolem",
+    "inkGolemM"
+   ],
+   "cols": [
+    "yours 0.2",
+    "yours 0.42",
+    "yours 0.75",
+    "enemy 0.42",
+    "enemy 0.6"
+   ]
+  },
+  "trade-death": {
+   "rows": [
+    "inkMerchant",
+    "inkMerchantM",
+    "inkHoarder",
+    "inkHoarderM",
+    "inkBounty",
+    "inkBountyM",
+    "inkTaxman",
+    "inkTaxmanM",
+    "inkGolem",
+    "inkGolemM"
+   ],
+   "cols": [
+    "yours 0.5",
+    "yours 1.1",
+    "yours 1.6",
+    "yours 3",
+    "enemy 0.9",
+    "enemy 3"
+   ]
+  },
+  "trade-idle": {
+   "rows": [
+    "inkMerchant",
+    "inkMerchantM",
+    "inkHoarder",
+    "inkHoarderM",
+    "inkBounty",
+    "inkBountyM",
+    "inkTaxman",
+    "inkTaxmanM",
+    "inkGolem",
+    "inkGolemM"
+   ],
+   "cols": [
+    "yours 0",
+    "yours 1.2",
+    "enemy 0.6"
+   ]
+  }
+ }
+}

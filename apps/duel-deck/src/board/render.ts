@@ -15,6 +15,7 @@ import {
 } from "./anim";
 import { Detail, drawCharacter } from "./characters";
 import { bloodySide, myLook } from "./looks";
+import { inkSide, type InkBox } from "./ink";
 import { boardDetail, canvasDpr, glow, goreDetail, idleMotion } from "../game/graphics";
 import type { FxLayer } from "./fx";
 
@@ -395,6 +396,20 @@ export function unitCenter(
   };
 }
 
+/** The box a unit's character is drawn in (its centre and `size`), for the puddle it leaves. */
+export function unitBox(canvas: HTMLCanvasElement, board: Board, cell: Cell): InkBox | null {
+  const l = layout(canvas, board);
+  if (!l) return null;
+  const r = slotRect(l, cell.side, cell.lane, cell.spot);
+  if (r.mid) {
+    const m = stackedBox(r, l.pad);
+    return { cx: m.cx, cy: m.cy, size: m.size, tall: m.size * STACK_TALL };
+  }
+  const h = (r.h - l.pad * 2) * contentScale(r.h - l.pad * 2);
+  const cy = r.y + r.h / 2;
+  return { cx: r.x + l.pad + h * CHAR_X, cy, size: h * CHAR_SIZE, ...rowFit(cy, h) };
+}
+
 function roundRect(
   ctx: CanvasRenderingContext2D,
   x: number, y: number, w: number, h: number, r: number,
@@ -489,6 +504,11 @@ const NO_DASH: number[] = [];
  * old 0.78 the feet and heads spilled into the neighbouring rows.
  */
 const CHAR_SIZE = 0.74;
+/** Ink units in a row (height `h`, middle `cy`): feet near its bottom edge, hats a little over the top, so
+ *  neighbours don't stand on each other's heads. */
+const rowFit = (cy: number, h: number) => ({ feet: cy + h * 0.485, tall: h * 1.14 });
+/** The tallest an ink unit stands in its half of the middle row, in box sizes: clear of its name. */
+const STACK_TALL = 1.86;
 /**
  * Tallest a unit is drawn, in CSS px. Rows grow with the window (rowH reached
  * 84 on a 768×1024 tablet), and everything in a slot scaled with them, so big
@@ -1011,6 +1031,7 @@ function drawDropHints(
         cx: x + h * contentScale(h) * CHAR_X,
         cy: landY + h / 2,
         size: h * contentScale(h) * CHAR_SIZE,
+        ...rowFit(landY + h / 2, h * contentScale(h)),
         time,
         pose: "idle",
         t: 0,
@@ -1243,8 +1264,10 @@ function drawUnit(
       break;
     }
     case "dying": {
-      if (!reduce) dy = -toward * 0.25 * l.rowH * easeOutCubic(t);
       alpha *= 1 - t * t;
+      // In ink it melts where it stands, into a puddle.
+      if (inkSide(side)) break;
+      if (!reduce) dy = -toward * 0.25 * l.rowH * easeOutCubic(t);
       scale = 1 - 0.15 * t;
       break;
     }
@@ -1307,12 +1330,15 @@ function drawUnit(
   const cy = y + h / 2;
   ctx.save();
   ctx.translate(bdx, bdy);
+  // The name and numbers fade as it falls; the ink itself doesn't, it runs into the puddle.
+  if (v.pose === "dying" && inkSide(side)) ctx.globalAlpha = FADE_IN;
   drawCharacter(ctx, {
     key: unit.key,
     side,
     cx,
     cy,
     size: h * CHAR_SIZE,
+    ...rowFit(cy, h),
     // Below High graphics an idle unit holds still (no breathing or bob).
     time: v.pose === "idle" && !idleMotion() ? 0 : time,
     pose: v.pose,
@@ -1599,8 +1625,9 @@ function drawUnitStacked(
       }
       break;
     case "dying":
-      if (!reduce) dx = -facing * 0.08 * w * easeOutCubic(t);
       alpha *= 1 - t * t;
+      if (inkSide(side)) break;
+      if (!reduce) dx = -facing * 0.08 * w * easeOutCubic(t);
       scale = 1 - 0.15 * t;
       break;
     case "spawn":
@@ -1634,12 +1661,15 @@ function drawUnitStacked(
 
   ctx.save();
   ctx.translate(bdx, bdy);
+  // The name and numbers fade as it falls; the ink itself doesn't, it runs into the puddle.
+  if (v.pose === "dying" && inkSide(side)) ctx.globalAlpha = FADE_IN;
   drawCharacter(ctx, {
     key: unit.key,
     side,
     cx: m.cx,
     cy: m.cy,
     size: m.size,
+    tall: m.size * STACK_TALL,
     time: v.pose === "idle" && !idleMotion() ? 0 : time,
     pose: v.pose,
     t,

@@ -46,6 +46,7 @@ import {
   startHpOf,
   type MatchRules,
   refreshForRound,
+  addCardLevels,
   rollOffer,
 } from "../game/match";
 import {
@@ -73,8 +74,9 @@ const auraIcon = (id: string) =>
   (id.startsWith("rel-") ? getRelic(id.slice(4))?.icon : undefined) ??
   (id.startsWith("cmd-") ? getCommander(id.slice(4))?.icon : undefined) ??
   (id === "herald" ? "📯" : id === "warden" ? "🔰" : id === "acolyte" ? "💞" : id === "drill" ? "🎯" : id === "train" ? "🏋️" : id.startsWith("syn-") ? (SYNERGIES[id.slice(4) as Archetype]?.icon ?? "✦") : "✦");
-import { cellCenter, onNextSlot, pixelToCell, unitCenter, type Cell } from "../board/render";
+import { cellCenter, onNextSlot, pixelToCell, unitBox, unitCenter, type Cell } from "../board/render";
 import { POSE_MS, prefersReducedMotion, type Pose, type PoseState } from "../board/anim";
+import { inkSide } from "../board/ink";
 import { FxLayer, type FxKind } from "../board/fx";
 import { levelLabel, setBattleView } from "../board/render";
 import { HpBar } from "./HpBar";
@@ -122,7 +124,8 @@ import { UpdatePrompt } from "./UpdatePrompt";
 import { displayName, isKawaii, kawaiiName, uwu, uwuWords } from "../game/kawaii";
 import { MenuPanel } from "./MenuPanel";
 import { awardMatch, unlockedUpgrades, type XpAward } from "../online/progress";
-import { ECON, type Earned, affordable, payCard, banCost, buyHeal, canBan, canBuyUpgrade, payReroll, rerollCost, upgradeCost, canHeal, cardPrice, earnRound, earnings, econOf, healAmount, incomeCost, levelCost, sellValue, slotCost, type Econ } from "../game/economy";
+import { cardKey, cardLevel, cardStats } from "../game/cards";
+import { ECON, luckCost, luckOf, oddsText, type Earned, affordable, payCard, banCost, buyHeal, canBan, canBuyUpgrade, payReroll, rerollCost, upgradeCost, canHeal, cardPrice, earnRound, earnings, econOf, healAmount, incomeCost, levelCost, sellValue, slotCost, type Econ } from "../game/economy";
 import { SidePanels } from "./SidePanels";
 import {
   dropAction,
@@ -313,7 +316,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     board.rules?.economy
       ? saved
         ? affordable(econOf(saved.player))
-        : Math.floor(ECON.income / ECON.unit)
+        : 1 + Math.floor(ECON.income / ECON.unit)
       : PICK_COUNT,
   );
   /** Bumped when the purse changes on its own, as it isn't React state. */
@@ -600,7 +603,15 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     // number stays mid-slot, but its blood (Bloody style) comes from the body.
     const body = kind === "death" || kind === "damage" ? unitCenter(canvas, b, cell) : null;
     const c = kind === "death" ? body : cellCenter(canvas, b, cell);
-    const at = kind === "damage" && body ? { ux: body.x, uy: body.y } : {};
+    const at: FxExtra = kind === "damage" && body ? { ux: body.x, uy: body.y } : {};
+    if (kind === "death" && inkSide(cell.side)) {
+      const unit = b.slots[cell.side][cell.lane][cell.spot];
+      const box = unitBox(canvas, b, cell);
+      if (unit && box) {
+        at.ink = { key: unit.key, side: cell.side, mastered: levelOf(unit.merges) >= levelCapOf(b), ...box };
+        at.after = scaled(POSE_MS.dying);
+      }
+    }
     if (c) fxRef.current.add({ kind, x: c.x, y: c.y, size: c.size, side: cell.side, ...at, ...extra }, performance.now());
   };
 
@@ -1315,7 +1326,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
     (offerIndex: number, cell: Cell, confirmed = false) => {
       if (picksLeft <= 0 || usedOffers.includes(offerIndex)) return;
       const next = cloneBoard(board);
-      const key = offer[offerIndex];
+      const card = offer[offerIndex];
+      const key = cardKey(card);
       const action = dropActionFor(cell, key);
       if (action === "replace" && !confirmed) {
         setConfirmReplace({ offerIndex, cell });
@@ -1332,8 +1344,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       if (!ok) return;
       pushUndo();
       const purse = rules.economy ? econOf(playerAug.current) : null;
-      // A level-2 card: one more level, as a merge of its own kind.
-      if (purse && purse.tier > 1) upgradeUnit(next, PLAYER, cell.lane, cell.spot, key, mergeRatioFor(playerAug.current));
+      // A level-2 or level-3 card: its other levels, as merges of its own kind.
+      addCardLevels(next, PLAYER, cell.lane, cell.spot, card, mergeRatioFor(playerAug.current));
       if (purse) payCard(purse);
       // Star recruit: its extra levels land with the card.
       const recruited = purse?.recruit ? next.slots.player[cell.lane][cell.spot] : null;
@@ -2050,7 +2062,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       if (hot.current) recordRound(hot.current.other.stats, result, committed, ENEMY, enemyHealed, trade);
       const log = roundLog.current;
       matchLog.round(round, {
-        offer: log.offer,
+        offer: log.offer.map(cardKey),
         picks: log.picks,
         rr: log.rr,
         row: rowLog(sideUnits(committed, PLAYER)),
@@ -2641,7 +2653,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
         )}
         {confirmReplace && phase === "pick" && (() => {
           const old = board.slots.player[confirmReplace.cell.lane][confirmReplace.cell.spot];
-          const key = offer[confirmReplace.offerIndex];
+          const key = cardKey(offer[confirmReplace.offerIndex]);
           if (!old || !UNITS[key]) return null;
           const incoming = { name: displayName({ key, name: UNITS[key].name, side: PLAYER }) };
           const level = levelOf(old.merges);
@@ -2773,8 +2785,8 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
               )}
             </>
           ) : (
-            <span className="econ-bar__tip" title={`Cards cost ${cardPrice(purse)} gold each; you can buy ${picksLeft}`}>
-              {cardPrice(purse)}<Coin /> each{purse.recruit ? ` · 🌠+${purse.recruit} Lv` : ""}
+            <span className={`econ-bar__tip${purse.freeUsed ? "" : " econ-bar__tip--free"}`} title={`${purse.freeUsed ? "" : "Your first card each round is free. "}Cards cost ${ECON.unit} gold each; you can take ${picksLeft}`}>
+              {purse.freeUsed ? <>{cardPrice(purse)}<Coin /> each</> : "1 free"}{purse.recruit ? ` · 🌠+${purse.recruit} Lv` : ""}
             </span>
           )}
           <button className={`econ-btn econ-bar__shop-btn${shopOpen ? " econ-bar__shop-btn--on" : ""}`} aria-expanded={shopOpen} onClick={() => (shopOpen ? setBuildTab("cards") : openShop())}>
@@ -2800,9 +2812,10 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
             <button className="econ-btn" disabled={purse.gold < incomeCost(purse)} onClick={() => buy(incomeCost(purse), (e) => void e.incomes++)} title="+1 gold every round; each costs more than the last">
               +1 income <b>{incomeCost(purse)}<Coin /></b>
             </button>
-            {purse.tier === 1 && (
-              <button className="econ-btn" disabled={purse.gold < ECON.tier2} onClick={() => buy(ECON.tier2, (e) => void (e.tier = 2))}>
-                Lv2 cards <b>{ECON.tier2}<Coin /></b>
+            {luckCost(purse) !== null && (
+              <button className="econ-btn" disabled={purse.gold < luckCost(purse)!} onClick={() => buy(luckCost(purse)!, (e) => void (e.luck = luckOf(e) + 1))} title={`More level-2 and level-3 cards, at the same price: ${oddsText(luckOf(purse) + 1)}`}>
+                <span>🍀 Luck <b>{luckCost(purse)}<Coin /></b></span>
+                <small className="shop-grid__odds">{oddsText(luckOf(purse) + 1).split(" · ").slice(1).join(" ")}</small>
               </button>
             )}
             {rules.upgrades && purse.upgradeAt !== round && (
@@ -2857,7 +2870,10 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       </div>}
       <div className={`hand${phase === "pick" && offer.length > OFFER_COUNT ? " hand--many" : ""}`}>
         {phase === "pick" ? (
-          offer.map((key, i) => {
+          offer.map((card, i) => {
+            const key = cardKey(card);
+            const level = cardLevel(card);
+            const stats = cardStats(card, mergeRatioFor(playerAug.current));
             const u = UNITS[key];
             const isDragging = drag?.kind === "offer" && drag.index === i;
             const isSelected = selected?.kind === "offer" && selected.index === i;
@@ -2871,7 +2887,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
               <button
                 className={
                   `card${isSelected ? " card--selected" : ""}` +
-                  `${isDragging ? " card--dragging" : ""}${taken ? " card--taken" : ""}${isFrozen ? " card--frozen" : ""}`
+                  `${isDragging ? " card--dragging" : ""}${taken ? " card--taken" : ""}${isFrozen ? " card--frozen" : ""}${level > 1 ? ` card--lv${level}` : ""}`
                 }
                 disabled={spent}
                 onPointerDown={(e) => {
@@ -2906,26 +2922,28 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
                 >
                   {ARCHETYPES[u.archetype].icon}
                 </span>
-                <UnitPortrait unitKey={key} side="player" size={window.innerHeight < 700 ? 54 : compact ? 72 : 78} fill={0.62} merges={0} />
+                <UnitPortrait unitKey={key} side="player" size={window.innerHeight < 700 ? 54 : compact ? 72 : 78} fill={0.62} merges={level - 1} />
+                {level > 1 && <span className="card__lv">Lv{level}</span>}
                 <span className="card__name">{kawaiiName(key, u.name)}</span>
                 {taken ? (
                   <span className="card__stats">taken</span>
                 ) : (
                   <span className="card__stats">
-                    <span className="stat stat--atk"><Icon name="sword" />{u.atk}</span>
-                    <span className="stat stat--hp"><Icon name="heart" />{u.maxHp}</span>
+                    <span className="stat stat--atk"><Icon name="sword" />{stats.atk}</span>
+                    <span className="stat stat--hp"><Icon name="heart" />{stats.hp}</span>
                   </span>
                 )}
-                {purse?.tier === 2 && !taken && !mergeTargetFor(key) && <span className="card__merge">Lv2</span>}
                 {/* Which of your units this card would level up. */}
                 {!taken &&
                   (() => {
                     const target = mergeTargetFor(key);
                     if (!target) return null;
                     const lv = levelOf(target.merges);
+                    // Merges stop at the cap, so a big card can bring more than fits.
+                    const gain = Math.min(level, Math.max(1, rules.levelCap - lv));
                     return (
-                      <span className="card__merge" title={`Merges into your ${target.name}: level ${lv} → ${lv + (purse?.tier ?? 1)}`}>
-                        ⬆ Lv{lv}{purse?.tier === 2 ? " +2" : ""}
+                      <span className="card__merge" title={`Merges into your ${target.name}: level ${lv} → ${lv + gain}`}>
+                        ⬆ Lv{lv}{gain > 1 ? ` +${gain}` : ""}
                       </span>
                     );
                   })()}
@@ -3004,7 +3022,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
 
       {/* A hovered offer card's unit: stats and its innate ability. */}
       {offerInfo && !drag && !selected && phase === "pick" && (
-        <OfferInfo unitKey={offerInfo.key} live={live.player} x={offerInfo.x} y={offerInfo.y} cap={levelCapOf(board)} />
+        <OfferInfo unitKey={offerInfo.key} level={cardLevel(offer[offerInfo.index] ?? "")} live={live.player} x={offerInfo.x} y={offerInfo.y} cap={levelCapOf(board)} />
       )}
 
       {/* What's making a hovered unit's numbers what they are. */}
@@ -3016,7 +3034,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       {selected && !drag && phase === "pick" && !pinned && (() => {
         const dock = dockFor();
         if (!dock) return null;
-        if (selected.kind === "offer") return <OfferInfo unitKey={selected.key} live={live.player} dock={dock} />;
+        if (selected.kind === "offer") return <OfferInfo unitKey={selected.key} level={cardLevel(offer[selected.index] ?? "")} live={live.player} dock={dock} />;
         const unit = board.slots.player[selected.lane]?.[selected.from];
         return unit && unit.id === selected.unitId ? <UnitInfo unit={unit} live={live[unit.side]} dock={dock} toKnight={squireToGo(unit)} cap={levelCapOf(board)} /> : null;
       })()}
@@ -3024,7 +3042,7 @@ export function Game({ resume, difficulty: startDifficulty, speed, onSpeed, soun
       {/* Touch: the long-pressed (or tapped) unit or offer, until the next tap. */}
       {pinnedUnit && pinned && <UnitInfo unit={pinnedUnit} live={live[pinnedUnit.side]} x={pinned.x} y={pinned.y} pinned toKnight={squireToGo(pinnedUnit)} cap={levelCapOf(board)} />}
       {pinned?.kind === "offer" && phase === "pick" && (
-        <OfferInfo unitKey={pinned.key} live={live.player} x={pinned.x} y={pinned.y} cap={levelCapOf(board)} />
+        <OfferInfo unitKey={pinned.key} level={cardLevel(offer[pinned.index] ?? "")} live={live.player} x={pinned.x} y={pinned.y} cap={levelCapOf(board)} />
       )}
 
       {/* Ghost of the unit in hand, following the pointer. */}

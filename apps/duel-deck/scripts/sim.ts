@@ -64,6 +64,8 @@ if (!["ai", "random"].includes(augMode)) throw new Error(`bad --aug=${augMode}`)
 // heal), to measure what they're worth.
 const eco = true;
 const noSinks = flag("no-sinks");
+/** --no-luck=enemy: that side never buys Luck. */
+const noLuck = flag("no-luck");
 const pickAug = <T>(opts: T[]): T | null =>
   augMode === "random"
     ? (opts[Math.floor(Math.random() * opts.length)] ?? null)
@@ -151,7 +153,7 @@ for (let i = 0; i < N; i++) {
       }
       for (const s of SIDES) {
         const d = level(s) ?? "normal";
-        aiEconomyCommit(c, s, aug[s], r, { difficulty: d, oppAug: aug[other(s)], scout, sinks: noSinks !== s && noSinks !== "both" }, rarityOf(s));
+        aiEconomyCommit(c, s, aug[s], r, { difficulty: d, oppAug: aug[other(s)], scout, sinks: noSinks !== s && noSinks !== "both", luck: noLuck !== s && noLuck !== "both" }, rarityOf(s));
         aug[s].drill = 0;
       }
     } else {

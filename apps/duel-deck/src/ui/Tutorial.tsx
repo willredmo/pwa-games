@@ -59,7 +59,7 @@ const STEPS: Step[] = [
     title: "Pick a unit",
     text: (
       <>
-        Each round you earn <strong>gold <Coin /></strong> and are dealt 5 cards at <strong>2<Coin /></strong> each: this round buys 2. Tap a
+        Each round you earn <strong>gold <Coin /></strong> and are dealt 5 cards. The first you take is <strong>free</strong>, the rest cost <strong>2<Coin /></strong>: this round you can take 3. Tap a
         card, then tap the first empty slot of your row (or drag it there).
       </>
     ),
@@ -71,7 +71,7 @@ const STEPS: Step[] = [
     text: (
       <>
         Slot 1 is your <strong>front</strong>: it meets the enemy first. Buy one more card. You can drag placed units to
-        reorder them, and ↶ Undo takes a move back. Later, gold also buys slots, income and levels.
+        reorder them, and ↶ Undo takes a move back. Later, gold also buys slots, income and Luck, which deals you higher-level cards.
       </>
     ),
     spot: ".hand",

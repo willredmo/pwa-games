@@ -1533,7 +1533,7 @@ export const AUGMENTS: AugmentDef[] = [
     id: "bargain",
     icon: "🏷️",
     name: "Bargain",
-    description: "Your first card each round costs 1 gold less.",
+    description: "The first card you pay for each round costs 1 gold less.",
     category: "strategy",
     rarity: "gold",
     onPick: (s) => void Object.assign(econOf(s), { bargain: true, dealReady: true }),

@@ -251,7 +251,7 @@ function ModeCard(p: { title: string; text: string; unit: string; side?: "player
       <b>{p.title}</b>
       <small>{p.text}</small>
       <span className="mode-card__unit">
-        <UnitPortrait unitKey={p.unit} side={p.side ?? "player"} size={98} />
+        <UnitPortrait unitKey={p.unit} side={p.side ?? "player"} size={84} />
       </span>
     </button>
   );

@@ -103,7 +103,7 @@ export const COMMANDERS: Commander[] = [
   },
   {
     id: "scavenger", name: "Scavenger", icon: "🦝", tag: "Win fights, sell", cpu: true,
-    description: `Salvage: selling a unit pays its level plus 1, and a lost round pays ${SALVAGE_GOLD} gold.`,
+    description: `Salvage: selling a unit pays its level, and a lost round pays ${SALVAGE_GOLD} gold.`,
     power: { name: "Loot", icon: "🦝", when: "round", description: `This round, each enemy you defeat pays you ${LOOT_GOLD} gold, up to ${LOOT_MAX}.` },
   },
   {
@@ -213,7 +213,7 @@ export function usePower(state: AugmentState, board: Board, side: Side, round: n
     }
     case "quartermaster":
       state.supply = [...new Set(sideUnits(board, side).map((u) => (u.key === "knight" ? "squire" : u.key)))];
-      e.dealReady = true;
+      e.freeUsed = false;
       break;
     default:
       state.powerOn = true;

@@ -9,6 +9,7 @@ import {
 } from "./anim";
 import { BLOOD } from "./blood";
 import { bloodySide, cuteSide } from "./looks";
+import { drawInkPuddle, PUDDLE_MS, type InkPuddle } from "./ink";
 import { glow, goreDetail, particleScale, shakeOn } from "../game/graphics";
 
 // Transient board effects: particles, floating numbers, slashes, rings, screen
@@ -99,6 +100,9 @@ export interface FxSpawn {
   ty?: number;
   /** For "ability-label": the text to float. */
   text?: string;
+  /** For "death" in ink: the unit, whose puddle is on the floor `after` ms from now (when the dying pose ends). */
+  ink?: InkPuddle;
+  after?: number;
 }
 
 const MAX_PARTICLES = 400;
@@ -237,6 +241,8 @@ export class FxLayer {
   private parts: Particle[] = [];
   private effects: Effect[] = [];
   private decals: Decal[] = [];
+  /** Puddles the ink units leave, each from its own `t0`. */
+  private puddles: (InkPuddle & { t0: number })[] = [];
   private cursor = 0;
   private lastNow = -1;
   private trauma = 0;
@@ -286,6 +292,11 @@ export class FxLayer {
         }
         const c = sideCol(fx.side);
         const l = sideLight(fx.side);
+        if (fx.ink) {
+          this.inkDeath(x, y, s, l, c, now);
+          this.puddles.push({ ...fx.ink, t0: now + (fx.after ?? 0) });
+          break;
+        }
         this.fx(ET.Flash, now, 160, x, y, s * 0.8, "#fff", l, 0, false, 0);
         this.fx(ET.Ring, now, 420, x, y, s * 1.1, l, c, 0, false, 0);
         const n = this.count(16);
@@ -569,15 +580,17 @@ export class FxLayer {
 
   /** Floor splats, drawn before the units so they sit under them. */
   drawUnder(ctx: CanvasRenderingContext2D, now: number): void {
-    if (this.decals.length === 0) return;
+    if (this.decals.length === 0 && this.puddles.length === 0) return;
     ctx.save();
     this.drawDecals(ctx, now);
+    this.puddles = this.puddles.filter((p) => now - p.t0 < PUDDLE_MS);
+    for (const p of this.puddles) drawInkPuddle(ctx, p, now - p.t0);
     ctx.restore();
   }
 
   /** Anything still on screen or still to come (particles, effects, shake), so the caller can't drop frames. */
   busy(now: number): boolean {
-    if (this.effects.length > 0 || this.decals.length > 0 || this.currentTrauma(now) > 0) return true;
+    if (this.effects.length > 0 || this.decals.length > 0 || this.puddles.length > 0 || this.currentTrauma(now) > 0) return true;
     for (const p of this.parts) if (p.alive) return true;
     return false;
   }
@@ -587,6 +600,7 @@ export class FxLayer {
     for (const p of this.parts) p.alive = false;
     this.effects.length = 0;
     this.decals.length = 0;
+    this.puddles.length = 0;
     this.trauma = 0;
     this.lastNow = -1;
   }
@@ -961,6 +975,17 @@ export class FxLayer {
       const a = Math.random() * Math.PI * 2;
       this.emit(PT.Smoke, now, 700 + Math.random() * 400, x + Math.cos(a) * s * 0.2, y + Math.sin(a) * s * 0.2,
         Math.cos(a) * s * 0.9, Math.sin(a) * s * 0.6, 0, s * (0.18 + Math.random() * 0.14), i % 2 ? BLOOD[2] : BLOOD[1]);
+    }
+  }
+
+  /** An ink unit falls: a flash and a few drops of its colour thrown off. The body itself melts (board/ink.ts). */
+  private inkDeath(x: number, y: number, s: number, light: string, dark: string, now: number): void {
+    this.fx(ET.Flash, now, 160, x, y, s * 0.6, "#fff", light, 0, false, 0);
+    const n = this.count(12);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = s * (0.6 + Math.random() * 1.6);
+      this.emit(PT.Dot, now, 420 + Math.random() * 200, x, y, Math.cos(a) * sp, Math.sin(a) * sp - s * 1.1, s * 5, s * (0.03 + Math.random() * 0.05), i % 3 ? dark : light);
     }
   }
 

@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Weapon options</title>
+<meta name="claude:search" content="Ten ways for ink-style fantasy fighters to hold their weapons, side by side. One tab per character, with idle, attack and ability animations, slow motion and mastered looks, to compare and pick one by letter.">
+<style>
+body{margin:0;background:#1c1631;color:#f3ecff;font:16px/1.45 "Avenir Next",system-ui,sans-serif;padding:20px clamp(14px,3vw,40px) 40px}
+h1{font-size:26px;margin:0 0 4px}p{margin:0;color:#c3b8d6}
+.bar{position:sticky;top:0;z-index:2;display:flex;gap:8px;flex-wrap:wrap;padding:14px 0;background:#1c1631}
+button{font:600 15px inherit;font-family:inherit;color:#f3ecff;background:#4a3d72;border:0;border-radius:10px;padding:10px 16px;cursor:pointer}
+button[aria-pressed=true]{background:#ffc24a;color:#2b1708}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;border-bottom:2px solid #4a3d72}.tabs button{background:none;border-radius:10px 10px 0 0}.tabs button[aria-pressed=true]{background:#4a3d72;color:#f3ecff}article[hidden]{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+article{background:#2a2242;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.big{width:100%;aspect-ratio:1;display:block;background:radial-gradient(circle at 50% 60%,#4b3a72,#2d2450 70%)}
+.row{width:100%;height:112px;display:block;background:#1a1430}
+.txt{padding:14px 16px 16px}h2{font-size:19px;margin:0 0 6px}.txt p{font-size:14.5px}.kb{margin-top:10px!important;color:#ffc24a!important;font-weight:600}
+</style>
+<h1>Weapon options</h1><p>Each letter is one way to hold the weapon. The Lancer has a set of their own.</p>
+<div class="tabs" id="tabs"></div><div class="bar" id="bar"></div><div class="grid" id="grid"></div>
+<script>/*CODE*/</script>
+<script>
+const OPT=[['A','Upright','Arm out in front, weapon standing straight up.',{dph:.12,len:12,sw:-.8,heavy:-.35,front:1}],
+['B','Level','Held low at the hip, pointing straight at the enemy.',{dph:-.75,len:5,sw:.58,heavy:.62,front:1}],
+['C','Lowered','Held at the hip with the point down toward the ground in front.',{dph:-.75,len:5,sw:1.15,heavy:1.3,front:1}],
+['D','Bigger','The same stance as before, with a weapon a third bigger held in front of the shield.',{dph:0,len:3,sw:0,heavy:0,front:1,big:1.34}],
+['E','Two hands','Both hands on the grip, weapon up and toward the enemy. Shield slung on the back.',{dph:-.38,len:6,sw:-.35,heavy:-.15,front:1,back:1,off:-9,by:{inkSkirmisher:{kn:[[6,-14,.45],[32,-8,.75]]}}}],
+['F','Reaching','Arm stretched straight out at the enemy, weapon in line with it.',{dph:.32,len:13,sw:.42,heavy:.55,front:1,by:{inkSkirmisher:{kn:[[21,-15,1.45],[0,0,1.8]]}}}],
+['G','Held high','Arm straight up over the head, weapon tipped at the enemy.',{dph:2.45,len:14,sw:-.35,heavy:-.1,front:1,by:{inkBerserker:{heavy:-.75},inkSkirmisher:{kn:[[12,-46,.7],[0,0,1.8]]}}}],
+['H','Planted','Both hands resting on the grip, point on the ground. Shield slung on the back.',{dph:-.26,len:13,sw:2.19,heavy:2.39,front:1,back:1,off:-9,by:{inkSkirmisher:{kn:[[-4,2,2.75],[0,0,3.05]]}}}],
+['I','Drawn back','Elbow pulled back behind the body, ready to thrust.',{dph:-1.7,len:3,sw:.6,heavy:.75,front:1,by:{inkSkirmisher:{kn:[[-30,4,1.5],[-16,-12,1.5]]}}}],
+['J','Across the body','One hand low at the hip, the other further up the weapon. Shield slung on the back.',{dph:-1.35,len:10,sw:.05,heavy:.2,front:1,back:1,off:27,by:{inkSkirmisher:{kn:[[2,-4,-.75],[34,0,.8]]}}}]];
+const lance=(...a)=>a.map(([k,n,d,l])=>[k,n,d,{l}]);
+const OWN={inkLancer:lance(
+['A','Level','Both hands on the shaft at the hip, spear pointing straight at the enemy.',{H:[29,5],sw:1.5,gr:40,h2:6}],
+['B','Point up','Both hands on the shaft, tip raised toward the enemy.',{H:[29,-4],sw:.9,gr:30,h2:-6}],
+['C','Point low','Both hands on the shaft, tip aimed at the ground in front of the enemy.',{H:[29,-6],sw:1.98,gr:36,h2:2}],
+['D','Planted','Spear standing on the ground in front, both hands on it.',{H:[31,-6],sw:.03,gr:28,h2:10}],
+['E','Arm out','Spear standing on the ground at arm\'s length, other hand on the hip.',{H:[47,-15],sw:.1,gr:38,h2:[-21,10]}],
+['F','Under the arm','Spear tucked under one arm, long reach toward the enemy.',{H:[19,1],sw:1.5,gr:12,h2:[-23,9]}],
+['G','Spear and shield','A new round shield in front, spear upright beside it.',{H:[37,-12],sw:.16,gr:32,h2:[14,8],shield:1}],
+['H','Jousting lance','A new weapon: a long striped cone with a round hand guard, held level.',{H:[24,2],sw:1.42,gr:-10,h2:[-23,9],kind:'joust'}])};
+const setOf=id=>OWN[id]||OPT;
+const holdOf=(o,id)=>{const h=o[3];return h.by&&h.by[id]?{...h,...h.by[id]}:h};
+const WHO=[['inkLancer','Lancer'],['inkT5','Guard'],['inkBulwark','Bulwark'],['inkSquire','Squire'],['inkKnight','Knight'],['inkStriker','Striker'],['inkBerserker','Berserker'],['inkSkirmisher','Skirmisher']];
+const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let who=WHO[0],mode=still?'idle':'all',slow=false,gold=false,t0=performance.now();
+const btn=(p,n,on,f)=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',on);b.onclick=()=>f(b);p.append(b);return b},only=(p,b)=>p.forEach(x=>x.setAttribute('aria-pressed',x==b));
+const T=WHO.map(w=>btn($('tabs'),w[1],false,()=>{location.hash=w[1];pick(w)}));
+function pick(w){who=w;setOf(w[0]).forEach((o,i)=>{const k=cards[i];k.o=o;k.a.querySelector('h2').textContent=o[0]+'. '+o[1];k.a.querySelector('p').textContent=o[2];k.b.setAttribute('aria-label','Option '+o[0])});cards.forEach((k,i)=>k.a.hidden=i>=setOf(w[0]).length);only(T,T[WHO.indexOf(w)]);t0=performance.now()}
+const M=[['all','Play all'],['idle','Idle'],['attack','Attack'],['guard','Ability']].map(([k,n])=>btn($('bar'),n,k==mode,b=>{mode=k;only(M,b);t0=performance.now()}));
+btn($('bar'),'Slow motion',false,b=>{slow=!slow;t0=performance.now();b.setAttribute('aria-pressed',slow)});btn($('bar'),'Mastered',false,b=>{gold=!gold;b.setAttribute('aria-pressed',gold)});
+const cards=OPT.map(o=>{const a=document.createElement('article');a.innerHTML=`<canvas class="big" role="img" aria-label="Option ${o[0]}"></canvas><canvas class="row" aria-hidden="true"></canvas><div class="txt"><h2>${o[0]}. ${o[1]}</h2><p>${o[2]}</p></div>`;$('grid').append(a);const[b,r]=a.querySelectorAll('canvas');return{o,b,r,a,vis:true}});
+if(window.IntersectionObserver){const io=new IntersectionObserver(es=>es.forEach(e=>{cards.find(c=>c.a==e.target).vis=e.isIntersecting}));cards.forEach(c=>io.observe(c.a))}
+pick(WHO.find(w=>w[1]==location.hash.slice(1))||WHO[0]);
+function now(){let t=(performance.now()-t0)/(slow?4000:1000);if(still&&mode=='idle')return['idle',0];if(mode=='idle')return['idle',t];if(mode!='all')return[mode,Math.min(t%(LEN[mode]+.8),LEN[mode])];t%=5.7;for(const[a,d]of[['idle',2.4],['attack',1.5],['guard',1.8]]){if(t<d)return a!='idle'&&t>LEN[a]?['idle',t-LEN[a]]:[a,t];t-=d}return['idle',0]}
+function put(c,G,x,y,s,a,t,foe){c.save();c.translate(x,y);c.scale(foe?-s:s,s);G.draw(c,a,t,foe?1:0);c.restore()}
+function fit(cv){const r=Math.min(devicePixelRatio||1,2),w=cv.clientWidth,h=cv.clientHeight;if(cv.width!=Math.round(w*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}const c=cv.getContext('2d');c.setTransform(r,0,0,r,0,0);c.clearRect(0,0,w,h);return[c,w,h]}
+function draw(){const[a,t]=now(),G=GUARDS.find(g=>g.id==who[0]+(gold?'M':''))||GUARDS.find(g=>g.id==who[0]);for(const k of cards){if(!k.vis||k.a.hidden)continue;HOLD=holdOf(k.o,who[0]);let[c,w,h]=fit(k.b);put(c,G,w*.42,h*.63,w/250,a,t);
+  [c,w,h]=fit(k.r);put(c,G,w*.72,62,.25,a,t);put(c,G,w*.9,62,.13,a,t);put(c,G,w*.18,58,.5,a,t);put(c,G,w*.47,58,.5,a=='attack'?'guard':a=='guard'?'attack':'idle',t,1)}HOLD=null}
+(function loop(){draw();requestAnimationFrame(loop)})();
+</script></html>

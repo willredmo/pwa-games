@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Acolyte options</title>
+<meta name="claude:search" content="Ink-style designs for the Acolyte, a support character in a fantasy auto-battler. One tab has seven versions of the hooded Cup bearer, the other has four different ideas: candles, a rose, wings and yarn. Each plays its idle, attack, ability and death animations, with slow motion, to compare and pick one.">
+<style>
+body{margin:0;background:#1c1631;color:#f3ecff;font:16px/1.45 "Avenir Next",system-ui,sans-serif;padding:20px clamp(14px,3vw,40px) 40px}
+h1{font-size:26px;margin:0 0 4px}p{margin:0;color:#c3b8d6}
+.bar{position:sticky;top:0;z-index:2;display:flex;gap:8px;flex-wrap:wrap;padding:14px 0;background:#1c1631}
+button{font:600 15px inherit;font-family:inherit;color:#f3ecff;background:#4a3d72;border:0;border-radius:10px;padding:10px 16px;cursor:pointer}
+button[aria-pressed=true]{background:#ffc24a;color:#2b1708}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;border-bottom:2px solid #4a3d72}.tabs button{background:none;border-radius:10px 10px 0 0}.tabs button[aria-pressed=true]{background:#4a3d72;color:#f3ecff}article[hidden]{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+article{background:#2a2242;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.big{width:100%;aspect-ratio:1;display:block;background:radial-gradient(circle at 50% 60%,#4b3a72,#2d2450 70%)}
+.row{width:100%;height:112px;display:block;background:#1a1430}
+.txt{padding:14px 16px 16px}h2{font-size:19px;margin:0 0 6px}.txt p{font-size:14.5px}.kb{margin-top:10px!important;color:#ffc24a!important;font-weight:600}
+</style>
+<h1>Acolyte options</h1><p>Variations on the Cup bearer, then the other first designs. The strip under each shows both sides facing each other at board size, then small.</p>
+<div class="tabs" id="tabs"></div><div class="bar" id="bar"></div><div class="grid" id="grid"></div>
+<script>/*CODE*/</script>
+<script>
+const OPT=[['C','The original','The one you picked: brown habit, deep hood, rope belt and a gold cup.'],
+['C1','Tall hood','A long pointed hood that droops back and ends in a gold tassel. Plum robe.'],
+['C2','Team robe','The robe is in the team colour, with a brown hood and a pale front panel.'],
+['C3','Great cup','The same outfit with a huge two-handled cup that spills over.'],
+['C4','Barrel friar','Rounder, with a barrel of light on the back and a foaming wooden mug.'],
+['C5','Jug and cup','Pours pink light from a pale jug into the cup.'],
+['C6','Fan collar','A charcoal robe with gold trim, a round team-coloured collar behind the hood and a jewelled cup.'],
+['A','Candle keeper','An orange robe with a team-coloured cape and a crown of lit candles. Carries one great candle in both hands, and throws its flame.'],
+['B','Rose priestess','The head is an open rose and the skirt is petals. Carries a thorny staff with a rose on it, and throws petals.'],
+['D','Winged','Feathered wings, a short tunic in the team colour and gold sandals. No staff: a heart floats between the hands.'],
+['E','Thread spinner','A mint patchwork dress, a fringed shawl and a ball of yarn with needles for a hat. Spins the Lifebond thread off a big spool.']];
+const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let mode=still?'idle':'all',slow=false,t0=performance.now();
+const btn=(p,n,on,f)=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',on);b.onclick=()=>f(b);p.append(b);return b},only=(p,b)=>p.forEach(x=>x.setAttribute('aria-pressed',x==b));
+const M=[['all','Play all'],['idle','Idle'],['attack','Attack'],['guard','Ability'],['death','Death']].map(([k,n])=>btn($('bar'),n,k==mode,b=>{mode=k;only(M,b);t0=performance.now()}));
+btn($('bar'),'Slow motion',false,b=>{slow=!slow;t0=performance.now();b.setAttribute('aria-pressed',slow)});
+const cards=OPT.map(o=>{const a=document.createElement('article');a.innerHTML=`<canvas class="big" role="img" aria-label="Option ${o[0]}"></canvas><canvas class="row" aria-hidden="true"></canvas><div class="txt"><h2>${o[0]}. ${o[1]}</h2><p>${o[2]}</p></div>`;$('grid').append(a);const[b,r]=a.querySelectorAll('canvas');return{o,b,r,a,vis:true}});
+if(window.IntersectionObserver){const io=new IntersectionObserver(es=>es.forEach(e=>{cards.find(c=>c.a==e.target).vis=e.isIntersecting}));cards.forEach(c=>io.observe(c.a))}
+const TABS=[['Cup bearer',k=>k.o[0][0]=='C'],['Other designs',k=>k.o[0][0]!='C']].map(([n,f])=>btn($('tabs'),n,false,b=>{cards.forEach(k=>k.a.hidden=!f(k));only(TABS,b);t0=performance.now()}));TABS[0].click();
+function now(){let t=(performance.now()-t0)/(slow?4000:1000);if(still&&mode=='idle')return['idle',0];if(mode=='idle')return['idle',t];if(mode!='all')return[mode,Math.min(t%(LEN[mode]+.8),LEN[mode])];t%=9.1;for(const[a,d]of[['idle',2.4],['attack',1.5],['guard',1.8],['death',3.4]]){if(t<d)return a!='idle'&&t>LEN[a]?['idle',t-LEN[a]]:[a,t];t-=d}return['idle',0]}
+function put(c,G,x,y,s,a,t,foe){c.save();c.translate(x,y);c.scale(foe?-s:s,s);G.draw(c,a,t,foe?1:0);c.restore()}
+function fit(cv){const r=Math.min(devicePixelRatio||1,2),w=cv.clientWidth,h=cv.clientHeight;if(cv.width!=Math.round(w*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}const c=cv.getContext('2d');c.setTransform(r,0,0,r,0,0);c.clearRect(0,0,w,h);return[c,w,h]}
+function draw(){const[a,t]=now();for(const k of cards){if(!k.vis||k.a.hidden)continue;const G=GUARDS.find(g=>g.id=='aco'+k.o[0]);let[c,w,h]=fit(k.b);put(c,G,w*.42,h*.63,w/250,a,t);
+  [c,w,h]=fit(k.r);put(c,G,w*.72,62,.25,a,t);put(c,G,w*.9,62,.13,a,t);put(c,G,w*.18,58,.5,a,t);put(c,G,w*.47,58,.5,a=='attack'?'guard':a=='guard'?'attack':'idle',t,1)}}
+(function loop(){draw();requestAnimationFrame(loop)})();
+</script></html>

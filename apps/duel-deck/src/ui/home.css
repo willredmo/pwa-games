@@ -171,7 +171,7 @@
 }
 .mode-card b { display: block; position: relative; z-index: 1; font-size: 1.05rem; font-weight: 800; }
 .mode-card small { display: block; max-width: 6.4rem; margin-top: 0.15rem; font-size: 0.82rem; line-height: 1.25; font-weight: 600; color: var(--soft); }
-.mode-card__unit { position: absolute; right: -14px; top: 50%; margin-top: -49px; pointer-events: none; }
+.mode-card__unit { position: absolute; right: -10px; top: 50%; margin-top: -43px; pointer-events: none; }
 .mode-card--wide { min-height: 6.4rem; padding: 1rem 1.1rem; }
 .mode-card--wide b { font-size: 1.3rem; }
 .mode-card--wide small { max-width: 12rem; font-size: 0.95rem; }
@@ -211,6 +211,9 @@
 .home__lead { margin: 0 0 0.4rem; font-size: 1rem; line-height: 1.4; color: var(--soft); }
 .home__note { margin: 0; font-size: 0.9rem; color: var(--soft); }
 .home__parade { display: flex; justify-content: center; margin-top: 1.5rem; }
+/* Three units side by side: they shrink together where a small phone hasn't the width */
+.home__parade > * { flex: 0 1 auto; min-width: 0; }
+.home__parade canvas { max-width: 100%; height: auto !important; }
 .home__group { display: flex; flex-direction: column; gap: 0.9rem; padding: 1rem; border-radius: 18px; background: var(--panel); }
 .home__links { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 .home__links .line-btn { justify-content: center; }
@@ -312,7 +315,8 @@
   .setup__hint, .foe-card small { display: none; }
   .setup .match-settings .setup__hint { display: block; }
   .foe-card { padding-bottom: 0.45rem; }
-  .foe-card canvas { margin: -8px 0 -14px; }
+  /* Smaller from the feet up, so a plume or horns clear the tile. */
+  .foe-card canvas { margin: -8px 0 -14px; transform: scale(0.88); transform-origin: 50% 82%; }
   .segments__opt { min-height: 2.4rem; font-size: 0.82rem; }
   .setup__rules { padding: 0.5rem 0.8rem; }
   .setup .go-btn { min-height: 3.1rem; }

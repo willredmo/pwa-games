@@ -16,7 +16,7 @@ import { getRelic } from "../game/relics";
 import { COMMANDERS, commandersOn, getCommander } from "../game/commanders";
 import { CommanderPortrait } from "./CommanderPortrait";
 import { upgradeNow, type Live } from "../game/describe";
-import { ECON, banCost, cardPrice, earnings, incomeCost, interestOf, levelCost, slotCost, healAmount, type Earned, type Econ, catchUpGap, upgradeGold, interestStep } from "../game/economy";
+import { ECON, MAX_LUCK, luckCost, luckOf, oddsText, banCost, cardPrice, earnings, incomeCost, interestOf, levelCost, slotCost, healAmount, type Earned, type Econ, catchUpGap, upgradeGold, interestStep } from "../game/economy";
 import { mvpOf, roundsPlayed, turningRound, type MatchStats, type UnitTally } from "../game/stats";
 import { resultTip } from "../game/resultTip";
 import { Icon } from "./icons";
@@ -1494,11 +1494,11 @@ function GoldInfo({ purse, startHp, upgradeBought }: { purse: Econ; startHp: num
         <p className="panel__hint">Gold you don't spend carries over, with no limit.</p>
         <h3 className="gold-panel__h">Prices now</h3>
         <ul className="gold-panel__list">
-          {row("Card", `${cardPrice(purse)}🪙`, purse.tier > 1 ? "level-2 cards" : undefined)}
+          {row("Card", `${cardPrice(purse)}🪙`, purse.freeUsed ? "your free card is taken" : `the round's first is free, then ${ECON.unit}🪙 each, at any level`)}
           {row("Extra unit reroll", `${ECON.reroll}🪙+`, "once the free one is used; each costs 1 more that round")}
           {slot !== null ? row(`Slot ${purse.slots + 1}`, `${slot}🪙`, `you have ${purse.slots} of ${ECON.maxSlots}; each costs more`) : row("Slots", "all 8", undefined)}
           {row("+1 income", `${incomeCost(purse)}🪙`, "each costs more, no limit")}
-          {purse.tier === 1 && row("Level-2 cards", `${ECON.tier2}🪙`, `once; then cards cost ${ECON.unit + ECON.tierExtra}🪙`)}
+          {row(luckCost(purse) === null ? "Luck" : `Luck ${luckOf(purse) + 1}`, luckCost(purse) === null ? "the most" : `${luckCost(purse)}🪙`, `your cards now: ${oddsText(luckOf(purse))}`)}
           {row("Level up a unit", `${levelCost(0, Infinity, purse)}🪙+`, `${Math.max(1, ECON.levelBase - (purse.lessons ?? 0))} + its level; past the cap too, +${ECON.levelOverCap} more per level over it`)}
           {row("Extra upgrade", `${ECON.upgrade.silver}/${ECON.upgrade.gold}/${ECON.upgrade.prismatic}🪙`, upgradeBought ? "bought this round" : "silver / gold / prismatic round; once a round")}
           {(purse.bans?.length ?? 0) < ECON.maxBans
@@ -1688,9 +1688,9 @@ export function HelpPanel({ onClose }: HelpPanelProps) {
             your gold in a match to see this round's numbers.
           </li>
           <li>
-            <strong>Spending:</strong> cards {ECON.unit}<Coin /> (level-2 cards +{ECON.tierExtra} each); an extra unit reroll {ECON.reroll}<Coin /> (1 more for each after it that round) once the free one is
+            <strong>Spending:</strong> the first card each round is free, then {ECON.unit}<Coin /> each, whatever its level; an extra unit reroll {ECON.reroll}<Coin /> (1 more for each after it that round) once the free one is
             used; slots {ECON.slot}, {ECON.slot + ECON.slotStep}, {ECON.slot + 2 * ECON.slotStep}, {ECON.slot + 3 * ECON.slotStep}<Coin /> (from {ECON.startSlots} up to {ECON.maxSlots}); +1 income
-            {" "}{ECON.income1}, {ECON.income1 + ECON.incomeStep}, {ECON.income1 + 2 * ECON.incomeStep + 1}<Coin /> and up, with no limit; level-2 cards {ECON.tier2}<Coin /> once;
+            {" "}{ECON.income1}, {ECON.income1 + ECON.incomeStep}, {ECON.income1 + 2 * ECON.incomeStep + 1}<Coin /> and up, with no limit; <strong>Luck</strong> {ECON.luck.join(", ")}<Coin />, which deals you more level-2 and level-3 cards ({oddsText(MAX_LUCK)} at the most);
             an extra upgrade {ECON.upgrade.silver}, {ECON.upgrade.gold} or {ECON.upgrade.prismatic}<Coin /> by the round's rarity, once a round; a ban {ECON.ban}, {ECON.ban + ECON.banStep}, {ECON.ban + 2 * ECON.banStep}… <Coin /> (a unit type you stop being dealt, up to {ECON.maxBans}); a heal {ECON.heal}<Coin />
             (up to {ECON.healsPerRound} a round).
           </li>

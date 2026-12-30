@@ -19,10 +19,22 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
-    version: "2.0.4",
+    version: "2.1.1",
     date: "",
     draft: true,
     notes: [],
+  },
+  {
+    version: "2.1.0",
+    date: "2026-12-30",
+    notes: [
+      "🎁 Your first card every round is free, so you can always do something, even with no gold.",
+      "🍀 New in the shop: Luck. Each step deals you more level-2 and level-3 cards, and every card still costs the same. It replaces buying level-2 cards.",
+      "🏷️ Selling a unit pays 1 gold less. Bargain now takes 1 gold off the first card you pay for.",
+      "🖌️ New look: every unit is redrawn in ink, with new attacks, abilities and mastered looks.",
+      "💧 Fallen units melt into a puddle of their own colours.",
+      "📱 The Run tab no longer slides sideways on small phones.",
+    ],
   },
   {
     version: "2.0.3",

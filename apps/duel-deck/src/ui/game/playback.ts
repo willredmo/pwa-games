@@ -7,6 +7,7 @@
 // a speed change mid-battle applies from the next beat (`stage.scaled` reads
 // the current speed). Everything is cleared by the returned teardown.
 
+import type { InkPuddle } from "../../board/ink";
 import { cloneBoard, findUnitCell, levelCapOf } from "../../engine/board";
 import { isMastered } from "../../engine/units";
 import { bountyGold } from "../../game/economy";
@@ -47,6 +48,10 @@ export interface FxExtra {
   text?: string;
   blocked?: number;
   healed?: number;
+  ux?: number;
+  uy?: number;
+  ink?: InkPuddle;
+  after?: number;
 }
 
 /** Schedule `fn` `ms` from now, at battle speed. */

@@ -1,4 +1,5 @@
 import { onChibiReady } from "../board/chibi";
+import { inkSide, portraitFit } from "../board/ink";
 import { useEffect, useRef } from "react";
 import type { Side } from "../engine/types";
 import { Detail, detailFor, drawCharacter } from "../board/characters";
@@ -113,14 +114,16 @@ export function UnitPortrait({ unitKey, side, size, merges = 0, pose = "idle", b
     const draw = (time: number) => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, full, full);
+      // Ink units are taller (hats, plumes): fitted so nothing is cut off at the top.
+      const fit = inkSide(side) ? portraitFit(size, fill) : { size: size * fill, down: 0 };
       drawCharacter(ctx, {
         key: unitKey,
         side,
         cx: full / 2,
-        cy: full / 2,
+        cy: full / 2 + fit.down,
         // Weapons reach ~1.1x the box past the body; keep them inside the canvas
         // (`fill` trades that margin for a bigger character, e.g. offer cards).
-        size: size * fill,
+        size: fit.size,
         time,
         pose,
         t: 0,

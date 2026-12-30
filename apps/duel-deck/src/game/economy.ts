@@ -4,7 +4,7 @@ import { LOAN } from "./commanders";
 
 // The gold economy: every match since 2026-12-03 (the user's call; it was a
 // match setting, MatchRules.economy, and pick-2 the default). Each side earns
-// gold and spends it: cards, rerolls, slots, income, level-2 cards, levels,
+// gold and spends it: cards, rerolls, slots, income, Luck, levels,
 // upgrades, bans, heals. First numbers from `pnpm economy`; see "Gold
 // economy" in CLAUDE.md.
 
@@ -19,9 +19,8 @@ export const ECON = {
    */
   lossGold: 2,
   lossGap: 0.15,
-  /** A card; each card tier above the first adds `tierExtra`. */
+  /** A card, whatever its level. The round's first is free (the user's call, 2026-12-30: always something to do). */
   unit: 2,
-  tierExtra: 1,
   /** A reroll beyond the round's free one. */
   reroll: 1,
   /** +1 gold a round per this many held, up to `interestCap`. */
@@ -36,11 +35,21 @@ export const ECON = {
   /** The first +1 income costs this; each after it costs `incomeStep` more than the last, plus one more each time (5, 8, 12, 17, 23 …), no limit. */
   income1: 5,
   incomeStep: 3,
-  tier2: 10,
-  /** Selling pays this, plus a gold per 2 levels. */
-  sell: 2,
+  /**
+   * Luck (the user's call, 2026-12-30; it replaced buying level-2 cards for
+   * 10, after which every card cost 1 more): each step deals more level-2 and
+   * level-3 cards (`LUCK_ODDS`), at the same price a card. Against a side that
+   * never buys it, buying wins 62% (`pnpm sim --no-luck=enemy`); at 6 to 14 with
+   * better odds it won 90%, so nobody could skip it.
+   */
+  luck: [8, 11, 14, 17, 20],
+  /**
+   * Selling pays this, plus a gold per 2 levels. Was 2 until cards could
+   * arrive at level 3: one card must never sell for more than it cost.
+   */
+  sell: 1,
   // Late-game sinks (2026-12-02, feedback 2026-11-23-82xfbwxi: "more things
-  // to do with extra money"): once the slot, income and Lv2 cards are bought
+  // to do with extra money"): once the slot, income and Luck are bought
   // and the row is maxed, gold had nothing left to buy.
   /**
    * Level up a placed unit by one (as a merge of its own type would), past
@@ -77,8 +86,10 @@ export interface Econ {
   slots: number;
   /** Income upgrades bought. */
   incomes: number;
-  /** Level of the cards it's dealt: 1, or 2 once bought. */
-  tier: number;
+  /** Luck bought (0 to `MAX_LUCK`): how often its cards come at level 2 or 3. */
+  luck?: number;
+  /** This round's free card has been taken. */
+  freeUsed?: boolean;
   /** Unit types this side has banned from its own offers (`offerWeight`). */
   bans?: string[];
   /** The only unit types this side is dealt (a daily challenge's), absent: all of them. */
@@ -97,7 +108,7 @@ export interface Econ {
   trade?: number;
   /** Gold the enemy's Tax collectors levied: taken off the next income. */
   taxed?: number;
-  /** Bargain is held: the first card each round costs 1 less, while `dealReady`. */
+  /** Bargain is held: the first card paid for each round costs 1 less, while `dealReady`. */
   bargain?: boolean;
   dealReady?: boolean;
   /** Training grounds: gold off every gold level. */
@@ -133,7 +144,7 @@ export interface Econ {
 }
 
 export function econOf(state: AugmentState): Econ {
-  return (state.econ ??= { gold: 0, slots: ECON.startSlots, incomes: 0, tier: 1 });
+  return (state.econ ??= { gold: 0, slots: ECON.startSlots, incomes: 0 });
 }
 
 type Interest = Pick<Econ, "interestUp" | "interestPer">;
@@ -245,6 +256,7 @@ export function earnRound(state: AugmentState): Earned {
   if (e.loan) e.loan--;
   e.reserves = 0;
   e.salvaged = 0;
+  e.freeUsed = false;
   e.dealReady = !!e.bargain;
   e.trade = 0;
   e.taxed = 0;
@@ -288,18 +300,46 @@ export function payReroll(e: Econ, round: number): void {
   e.rerollAt = round;
 }
 
-const fullCardPrice = (e: Econ) => ECON.unit + (e.tier - 1) * ECON.tierExtra;
-/** The next card's price (Bargain: the round's first is 1 less). */
-export const cardPrice = (e: Econ) => fullCardPrice(e) - (e.dealReady ? 1 : 0);
+/** The next card's price: the round's first is free (Bargain: the first paid one is 1 less). */
+export const cardPrice = (e: Econ) => (e.freeUsed ? ECON.unit - (e.dealReady ? 1 : 0) : 0);
 
 /** Buy one card. */
 export function payCard(e: Econ): void {
+  if (!e.freeUsed) {
+    e.freeUsed = true;
+    return;
+  }
   e.gold -= cardPrice(e);
   e.dealReady = false;
 }
 
-/** Cards this purse can buy with `gold` of what it holds (all of it by default). */
-export const affordable = (e: Econ, gold = e.gold) => Math.max(0, Math.floor((gold + (e.dealReady ? 1 : 0)) / fullCardPrice(e)));
+/** Cards this purse can take with `gold` of what it holds (all of it by default), the free one included. */
+export const affordable = (e: Econ, gold = e.gold) =>
+  (e.freeUsed ? 0 : 1) + Math.max(0, Math.floor((gold + (e.dealReady ? 1 : 0)) / ECON.unit));
+
+/** Out of 100 cards, how many come at level 1, 2 and 3, by Luck bought. */
+export const LUCK_ODDS: readonly (readonly [number, number, number])[] = [
+  [100, 0, 0],
+  [80, 20, 0],
+  [65, 30, 5],
+  [52, 38, 10],
+  [40, 43, 17],
+  [30, 45, 25],
+];
+export const MAX_LUCK = LUCK_ODDS.length - 1;
+export const luckOf = (e?: Econ) => Math.min(MAX_LUCK, e?.luck ?? 0);
+/** The next Luck's price, or null at the most. */
+export const luckCost = (e: Econ): number | null => (luckOf(e) >= MAX_LUCK ? null : ECON.luck[luckOf(e)]);
+/** A Luck's odds in words: "80% Lv1 · 20% Lv2". */
+export const oddsText = (luck: number) =>
+  LUCK_ODDS[luck].map((p, i) => (p ? `${p}% Lv${i + 1}` : "")).filter(Boolean).join(" · ");
+/** The level one card is dealt at. */
+export function rollLevel(luck: number): number {
+  const [, two, three] = LUCK_ODDS[luck];
+  if (two + three === 0) return 1;
+  const r = Math.random() * 100;
+  return r < three ? 3 : r < three + two ? 2 : 1;
+}
 
 /** The next +1 income's price: 5, 8, 12, 17, 23 … (each step one more than the last). */
 export function incomeCost(e: Econ): number {
@@ -316,5 +356,5 @@ export const slotCost = (e: Econ): number | null =>
 export const levelCost = (merges: number, levelCap = Infinity, e?: Econ) =>
   Math.max(1, ECON.levelBase - (e?.lessons ?? 0)) + levelOf(merges) + ECON.levelOverCap * Math.max(0, levelOf(merges) - levelCap + 1);
 
-/** What a unit sells for. Never more than its cards cost (2 each), or buying to sell would be free gold: a Fire sale's triple is once. */
-export const sellValue = (merges: number, e?: Econ) => (e?.salvage ? levelOf(merges) + 1 : ECON.sell + Math.floor(levelOf(merges) / 2)) * (e?.sale ?? 1);
+/** What a unit sells for. A card's unit never sells for more than the card's 2 (level 3 at most), or buying to sell would be free gold: a Fire sale's triple is once. */
+export const sellValue = (merges: number, e?: Econ) => (e?.salvage ? levelOf(merges) : ECON.sell + Math.floor(levelOf(merges) / 2)) * (e?.sale ?? 1);

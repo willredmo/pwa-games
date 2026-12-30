@@ -52,7 +52,9 @@ import {
   rollOffer,
 } from "../src/game/match";
 import { settleRound, settleTrade } from "../src/game/roundEnd";
-import { ECON, affordable, cardPrice, payCard, earnRound, earnings, econOf, incomeCost, interestOf, levelCost, slotCost, sellValue, LEVY_CAP, TRADE_GOLD_CAP, merchantGold } from "../src/game/economy";
+import { addCardLevels } from "../src/game/match";
+import { cardKey, cardLevel, cardStats } from "../src/game/cards";
+import { ECON, LUCK_ODDS, MAX_LUCK, luckCost, affordable, cardPrice, payCard, earnRound, earnings, econOf, incomeCost, interestOf, levelCost, slotCost, sellValue, LEVY_CAP, TRADE_GOLD_CAP, merchantGold } from "../src/game/economy";
 import { EVENTS, EVENT_BOOST, EVENT_GOLD, EVENT_PROMOTE, dealEvent, eventTaken, isEventRound, nextEventRound, takeEvent, type EventDeal } from "../src/game/events";
 import { joinRows, mirrorBoard, mirrorFight } from "../src/game/hotseat";
 import { BOSSES, FIGHTS, FOES, MAX_SCORE, REWARD_LEVELS, RUN_HP, SPOILS_CARDS, TIERS, canKeep, choicesFor, endFight, getFoe, isBoss, newRun, runScore, runXp, spoilsFor, startFight, takeSpoils, tiersOpen } from "../src/game/gauntlet";
@@ -200,7 +202,7 @@ const base = (key: string) => UNITS[key];
 
 // --- Gold economy prices (2026-12-03) ---------------------------------------
 {
-  const e = { gold: 0, slots: ECON.startSlots, incomes: 0, tier: 1 };
+  const e = { gold: 0, slots: ECON.startSlots, incomes: 0 };
   const slots: (number | null)[] = [];
   for (let n = ECON.startSlots; n <= ECON.maxSlots; n++) slots.push(slotCost({ ...e, slots: n }));
   check("economy", "slots 5-8 cost 3, 5, 7, 9; none past 8", slots.join() === "3,5,7,9,", slots);
@@ -208,6 +210,26 @@ const base = (key: string) => UNITS[key];
   check("economy", "income costs 5, 8, 12, 17, 23, no limit", income.join() === "5,8,12,17,23", income);
   check("economy", "a gold level costs 3 + the level (Lv1 4, Lv10 13)", levelCost(0) === 4 && levelCost(9) === 13);
   check("economy", "a card's merge is cheaper than a gold level", ECON.unit < levelCost(0));
+  // The free card and Luck (2026-12-30).
+  const poor = createAugmentState();
+  const pe = econOf(poor);
+  const can0 = affordable(pe);
+  payCard(pe);
+  const can1 = affordable(pe);
+  earnRound(poor);
+  check("economy", "with no gold, one card a round is still free, once", can0 === 1 && can1 === 0 && pe.gold === ECON.income && affordable(pe) === 1 + ECON.income / ECON.unit, [can0, can1, pe.gold]);
+  check("luck", "every row of odds adds up to 100, and each step deals more levels", LUCK_ODDS.every((o) => o[0] + o[1] + o[2] === 100) && LUCK_ODDS.every((o, i) => !i || o[1] + 2 * o[2] > LUCK_ODDS[i - 1][1] + 2 * LUCK_ODDS[i - 1][2]) && ECON.luck.length === MAX_LUCK && luckCost({ ...e, luck: MAX_LUCK }) === null);
+  const levels = (luck: number) => rollOffer(4000, { ...createAugmentState(), econ: { ...e, luck } }).map(cardLevel);
+  check("luck", "none: every card is level 1", levels(0).every((l) => l === 1));
+  const top = levels(MAX_LUCK);
+  const share = (l: number) => (100 * top.filter((x) => x === l).length) / top.length;
+  check("luck", "the most: cards come at the stated odds", LUCK_ODDS[MAX_LUCK].every((p, i) => Math.abs(share(i + 1) - p) < 4), [share(1), share(2), share(3)]);
+  const lk = setup(["guard", { key: "guard", merges: 8 }], ["guard"]);
+  addCardLevels(lk.board, PLAYER, 0, 0, "guard:3");
+  addCardLevels(lk.board, PLAYER, 0, 1, "guard:3");
+  const [l3, capped] = lk.board.slots.player[0];
+  check("luck", "a level-3 card lands at level 3 with the stats it shows, and stops at the cap", cardKey("guard:3") === "guard" && l3!.merges === 2 && l3!.baseAtk === cardStats("guard:3").atk && l3!.baseMaxHp === cardStats("guard:3").hp && capped!.merges === 9, [l3!.merges, capped!.merges]);
+  check("luck", "one card never sells for more than it cost", [0, 1, 2].every((m) => sellValue(m) <= ECON.unit), [0, 1, 2].map((m) => sellValue(m)));
   // Catch-up gold (2026-12-17): a lost round pays, but only from well behind.
   const pay = (mine: U[], theirs: U[], myHp: number) => {
     const m = setup(mine, theirs, [], { hp: myHp });
@@ -230,7 +252,7 @@ const base = (key: string) => UNITS[key];
   const goldMid = econOf(behind.aug).gold;
   const held = interestOf(goldMid);
   check("economy", "and only once", firstPay === ECON.income + ECON.lossGold && (earnRound(behind.aug), econOf(behind.aug).gold - goldMid) === ECON.income + held, firstPay);
-  const big = { gold: 500, slots: 4, incomes: 0, tier: 1 };
+  const big = { gold: 500, slots: 4, incomes: 0 };
   check("economy", "no limit on gold held", (earnRound({ ...createAugmentState(), econ: big }), big.gold) > 500, big.gold);
   // Gold levels go past the cap; merges don't.
   const s = setup([{ key: "striker", merges: 9 }], ["guard"]);
@@ -642,7 +664,7 @@ for (const cap of [8, 10, 12, 15]) {
   const four = delta(["guard", "guard", "guard", "guard"], ["guard"], ["full-ranks"], 0);
   check("full-ranks", "+1 attack with every slot filled, not with one empty", full.atk === 1 && four.atk === 0, [full.atk, four.atk]);
   // A bought 6th slot left empty: the row isn't full.
-  const six = setup(["guard", "guard", "guard", "guard", "guard"], ["guard"], ["full-ranks"], { aug: { econ: { gold: 0, slots: 6, incomes: 0, tier: 1 } } });
+  const six = setup(["guard", "guard", "guard", "guard", "guard"], ["guard"], ["full-ranks"], { aug: { econ: { gold: 0, slots: 6, incomes: 0 } } });
   check("full-ranks", "a bought 6th slot left empty doesn't count as full", six.p[1].atk === base("guard").atk, six.p[1].atk);
 }
 
@@ -1181,7 +1203,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("synergy", "5 Defense units beside 2 others is Iron Line", synergyOf([{ key: "guard" }, { key: "bulwark" }, { key: "guard" }, { key: "striker" }, { key: "sentinel" }, { key: "medic" }, { key: "guard" }], 8) === "defense");
   check("synergy", "4 of a class isn't", synergyOf([{ key: "guard" }, { key: "bulwark" }, { key: "guard" }, { key: "striker" }, { key: "sentinel" }], 8) === null);
   // Hoarder: stats from gold held.
-  const rich = setup(["hoarder"], ["guard"], [], { aug: { econ: { gold: 12, slots: 5, incomes: 0, tier: 1 } } });
+  const rich = setup(["hoarder"], ["guard"], [], { aug: { econ: { gold: 12, slots: 5, incomes: 0 } } });
   const poor = setup(["hoarder"], ["guard"]);
   check("hoarder", "+1 attack and +2 health per 4 gold held (12)", rich.p[0].atk - poor.p[0].atk === 3 && rich.p[0].maxHp - poor.p[0].maxHp === 6, [rich.p[0].atk, poor.p[0].atk]);
   // Golden golem: a gold level gives it twice a level's stats.
@@ -1194,7 +1216,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("golem", "a gold level gives the Golem twice a level's stats, a Guard once", g.p[0].baseAtk - golemBefore === 2 * gg.atk && g.p[1].baseAtk - guardBefore === mergeGain("guard", mergeRatioFor(createAugmentState()), 0).atk);
   // Round-end gold: Merchants, the Levy, the Trade Guild.
   const trade = (mine: U[], theirs: U[]) => {
-    const s = setup(mine, theirs, [], { aug: { econ: { gold: 0, slots: 5, incomes: 0, tier: 1 } } });
+    const s = setup(mine, theirs, [], { aug: { econ: { gold: 0, slots: 5, incomes: 0 } } });
     econOf(s.eAug);
     const r = resolveRound(s.board);
     settleTrade(r, s.board, s.pAug, s.eAug);
@@ -1213,14 +1235,14 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
 
   // A prismatic for every Trade unit (2026-12-05).
   const tradeWith = (mine: U[], theirs: U[], ups: string[]) => {
-    const s = setup(mine, theirs, ups, { aug: { econ: { gold: 0, slots: 5, incomes: 0, tier: 1 } } });
+    const s = setup(mine, theirs, ups, { aug: { econ: { gold: 0, slots: 5, incomes: 0 } } });
     econOf(s.eAug);
     settleTrade(resolveRound(s.board), s.board, s.pAug, s.eAug);
     return { p: econOf(s.pAug), e: econOf(s.eAug) };
   };
   const tr = tradeWith([{ key: "guard", hp: 99, atk: 20 }, "merchant"], ["guard"], ["trade-route"]);
   check("trade-route", "a standing Merchant earns 4, not 2", tr.p.trade === 4, tr.p.trade);
-  const hoard = (ups: string[]) => setup(["hoarder"], ["guard"], ups, { aug: { econ: { gold: 30, slots: 5, incomes: 0, tier: 1 } } }).p[0];
+  const hoard = (ups: string[]) => setup(["hoarder"], ["guard"], ups, { aug: { econ: { gold: 30, slots: 5, incomes: 0 } } }).p[0];
   const plain = hoard([]), dragon = hoard(["dragons-hoard"]);
   check("dragons-hoard", "30 gold: +5 attack plain (capped), +9 with the hoard (per 3, cap 9)", plain.atk - poor.p[0].atk === 5 && dragon.atk - poor.p[0].atk === 9 && dragon.maxHp - poor.p[0].maxHp === 18, [plain.atk, dragon.atk, poor.p[0].atk]);
   const doa = tradeWith([{ key: "bounty", atk: 30, hp: 99 }], ["guard", "guard", "guard", "guard", "guard"], ["dead-or-alive"]);
@@ -1273,14 +1295,17 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
     return { a, e: econOf(a) };
   };
   const b = purse(["bargain"], 4);
+  const free = cardPrice(b.e);
+  payCard(b.e);
   const first = cardPrice(b.e);
   const canBuy = affordable(b.e);
   payCard(b.e);
   const second = cardPrice(b.e);
   const left = b.e.gold;
   earnRound(b.a);
-  check("bargain", "the round's first card costs 1, the next 2, and it's back next round", first === 1 && second === 2 && canBuy === 2 && left === 3 && cardPrice(b.e) === 1, [first, second, canBuy, left]);
-  check("bargain", "5 gold buys 3 cards (1 + 2 + 2)", affordable(purse(["bargain"], 5).e) === 3);
+  payCard(b.e);
+  check("bargain", "after the free card, the first costs 1, the next 2, and it's back next round", free === 0 && first === 1 && second === 2 && canBuy === 2 && left === 3 && cardPrice(b.e) === 1, [free, first, second, canBuy, left]);
+  check("bargain", "5 gold takes 4 cards (free, 1 + 2 + 2)", affordable(purse(["bargain"], 5).e) === 4);
 
   const t = purse(["training-grounds"]);
   check("training-grounds", "gold levels cost 2 less (Lv1 2, Lv10 at the cap 13)", levelCost(0, 10, t.e) === 2 && levelCost(9, 10, t.e) === levelCost(9, 10) - 2, [levelCost(0, 10, t.e), levelCost(9, 10, t.e)]);
@@ -1473,7 +1498,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   const early = usePower(qb.pAug, qb.board, PLAYER, POWER_FROM - 1);
   const fired = usePower(qb.pAug, qb.board, PLAYER, POWER_FROM);
   const hand = rollOffer(5, qb.pAug);
-  check("quartermaster", "Resupply: 5 cards of the row's types, the first free, from round 3", !early && fired && hand.length === 5 && hand.every((k) => k === "archer" || k === "golem") && cardPrice(qb.pAug.econ!) === cardPrice(createAugmentState().econ ?? econOf(createAugmentState())) - 1, hand);
+  check("quartermaster", "Resupply: 5 cards of the row's types, the first free, from round 3", !early && fired && hand.length === 5 && hand.every((k) => k === "archer" || k === "golem") && cardPrice(qb.pAug.econ!) === 0, hand);
   check("commanders", "a power is ready again 5 rounds later", !powerReady(qb.pAug, POWER_FROM + POWER_COOLDOWN - 1) && powerReady(qb.pAug, POWER_FROM + POWER_COOLDOWN));
 
   const bk = led("banker").econ!;
@@ -1535,7 +1560,7 @@ const gain = (r: ReturnType<typeof landOn>, i: number) => ({
   check("scavenger", "a lost round pays 1; Loot 1 an enemy defeated", salvage(led("scavenger"), 0) === "enemy,1" && salvage(on("scavenger"), 5) === "enemy,3", [salvage(led("scavenger"), 0), salvage(on("scavenger"), 1)]);
   const sv = led("scavenger").econ!;
   const worst = Array.from({ length: 15 }, (_, m) => sellValue(m, sv) - ECON.unit * (m + 1));
-  check("scavenger", "sells for its levels plus 1, never more than the cards cost", sellValue(0, sv) === 2 && sellValue(4, sv) === 6 && sellValue(4) === 4 && worst.every((x) => x <= 0), worst);
+  check("scavenger", "sells for its levels, never more than the cards cost", sellValue(0, sv) === 1 && sellValue(4, sv) === 5 && sellValue(4) === 3 && worst.every((x) => x <= 0), worst);
   const sentPow = unpackCommit(JSON.parse(JSON.stringify(packCommit(3, [[]], { ...on("captain"), powerAt: 3 }))), ENEMY, 1).aug;
   check("commanders", "a power arrives with an online commit, and lasts one round", sentPow.powerOn === true && sentPow.powerAt === 3 && (settleRound(resolveRound(bare.board), PLAYER, sentPow, bare.board), !sentPow.powerOn));
 

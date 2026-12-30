@@ -1,6 +1,6 @@
 # Duel Deck: how the game works
 
-**Snapshot of 2.0.0 (2026-12-25).** A plain-language guide to the game as it
+**Snapshot of 2.1.0 (2026-12-30).** A plain-language guide to the game as it
 stands: what a match is, every unit, the gold economy, upgrades, modes and
 progression. Numbers and the tables in the appendices come from the code, so
 they're correct for this version. To refresh this file after the game
@@ -25,8 +25,8 @@ enemy's (red). Matches run about 23 rounds.
 ## 2. A match at a glance
 
 1. **Both players start with a health pool**, 200 by default.
-2. **Build phase.** You get gold, see 5 unit cards, and buy the ones you
-   want (2🪙 each). A card goes into an empty slot, or onto a unit of the
+2. **Build phase.** You get gold, see 5 unit cards, and take the ones you
+   want (the first each round is free, then 2🪙 each). A card goes into an empty slot, or onto a unit of the
    same type to **merge** (it levels up). Reroll the cards for 1🪙 (the first
    reroll each round is free). Rearrange your row freely.
 3. **Battle.** Press Battle. Both rows fight automatically.
@@ -63,7 +63,7 @@ enemy's (red). Matches run about 23 rounds.
   a unit's ability gets its stronger **Mastery** form, and merging stops.
 - **Gold levels:** tap a unit to buy a level for 3🪙 + its level. This also
   works **past the cap**, but costs 2🪙 more for each level over it.
-- **Selling** a unit pays 2🪙 + 1 per 2 levels.
+- **Selling** a unit pays 1🪙 + 1 per 2 levels.
 
 ## 5. Classes and class bonuses
 
@@ -98,11 +98,11 @@ Every match uses gold.
 
 | Buy | Price |
 |---|---|
-| Unit card | 2🪙 (3🪙 once you've bought level-2 cards) |
+| Unit card | the first each round is free, then 2🪙, whatever its level |
 | Extra reroll | 1, 2, 3… in the same round (first one free), back to 1 next round |
 | Slot (5th to 8th) | 3, 5, 7, 9 |
 | +1 income | 5, 8, 12, 17, 23… no limit |
-| Level-2 cards | 10 |
+| Luck (more level-2 and level-3 cards, 5 steps) | 8, 11, 14, 17, 20 (at the most: 30% level 1, 45% level 2, 25% level 3) |
 | Level a unit | 3 + its level; +2 per level at or past the cap |
 | Extra upgrade (once a round) | 8 silver, 12 gold, 16 prismatic (by the round's rarity) |
 | Ban a unit type from your own offers | 8, 12, 16, 20 (up to 4 a match) |
@@ -389,7 +389,7 @@ Stats are level 1 (attack/health).
 | 🎓 **Field promotion** ↻ 🎯 | Choose a unit: +2 levels, even past the cap. | Lv 36 |
 | 💠 **Hero's mark** ↻ 🎯 | Choose a unit: +3⚔ +6♥ for good. | Start |
 | 🪞 **Mirror image** 🎯 | Choose a unit: a copy at the same level joins your row. Needs an empty slot. | Lv 53 |
-| 🏷️ **Bargain** | Your first card each round costs 1 gold less. | Start |
+| 🏷️ **Bargain** | The first card you pay for each round costs 1 gold less. | Start |
 | 💹 **Compound interest** | Interest pays 1 gold for every 4 you hold (not 6), up to 5 (not 2). | Lv 65 |
 | 🧾 **War bonds** | 3 gold now, and 3 more in each of the next 2 rounds. | Lv 63 |
 | 🖋️ **Guild charter** ↻ | Trade units: +1⚔ +2♥. | Lv 62 |

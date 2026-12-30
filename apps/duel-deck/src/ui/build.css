@@ -58,6 +58,7 @@ html:not([data-look="kawaii"]) .app.app--battle::before {
   background: var(--pill); color: #fff; font-size: 0.88rem; font-weight: 700;
 }
 .app .econ-bar--match .econ-btn--sell { background: #7a4a2a; }
+.app .econ-bar__tip--free { flex: none; color: #7fe0a0; font-weight: 800; }
 .app .econ-bar--match .econ-bar__unit { padding: 0 0.5rem; font-size: 0.8rem; }
 .app .econ-bar__shop-btn { margin-left: auto; }
 .app .econ-bar__reroll { margin-left: 0; }
@@ -79,8 +80,16 @@ html:not([data-look="kawaii"]) .app.app--battle::before {
 .app .hand .stat--atk { color: #ffc65c; }
 .app .hand .stat--hp { color: #7fe0a0; }
 .app .hand .card__merge { background: #3fae6d; color: #08210f; font-size: 0.7rem; }
+/* Luck's better cards: a level tag on the top edge, and an edge in its colour. */
+.app .hand .card__lv { position: absolute; left: 50%; top: -0.6rem; transform: translateX(-50%); z-index: 3; padding: 0 0.4rem; border-radius: 999px; background: #58a6ff; color: #071a30; font-size: 0.72rem; font-weight: 900; line-height: 1.35; }
+.app .hand .card--lv2:not(.card--selected):not(.card--taken) { border-color: #58a6ff; }
+.app .hand .card--lv3:not(.card--selected):not(.card--taken) { border-color: #c79bff; }
+.app .hand .card--lv3 .card__lv { background: #c79bff; color: #1f0b3a; }
+.app .hand .card--taken .card__lv { display: none; }
 .app .shop-grid { width: min(100%, 30rem); padding: 0; gap: 0.4rem; }
 .app .shop-grid .econ-btn { border: 0; border-radius: 14px; background: #352b54; color: #fff; font-family: inherit; font-size: 0.84rem; }
+.app .shop-grid .econ-btn > span { white-space: nowrap; }
+.app .shop-grid__odds { font-size: 0.68rem; font-weight: 700; color: #7fe0a0; white-space: nowrap; }
 .app .shop-grid__tip { font-size: 0.74rem; color: var(--soft); }
 
 /* Undo, upgrades, and the one gold button */
@@ -140,4 +149,8 @@ html:not([data-look="kawaii"]) .app.app--battle::before {
 .app .hud .primary-btn:not(:disabled) { animation: none; }
 
 /* The smallest phones: no room for the card price (it's on every card's Info). */
-@media (max-width: 22.5rem) { .app .econ-bar__tip { display: none; } }
+@media (max-width: 22.5rem) { .app .econ-bar__tip:not(.econ-bar__tip--free) { display: none; } }
+/* Narrow phones: a smaller level tag under the class badge, clear of the freeze button, and no room for the next income. */
+@media (max-width: 24rem) { .app .hand .card__lv { top: 1.55rem; left: 0.1rem; transform: none; padding: 0 0.2rem; font-size: 0.6rem; } }
+@media (max-width: 21rem) { .app .econ-bar__gold small { display: none; } .app .shop-grid__odds { font-size: 0.58rem; } }
+@media (max-height: 43rem) { .app .shop-grid__tip { display: none; } }
