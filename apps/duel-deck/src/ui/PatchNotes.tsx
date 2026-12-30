@@ -19,10 +19,15 @@ interface Release {
 
 export const PATCH_NOTES: Release[] = [
   {
-    version: "2.1.3",
+    version: "2.1.4",
     date: "",
     draft: true,
     notes: [],
+  },
+  {
+    version: "2.1.3",
+    date: "2026-12-30",
+    notes: ["🧍 Units breathe and move while standing on Medium graphics too, not just High.", "🏃 Units no longer stand frozen for a few seconds when a match opens."],
   },
   {
     version: "2.1.2",

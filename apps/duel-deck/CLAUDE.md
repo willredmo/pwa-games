@@ -1476,7 +1476,8 @@ The user's picks from `design/battle/fight.html` (list in `design/battle/PLAN.md
 - **`fx.ts`** keeps numbers, labels, deaths, blood, Kawaii and explosions. Older sections that name its `"relay"`, `"arrow"`,
   `"overflow"`, `"rebirth"`... effects describe ones that are gone.
 - **What made iPhones lag**, so don't bring it back: repainting standing units every frame, `shadowBlur`, stroking big text at a new
-  size each frame, a 3x canvas in battle. Now a standing unit plays 12 saved pictures (`idleAt`, ink.ts), glows are wide faint
+  size each frame, a 3x canvas in battle. Now a standing unit plays 12 saved pictures (`idleAt`, ink.ts; painted a few at a time, the ends of the
+  breath first, or units stand frozen for seconds as a match opens: 2.1.2 did), glows are wide faint
   lines, numbers and labels are painted once (`FxLayer.stamp`), and a battle draws at 2x at most, less when a phone
   can't hold 40 fps (`boardDpr`, `easeBoard`).
 - Measured in Chromium with the CPU slowed 4x, 393x780 at 3x, old and new in turns: battle 8 → 44 fps, picking 12 → 61. The first
@@ -1904,8 +1905,8 @@ read it as they draw, so a change lands on the next frame.
 | Canvas pixel ratio (`canvasDpr`) | device's | at most 2 | at most 2 |
 | Glows (`glow()` around every `shadowBlur`) | on | off | off |
 | Particles per burst (`particleScale`, in `FxLayer.count`) | 100% | 50% | 20% |
-| Board fps moving / still (`maxFps`, `stillFps`) | 60 / 30 | 60 / 15 | 60 / 15 |
-| Idle motion: breathing, bob, blink (`idleMotion`; board and portraits) | on | off | off |
+| Board fps moving / still (`maxFps`, `stillFps`) | 60 / 30 | 60 / 30 | 60 / 15 |
+| Idle motion: breathing, bob, blink (`idleMotion`; board and portraits; Medium since 2.1.3) | on | on | off |
 | Campfire (home.css); result confetti/embers (`decorScale`) | full, one shower | firelight only; none | still; none |
 | HP bar blast (`blastOn`) | on | on | off (and no wait for it) |
 | Screen shake (`shakeOn`), blood splats and wounds (`goreDetail`) | on | on | off |

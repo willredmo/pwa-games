@@ -58,10 +58,10 @@ export const particleScale = (): number => (level === "high" ? 1 : level === "me
 export const maxFps = (): number => 60;
 
 /** Most frames a second while only idle things change: 30 with idle motion, 15 without. */
-export const stillFps = (): number => (level === "high" ? 30 : 15);
+export const stillFps = (): number => (level === "low" ? 15 : 30);
 
-/** Units breathe, bob and blink while idle: High only. */
-export const idleMotion = (): boolean => level === "high";
+/** Units breathe, bob and blink while idle: not on Low. (Cheap since 2.1.2: saved pictures, see `idleAt` in board/ink.ts.) */
+export const idleMotion = (): boolean => level !== "low";
 
 /** Screen shake on big hits: not on Low. */
 export const shakeOn = (): boolean => level !== "low";

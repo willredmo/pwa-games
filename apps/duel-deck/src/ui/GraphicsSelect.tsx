@@ -7,7 +7,7 @@ import { GRAPHICS, type Graphics } from "../game/graphics";
 const LABEL: Record<Graphics, string> = { high: "High", medium: "Medium", low: "Low" };
 const BLURB: Record<Graphics, string> = {
   high: "Everything: full resolution, glows, idle motion, title and result effects",
-  medium: "60 fps, lighter: half the particles, no glows, blur, idle motion or title effects",
+  medium: "60 fps, lighter: half the particles, no glows, blur or title effects",
   low: "60 fps, fight only: few particles, no shake, blood splats or extras",
 };
 

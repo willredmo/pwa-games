@@ -149,7 +149,7 @@ export function UnitPortrait({ unitKey, side, size, merges = 0, pose = "idle", b
     // Reduced motion stills idle portraits. The MVP's dance still plays (the
     // result screen's one celebration, and it's asked for), at half strength:
     // drawCharacter tones the dance down under the same setting.
-    // Below High graphics they stand still too (no idle motion).
+    // On Low graphics they stand still too (no idle motion).
     if ((prefersReducedMotion() || !idleMotion()) && pose === "idle") {
       draw(0);
       // A still portrait drawn before the chibi art loaded draws again once it has.

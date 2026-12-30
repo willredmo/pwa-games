@@ -92,6 +92,8 @@ function room(): Sprite | undefined {
 /** Seconds of the drawings' idle loop (LEN.idle in the art). */
 const LOOP_S = 2.4;
 const LOOP_FRAMES = 12;
+/** The order they're painted in: the two ends of the breath first, so a unit moves from its second picture on. */
+const LOOP_ORDER = [3, 9, 0, 6, 1, 7, 4, 10, 2, 8, 5, 11];
 /** The most pixels per art unit a loop is painted at: past this the eye can't tell on a moving unit. */
 const LOOP_SCALE = 2.2;
 /** Loops kept, in pixels (4 bytes each); past it, those not shown for a while go. */
@@ -99,6 +101,8 @@ const LOOP_PIXELS = 12e6;
 const LOOP_KEEP_MS = 3000;
 /** Wait between two loop pictures (ms), so filling a board's loops never costs a frame. */
 const LOOP_GAP_MS = 6;
+/** Fewer sizes than `sizeStep`: rows grow all through a fight, and each size is a loop to paint. */
+const loopStep = (scale: number) => 2 ** (Math.ceil(Math.log2(scale) * 2 - 0.25) / 2);
 
 interface Area {
   x: number;
@@ -110,6 +114,8 @@ interface Loop {
   area: Area;
   scale: number;
   frames: (HTMLCanvasElement | null)[];
+  /** How many are painted. */
+  done: number;
   used: number;
   pixels: number;
 }
@@ -161,38 +167,48 @@ interface Still {
 }
 /** A standing unit at this second of its loop: the picture to show, and the next one with how far it has faded in. */
 function idleAt(id: string, foe: 0 | 1, t: number, wanted: number): { now: Still; next: Still | null; fade: number } | null {
-  const scale = sizeStep(Math.min(LOOP_SCALE, wanted));
-  const name = `${id}:${foe}:${scale.toFixed(3)}`;
+  const scale = Math.min(LOOP_SCALE, loopStep(wanted));
+  const kind = `${id}:${foe}:`;
+  const name = kind + scale.toFixed(3);
   const time = performance.now();
   let loop = loops.get(name);
   if (!loop) {
     const area = areaOf(id);
-    loop = { area, scale, frames: Array(LOOP_FRAMES).fill(null), used: time, pixels: 0 };
+    loop = { area, scale, frames: Array(LOOP_FRAMES).fill(null), done: 0, used: time, pixels: 0 };
     loops.set(name, loop);
   }
   loop.used = time;
+  if (loop.done < LOOP_FRAMES && (loop.done === 0 || (time - loopPaintedAt >= LOOP_GAP_MS && furthestBehind(loop, time)))) {
+    const todo = LOOP_ORDER[loop.done];
+    const painted = paintLoop(id, foe, loop, todo);
+    if (painted) {
+      loop.frames[todo] = painted;
+      loop.done++;
+    }
+    loopPaintedAt = performance.now();
+  }
+  // Until it's all there, the same unit's loop at another size moves better, if there is one: a much smaller
+  // one is blurry, so only while this one can't move at all.
+  let shown = loop;
+  if (loop.done < LOOP_FRAMES) for (const [n, other] of loops) if (n.startsWith(kind) && other.done > shown.done && (loop.done < 2 || other.scale > scale * 0.7)) shown = other;
+  shown.used = time;
+  const { area, frames } = shown;
+  // The pictures either side of this moment, however far apart they still are.
   const at = ((((t / LOOP_S) % 1) + 1) % 1) * LOOP_FRAMES;
   const i = Math.floor(at) % LOOP_FRAMES;
-  const j = (i + 1) % LOOP_FRAMES;
-  const { area, frames } = loop;
-  const empty = frames.every((f) => !f);
-  // The two it needs now, else the next one missing: one picture at a time.
-  if (empty || time - loopPaintedAt >= LOOP_GAP_MS) {
-    const todo = !frames[i] ? i : !frames[j] ? j : frames.indexOf(null);
-    if (todo >= 0) {
-      frames[todo] = paintLoop(id, foe, loop, todo);
-      loopPaintedAt = performance.now();
-    }
-  }
-  const still = (n: number): Still | null => (frames[n] ? { canvas: frames[n]!, area } : null);
-  const now = still(i);
-  if (now) return { now, next: still(j), fade: at - Math.floor(at) };
-  // Not painted yet: hold the latest one there is.
-  for (let back = 1; back < LOOP_FRAMES; back++) {
-    const old = still((i - back + LOOP_FRAMES) % LOOP_FRAMES);
-    if (old) return { now: old, next: null, fade: 0 };
-  }
-  return null;
+  let back = 0, on = 1;
+  while (back < LOOP_FRAMES && !frames[(i - back + LOOP_FRAMES) % LOOP_FRAMES]) back++;
+  while (on < LOOP_FRAMES && !frames[(i + on) % LOOP_FRAMES]) on++;
+  const now = frames[(i - back + LOOP_FRAMES) % LOOP_FRAMES];
+  const next = frames[(i + on) % LOOP_FRAMES];
+  if (!now) return null;
+  return { now: { canvas: now, area }, next: next && next !== now ? { canvas: next, area } : null, fade: (at - Math.floor(at) + back) / (back + on) };
+}
+
+/** Of the loops on screen still being painted, this one has the fewest pictures: they fill evenly, so no unit waits for the rest. */
+function furthestBehind(loop: Loop, time: number): boolean {
+  for (const other of loops.values()) if (other.done < loop.done && time - other.used < 200) return false;
+  return true;
 }
 
 function paintLoop(id: string, foe: 0 | 1, loop: Loop, frame: number): HTMLCanvasElement | null {
