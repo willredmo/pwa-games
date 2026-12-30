@@ -238,3 +238,7 @@ Source: `victory.js` (moves), `end.js` (the rest of the page), built by `build.p
 - **Victory moves** (`board/victory.ts`, only the picked ones; the others stay on the page): Guard B, Bulwark A, Squire B, Knight B,
   Sentinel B, Striker C, Berserker A, Lancer B, Skirmisher B, Archer A, Herald B, Medic A, Warden B, Acolyte B, Beacon C,
   Merchant B, Hoarder A, Bounty hunter A, Tax collector A, Golden golem B. The enemy's survivors strike but don't celebrate.
+
+## Start and Fight pick page (2026-12-30)
+`fight.html` (from `fight.js` + `fight.src.html`, `python3 design/battle/build.py`): 3 versions of each Start moment, hit and
+ability, 2 of each upgrade effect, with sounds. Picks are kept in the browser (`duel-fight-picks`); "Copy picks" gives the list.
